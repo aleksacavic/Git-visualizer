@@ -34,13 +34,22 @@ export function folderOf(path: string): string {
   const parts = path.split("/").slice(0, -1);
   const fn = parts.findIndex((p, i) => p === "functions" && parts[i - 1] === "supabase");
   if (fn !== -1) return parts.slice(0, Math.min(parts.length, fn + 2)).join("/");
-  return parts.length === 0 ? "(top level)" : parts.slice(0, 2).join("/");
+  if (parts.length === 0) return "(top level)";
+  // A workspace of a monorepo (apps/web): one folder into its code, past src/ (apps/web/src/features).
+  if (WORKSPACE_DIRS.has(parts[0]!) && parts.length >= 2) return parts.slice(0, parts[2] === "src" ? 4 : 3).join("/");
+  return parts.slice(0, 2).join("/");
 }
 
-/** A folder under supabase/functions/ is shown by the function's own name; any other folder by its path. */
-function shortName(folder: string): string {
+const WORKSPACE_DIRS = new Set(["apps", "packages", "services", "libs"]);
+
+/** A folder under supabase/functions/ is shown by the function's own name; one in a monorepo's workspace by the
+ * workspace's name and the folder (web/features); any other folder by its path. */
+export function shortName(folder: string): string {
   const m = /(?:^|\/)supabase\/functions\/([^/]+)$/.exec(folder);
-  return m ? m[1]! : folder;
+  if (m) return m[1]!;
+  const parts = folder.split("/");
+  if (WORKSPACE_DIRS.has(parts[0]!) && parts.length >= 2) return [parts[1], ...parts.slice(2).filter((p) => p !== "src")].join("/");
+  return folder;
 }
 
 export type MapModel = { nodes: Node[]; edges: Edge[]; offMap: number };
@@ -64,6 +73,12 @@ export function buildMap(s: Snapshot): MapModel {
     nodeOfFile.set(f.path, id);
   }
   const facts = new Map(s.facts.map((f) => [f.id, f]));
+  const rpcNode = () => {
+    const id = "supabase:rpc";
+    if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: "RPC functions", detail: "", title: "Database functions called with .rpc()", weight: 0 });
+    return id;
+  };
+  let unnamedRpc = 0; // .rpc(x) on a known client with a name gitviz couldn't read: still a call to a database function
   const nodeOfFact = (fact: Fact): string | null => {
     switch (fact.kind) {
       case "supabase.table": {
@@ -80,11 +95,8 @@ export function buildMap(s: Snapshot): MapModel {
         if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: fact.data.name, detail: "Storage bucket", title: `Storage bucket ${fact.data.name}`, weight: 0 });
         return id;
       }
-      case "supabase.rpc": {
-        const id = "supabase:rpc";
-        if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: "RPC functions", detail: "", title: "Database functions called with .rpc()", weight: 0 });
-        return id;
-      }
+      case "supabase.rpc":
+        return rpcNode();
       case "supabase.edge-function": {
         const id = `edge:${folderOf(`${fact.data.path}/index.ts`)}`;
         if (!nodes.has(id)) nodes.set(id, { id, tier: "edge", label: shortName(folderOf(`${fact.data.path}/index.ts`)), detail: "", title: folderOf(`${fact.data.path}/index.ts`), weight: 0 });
@@ -96,11 +108,15 @@ export function buildMap(s: Snapshot): MapModel {
   };
   const edges = new Map<string, Edge>();
   for (const r of s.relationships) {
-    if (r.from.type !== "file" || r.to === null) continue;
+    if (r.from.type !== "file") continue;
     const from = nodeOfFile.get(r.from.path);
     if (!from) continue;
     let to: string | null | undefined;
-    if (r.to.type === "file") to = nodeOfFile.get(r.to.path);
+    if (r.to === null) {
+      if (r.kind !== "calls-rpc") continue;
+      to = rpcNode();
+      unnamedRpc++;
+    } else if (r.to.type === "file") to = nodeOfFile.get(r.to.path);
     else {
       const fact = facts.get(r.to.id);
       to = fact ? nodeOfFact(fact) : null;
@@ -118,7 +134,12 @@ export function buildMap(s: Snapshot): MapModel {
     if (n.tier === "supabase") continue;
     n.detail = plural(n.weight, "file");
   }
-  for (const n of nodes.values()) if (n.id === "supabase:rpc") n.detail = plural([...edges.values()].filter((e) => e.to === n.id).reduce((a, e) => a + e.count, 0), "call");
+  for (const n of nodes.values()) {
+    if (n.id !== "supabase:rpc") continue;
+    const calls = [...edges.values()].filter((e) => e.to === n.id).reduce((a, e) => a + e.count, 0);
+    n.detail = plural(calls, "call") + (unnamedRpc === 0 ? "" : `, ${num(unnamedRpc)} unnamed`);
+    if (unnamedRpc > 0) n.title += `; ${plural(unnamedRpc, "call")} by a name gitviz couldn't read`;
+  }
   return fold({ nodes: [...nodes.values()], edges: [...edges.values()], offMap });
 }
 

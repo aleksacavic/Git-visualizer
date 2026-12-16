@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { readMigrations } from "../src/analyse/sql.ts";
 import { scan } from "../src/analyse/scan.ts";
 import { makeRepo } from "./helpers/repo.ts";
-import { TIERS } from "../src/report/map.ts";
+import { TIERS, buildMap, folderOf, shortName } from "../src/report/map.ts";
 import { computeMetrics } from "../src/analyse/metrics.ts";
 
 const table = (sql: string, name = "public.t") => readMigrations([{ path: "supabase/migrations/1_base.sql", text: sql }]).tables.get(name);
@@ -174,5 +174,41 @@ describe("phase 5: imports of the repository's own workspace packages are follow
     expect(ctx("packages/kit/src/index.ts")).toBe("browser");
     expect(ctx("packages/built/src/index.ts")).toBe("unknown");
     expect(s.relationships.filter((r) => r.kind === "imports" && r.certainty === "unresolved")).toEqual([]);
+  });
+});
+
+describe("phase 5: a database function called by a name gitviz can't read still reaches the map", () => {
+  it("draws the call to the one RPC box, and says how many names weren't read", () => {
+    const repo = makeRepo({
+      "package.json": JSON.stringify({ name: "w", dependencies: { vite: "7.0.0", "@supabase/supabase-js": "2.50.0" } }),
+      "src/rpc.ts": `export const RPC = { list: "list_posts" } as const;\n`,
+      "src/db.ts": [
+        `import { createClient } from "@supabase/supabase-js";`,
+        `import { RPC } from "./rpc";`,
+        `const db = createClient("https://x.supabase.co", import.meta.env.VITE_SUPABASE_ANON_KEY);`,
+        `export const list = () => db.rpc(RPC.list);`,
+      ].join("\n") + "\n",
+    });
+    const s = scan({ dir: repo.dir, commit: repo.commit("x") });
+    const m = buildMap(s);
+    const rpc = m.nodes.find((n) => n.id === "supabase:rpc");
+    expect(rpc).toMatchObject({ label: "RPC functions", detail: "1 call, 1 unnamed" });
+    expect(m.edges).toContainEqual(expect.objectContaining({ to: "supabase:rpc", kind: "data", count: 1 }));
+  });
+});
+
+describe("phase 5: in a monorepo the map's boxes are folders inside each workspace", () => {
+  it("groups apps/<name>/src/<folder> and packages/<name>/src/<folder>, shown as <name>/<folder>", () => {
+    expect(folderOf("apps/web/src/features/auth/login.tsx")).toBe("apps/web/src/features");
+    expect(folderOf("apps/web/app/(tabs)/index.tsx")).toBe("apps/web/app");
+    expect(folderOf("apps/web/index.ts")).toBe("apps/web");
+    expect(folderOf("packages/ui/src/button.tsx")).toBe("packages/ui/src");
+    expect(folderOf("src/components/x/y.tsx")).toBe("src/components"); // a single-package repository: as before
+    expect(folderOf("apps/web/supabase/functions/hello/index.ts")).toBe("apps/web/supabase/functions/hello");
+    expect(shortName("apps/web/src/features")).toBe("web/features");
+    expect(shortName("apps/web/app")).toBe("web/app");
+    expect(shortName("packages/ui/src")).toBe("ui");
+    expect(shortName("apps/web")).toBe("web");
+    expect(shortName("src/components")).toBe("src/components");
   });
 });
