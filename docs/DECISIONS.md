@@ -158,3 +158,13 @@ into. Asked where the code should be analysed, the owner chose:
 
 So the site (on Cloudflare) signs in with GitHub, downloads the repository into the visitor's browser and runs gitviz
 there. The private code never reaches gitviz's server, and nothing is stored.
+
+## D-14 · A server is fine if it is the owner's own (2026-12-16)
+
+Told that the server option is closer to what gitviz is now, but that a server would hold the private code for a while,
+the owner said:
+
+> "Yeah, I don't mind that. I mean, as long as it's serving me only. I mean, it's my server, my account."
+
+So D-13 is relaxed: the hosted gitviz may analyse on a server, as long as the server is on the owner's own account and
+serves only the owner (locked to them; no other users). Where exactly it runs is still to be chosen.
