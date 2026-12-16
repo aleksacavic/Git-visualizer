@@ -84,7 +84,7 @@ One package, three entry points, one shared core.
 ```
 src/core/       platform-free analysis, compare and report rendering (no node:*, no DOM)
 src/node/       the command line: git, file system, assets, writing reports (today's cli.ts, git.ts, io.ts, open.ts)
-src/web/app/    the app page, the scan worker, storage, GitHub source
+src/web/app/    the app page, the scan worker, storage, GitHub source (github.ts and github/, step B)
 src/web/viewer/ the interactive report and compare views (runs sandboxed, §7)
 src/web/admin/  the owner portal page
 site/           landing, privacy, terms (static HTML + the design-system CSS)
@@ -342,6 +342,82 @@ CSP (§9). One public repository (UnderGit's own), no token.
     asks for a token (as above).
 - **Untested here:** a token and private repositories (step B), truncated trees (B), the deployed site's own origin
   (E), and browsers other than Chromium.
+
+**As built in step B, where it differs from or adds to the above:**
+
+- **Layout:** `scanGitHub` and `gatherGitHub` in `src/web/app/github.ts`; the request layer (`client.ts`), the tree
+  check (`tree.ts`), the commit and the identity walk (`history.ts`), the limits and the error kinds under
+  `src/web/app/github/`. Platform-free like the core: `fetch` and the clock are given; no `node:*`, no DOM, no package.
+- **The commit:** a 40-character id is used as given; anything else is resolved once by
+  `GET /repos/{o}/{r}/commits/{ref}` with `Accept: application/vnd.github.sha` (the bare id). The chosen commit's tree
+  id comes from the identity walk's first page, so there is no separate commit request.
+- **Request order:** the repository, the ref (if not an id), the first history page, the tree (and its parts if
+  truncated), the rest of the walk, then the files, 6 at a time. GitHub's remaining allowance is checked before the
+  walk, before the files and before each batch of 6, taking the lowest count seen in the current window (answers in
+  flight together arrive out of order).
+- **The read plan and `configHash` stay the command line's,** 512 MiB read budget included, so parity holds. The
+  64 MiB "content kept" limit never shrinks the plan: the scan stops, first on the plan's sizes, then on the bytes
+  actually received. Limits are in MiB. Two more: one metadata answer at most 16 MiB; one file's answer at most the
+  base64 of the per-file cap, GitHub's line breaks and 4 KB.
+- **Files outside the scope:** the analysis reads them synchronously. The source fetches the manifests and configs
+  above the scope and the migrations first, then runs the analysis with a reader that notes any other outside file it
+  asks for (a tsconfig `extends` target, a project reference). Those are fetched and the analysis runs again, until
+  it asks for nothing new (at most 16 rounds). It is deterministic, so the last run is the command line's.
+- **Fetch settings:** `redirect: "manual"` (any redirect, opaque or `3xx`, is the `redirect` failure: a moved or
+  renamed repository must be given by its new name), `credentials: "omit"`, `cache: "no-store"` (a private
+  repository's files never reach the browser's disk cache), `referrerPolicy: "no-referrer"`. The token is held in a
+  private field of the request layer and goes only into the `Authorization` header.
+- **Failure kinds** (a fixed list, `ERROR_KINDS`): `input`, `rate-limit`, `secondary-limit`, `permission`,
+  `not-found`, `token-needed`, `redirect`, `network`, `github-error`, `unexpected`, `truncated`, `names`,
+  `integrity`, `limit` (with which one), `scope`, `stopped`. Messages are UnderGit's own; GitHub's text is read only
+  to classify. Details: `409` and `422` count as not found; "API rate limit exceeded" counts as the primary limit even
+  without the header; a network failure is retried after 1 s and 2 s; an ambiguous answer once after 2 s; secondary
+  throttling waits `Retry-After` or 60 s, at most twice, and gives up at once when the wait won't fit the time limit.
+- **Names:** besides U+FFFD and duplicates, a lone surrogate, an empty name, `.`, `..` and NUL stop the scan
+  (`names`). A first-parent chain whose next commit isn't in GitHub's pages before they end stops it (`integrity`).
+- **Without a token:** every request counts against the 40, the identity walk included. Before the walk and before
+  the files, a plan that wouldn't fit (the files, plus 2% and 2 for retries, plus any reserve for a comparison's
+  second scan) stops the scan with `token-needed`, before any file is fetched.
+- **History in memory:** the caller may pass a `Map` that keeps the walk's pages (commit, tree and parent ids only)
+  for a second scan from the same page; each page still counts against the 20.
+- **Time:** the 3 minutes cover fetching, retries' waits and the start of each analysis run. The analysis is one
+  synchronous call, so Stop during it means the page ending the worker (step D).
+- **Not built:** the archive and its tar reader (A0: it doesn't work from a browser), so §10's archive cases don't
+  apply.
+
+**Measured in step B (2026-12-16).**
+
+- **Offline, in `npm test`:**
+  - `test/github-parity.test.ts`: every commit scan of the golden cases (17: fixtures 01 to 08, the hostile one
+    included, and the scoped, filtered, binary, BOM, two size-limit, skipped-file and unrelated cases) through a fake
+    GitHub serving the case's own git objects matches the recorded command-line snapshot byte for byte, apart from
+    `repoName`. The invalid UTF-8 names case is declined (`names`), where the command line leaves the names out. Also:
+    a truncated tree walked in parts; NFC and NFD names side by side; the root found at exactly 2,000 commits and
+    `null` at 2,001, with everything else matching and the comparison amber (AR-4); a merged unrelated history; a
+    repeat scan from memory; comparisons with the command line's snapshots, a fork and an unrelated repository.
+  - `test/github-source.test.ts`: tampered trees (a renamed entry with its blob id intact, a replacement character, a
+    changed name, a duplicate, an omission, a changed mode or id) and tampered files rejected; truncated listings;
+    each limit; each failure kind and its retries; rate limits and reserves; the anonymous allowance; Stop; the token
+    absent from every error, snapshot, metadata and progress report.
+  - `test/github-worker.test.ts`: the source and the core, bundled by Vite, in a Chromium module worker under the
+    planned page and worker CSPs, with the browser's own `fetch` (answered by the fake through Playwright, with
+    GitHub's CORS headers): a fixture with a token, and a scoped scan without one, byte for byte; no CSP violation.
+- **Live** (`test/live/b-github-check.ts`, not in `npm test`): Chromium 158, a page on `http://127.0.0.1` with the
+  planned CSPs, UnderGit's own public repository, no token.
+  - A fixed early commit (19 files): 22 requests (the repository, one history page, the tree, 19 files), about
+    0.7 MB, 2.5 s. The snapshot matched the command line's, from this clone, byte for byte (`repoName` included).
+  - The default branch, by name: resolved with the bare-id media type cross-origin; 5 requests; matched.
+  - A later commit (about 300 files): `token-needed` after 3 requests, no file fetched.
+  - Every request went to `api.github.com`, none carried `Authorization`, no CSP violation, and GitHub counted them as
+    anonymous (`x-ratelimit-limit: 60`). Its remaining count fell by less than one a request, so the checks before
+    each batch are on the cautious side.
+- **Still to measure:**
+  - with the owner's token (given through the secure form): a private repository (only a generic outcome recorded,
+    D-10), the token's CORS preflight to the real API, a real `401` / `403`, the 5,000 allowance;
+  - against real GitHub, file names that aren't UTF-8, non-ASCII names, and NFC and NFD forms side by side: these
+    need a test repository holding such names (only the fake covers them now);
+  - a truncated tree on real GitHub (UnderGit's own repository is too small);
+  - browsers other than Chromium.
 
 ## 6. The app (`/app/`)
 
