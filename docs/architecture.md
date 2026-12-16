@@ -1,6 +1,6 @@
 # UnderGit architecture: the command line and the website (phase 6)
 
-Status: draft for Codex's approval (D-18), revised after rounds 1 to 7 of review 3 (§15 to §21). Once approved, phase 6 is built as written here. A change of direction
+Status: draft for Codex's approval (D-18), revised after rounds 1 to 8 of review 3 (§15 to §22). Once approved, phase 6 is built as written here. A change of direction
 while building is recorded here, in the same commit as the code.
 
 What the website is and why: `docs/06-public-site-plan.md` (D-16, D-17, D-18). This document says how it is built.
@@ -576,7 +576,7 @@ Why a filter at all (AR-23):
   finished and a later rewrite succeeds.
 - **The portal never infers the list from past writes (AR-26).** It reads the policy when the page loads and shows
   each person as "on the sign-in list", "not on it" or "unknown", with the time it was read. When that differs from
-  D1 it says "out of step; the next rewrite repairs it", with a button to rewrite now.
+  D1 it says "out of step; the next rewrite will retry", with a button to rewrite now.
 - There are no leases, fences or "settled" states.
 
 **Seats are budgeted, not promised (AR-23).**
@@ -591,18 +591,37 @@ Why a filter at all (AR-23):
   These are recorded in this section before approvals are built.
 - **UnderGit has an allocation, not the account.** `UNDERGIT_SEATS` (set by the owner; 10 to start) is the most
   people UnderGit may have approved, owner included. The account keeps headroom for the owner's other applications.
-- **An approval is allowed only if every check passes, in one D1 transaction:**
-  - **UnderGit's own count:** active grants plus this one stays within `UNDERGIT_SEATS`. This counts approvals that
-    haven't signed in yet as taken, so two approvals can't share one free place.
-  - **The account:** live seat data, read at approval time, shows at least one free seat beyond the people already
-    approved who don't hold a seat yet. A person who already holds a seat through another application needs none.
-- **Serialized.** Every approval updates one `counters` row (`approvals`) with a version check. So approvals for
-  different people can't both take the last place.
-- **No data, no approval.** If the seat data can't be read, the approval is refused with "can't check seats right
-  now". Removals never depend on it.
-- **What isn't promised:** the owner's other applications can still use up the account's seats after an approval.
-  An approved person can then meet Cloudflare's limit at sign-in. The portal warns when the account has fewer free
-  seats than UnderGit's outstanding approvals.
+- **Members are counted one way everywhere (AR-23, round 8):**
+
+  ```text
+  members   = unique({OWNER_EMAIL} ∪ active grant emails)      (canonical; the owner counted once)
+  proposed  = members ∪ {candidate}
+  listed    = the emails on the sign-in list, as read from Access now
+  may_take  = (proposed ∪ listed) minus the emails that already hold an account seat
+  ```
+
+  `listed` matters because a removed person still on a stale list, who hasn't signed in, can still take a seat.
+- **An approval is allowed only if:**
+  - **UnderGit's allocation:** `size(proposed) <= UNDERGIT_SEATS`. People approved but not yet signed in count as
+    taken, so two approvals can't share one free place.
+  - **The account:** live seat data, read at approval time, shows at least `size(may_take)` free seats. A person who
+    already holds a seat, through UnderGit or another application, needs none.
+- **No data, no approval.** If the seat data or the sign-in list can't be read, the approval is refused with "can't
+  check seats right now; try after the next rewrite". Removals never depend on either.
+- **Serialized (AR-27).** A permanent one-row table, `membership` (`id` = 1, `revision`), is never touched by
+  retention. Every approval and removal is one conditional D1 batch:
+  - check that `revision` is still the one read at the start;
+  - re-check the allocation against current D1 rows;
+  - write the grant and advance `revision`.
+  If the revision moved, nothing is written; the approval is evaluated again from fresh reads, once, then refused
+  with "someone else changed the list; try again". Each failure leaves the grant and the revision as they were.
+- **What the D1 batch can't cover:** the seat data and the sign-in list are outside reads, observed just before the
+  batch. They can change between that read and the commit.
+- **What isn't promised:**
+  - The owner's other applications can still use up the account's seats after an approval.
+  - An older sign-in-list write can land late and restore a removed person, who can then take a seat.
+  - In either case an approved person can meet Cloudflare's limit at sign-in. The portal warns when free seats are
+    fewer than `may_take`, and when the list holds people who are no longer members. The hourly rewrite keeps running.
 
 **The owner is protected (AR-20).**
 
@@ -654,6 +673,7 @@ The Cloudflare numbers (AR-10):
 | `requests` | id, email, note, status, created, ip_hash; one pending row per email (a unique index) | 90 days |
 | `usage` | id, email, at, kind, files, bytes, ms, error_kind | 12 months |
 | `counters` | day, key, n; updated with one atomic upsert | 2 days |
+| `membership` | id (always 1), revision | permanent, one row; never touched by retention |
 | `grants` | email (canonical, unique), state (`active` or `removed`), version, updated | while the person has access, or until 90 days after removal |
 
 **Retention and the sign-in list:** a small scheduled Worker (`worker/`), bound to the same D1, runs every hour. It
@@ -715,7 +735,13 @@ None are in the repository.
     the approved person off the list and a removed one still refused by D1; an older full write landing after a newer
     one (also after the newer one finished): the read-back retries, the portal shows "out of step" from its own read
     of the policy, and the hourly rewrite repairs it; the hourly rewrite runs with nothing changed;
-  - seats (mocked): one free seat and two approvals in a row before either signs in (the second refused); two
+  - seats (mocked): one free seat and two approvals in a row before either signs in (the second refused); an
+    allocation of ten, the owner without a grant and nine others active (a tenth refused); an owner who also has a
+    grant row (counted once); a removed person who never signed in, still listed after a failed rewrite (counted in
+    `may_take`); an older list write restoring a removed person after an approval (the portal warns); the sign-in
+    list unreadable (approval refused); an approval with an old revision (re-evaluated, then refused, nothing
+    written); two approvals either side of midnight UTC and retention running during one (the revision row is
+    unaffected); two
     approvals at once for different people for the last place (one refused); a removed person still holding a seat
     after a successful rewrite (listed as such); a person already holding a seat through another application (needs
     none); seat data unavailable (approval refused, removal works); another application using up the account (the
@@ -905,4 +931,15 @@ safe, and found no regression in the twenty-one resolved earlier.
 |---|---|
 | AR-23. Seat accounting | §9 "Seats are budgeted, not promised": seats outlive removal and are freed only by hand; step E records Cloudflare's actual seat data and limit behaviour; an UnderGit allocation counts approvals not yet signed in; one serialized counter; no seat data, no approval; no promise against other applications' use. §10 tests each case Codex listed |
 | AR-26. The sign-in list's status | §9: no `listed_at`; the portal reads the policy and shows what it read and when, or "unknown" / "out of step"; each rewrite reads back and retries; convergence stated as eventual. §10: the late older write test |
+
+## 22. Response to Codex review 3, round 8
+
+The review: `docs/reviews/codex-3/review-8.md`. It marked AR-26 resolved and found no regression in the twenty-four
+resolved earlier.
+
+| Finding | Where it is answered |
+|---|---|
+| AR-23. Owner and stale-list seats | §9: one membership formula, owner counted once; `may_take` includes everyone on the observed sign-in list without a seat; an unreadable list refuses the approval; a late older write restoring someone is stated as not preventable, with a portal warning. §10 adds Codex's five tests |
+| AR-27. The serialization row | §9: a permanent `membership` row with `revision`, outside retention; one conditional batch per approval or removal; re-evaluate once, then a retryable refusal; the outside reads named as not atomic. §10 adds Codex's four tests |
+| Wording | "the next rewrite will retry" |
 
