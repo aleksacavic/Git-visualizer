@@ -1,0 +1,178 @@
+// The design system's layers (design-system/README.md; ported from Costing-model's test/ui-tokens.test.ts, after
+// Agorium ARCHITECTURE §19.6): primitives hold every raw colour, meaning tokens say what a value is for, component
+// tokens point only at meaning tokens, the report's stylesheet uses tokens only, and every token defined is used.
+// Plus WCAG contrast for every pair the report draws, light and dark.
+import { describe, expect, it } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+const noComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+const PRIMITIVES = noComments(read("design-system/primitives.css"));
+const MEANING = noComments(read("design-system/meaning.css"));
+const COMPONENT = noComments(read("design-system/component.css"));
+const SCREEN = noComments(read("src/report/report.css"));
+const CODE = readdirSync(new URL("../src/report/", import.meta.url)).filter((f) => f.endsWith(".ts") || f.endsWith(".js"))
+  .map((f) => read(`src/report/${f}`)).join("\n");
+
+/** The custom properties declared in each rule whose selector is exactly `selector`. */
+function block(css: string, selector: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (m[1]!.trim() !== selector) continue;
+    for (const d of m[2]!.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) out.set(d[1]!, d[2]!.trim());
+  }
+  return out;
+}
+const declared = (css: string) => new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]!));
+const used = (text: string) => new Set([...text.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]!));
+const COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/;
+
+describe("design tokens", () => {
+  it("raw colours live only in primitives.css", () => {
+    for (const [name, text] of [["meaning.css", MEANING], ["component.css", COMPONENT], ["report.css", SCREEN], ["src/report", CODE]] as const)
+      expect(text.match(COLOUR)?.[0], `${name} has a raw colour`).toBeUndefined();
+  });
+
+  it("the report's stylesheet uses no raw size, timing, easing or font: tokens only", () => {
+    const css = SCREEN.replace(/@media[^{]*\{/g, "@media {");
+    for (const [what, re] of [["size", /\b\d*\.?\d+(px|rem|em|pt)\b/], ["timing", /\b(?!0m?s\b)\d*\.?\d+m?s\b/], ["easing", /cubic-bezier\(/], ["font family", /'[A-Z][^']*'/]] as const)
+      expect(css.match(re)?.[0], `report.css has a raw ${what}`).toBeUndefined();
+  });
+
+  it("the report changes layout only at its two widths", () => {
+    const widths = new Set([...SCREEN.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1])));
+    expect([...widths].sort((a, b) => a - b)).toEqual([760, 1100]);
+  });
+
+  it("the report never reads a primitive", () => {
+    for (const v of used(SCREEN)) expect(v, `report.css reads ${v}`).not.toMatch(/^--(bb|swatch|viz)-/);
+    expect(CODE).not.toMatch(/--(bb|swatch|viz)-/);
+  });
+
+  it("component tokens are defined only by one meaning token each, and the report uses every one", () => {
+    const meaning = declared(MEANING);
+    const comps = block(COMPONENT, ":root");
+    expect(comps.size).toBeGreaterThan(40);
+    const screen = used(SCREEN);
+    for (const [name, value] of comps) {
+      const m = /^var\((--[a-z0-9-]+)\)$/.exec(value);
+      expect(m, `${name} is not a single meaning token: ${value}`).not.toBeNull();
+      expect(meaning.has(m![1]!), `${name} points at ${m![1]}, not a meaning token`).toBe(true);
+      expect(screen.has(name), `${name} is never used by report.css`).toBe(true);
+    }
+  });
+
+  it("meaning tokens read only primitives and meaning tokens, and every one is used (pruned, phase 4)", () => {
+    const prim = declared(PRIMITIVES), meaning = declared(MEANING);
+    for (const v of used(MEANING)) expect(prim.has(v) || meaning.has(v), `meaning.css reads ${v}, defined nowhere below it`).toBe(true);
+    const users = new Set([...used(SCREEN), ...used(COMPONENT), ...used(MEANING)]);
+    for (const name of meaning) expect(users.has(name), `${name} is never used`).toBe(true);
+  });
+
+  it("every primitive is read by meaning.css or by another primitive", () => {
+    const readers = new Set([...used(MEANING), ...used(PRIMITIVES)]);
+    for (const name of declared(PRIMITIVES)) {
+      if (/^--swatch-steel-(light|dark)$/.test(name)) continue; // read through --swatch-steel, per scheme
+      expect(readers.has(name), `${name} is never read`).toBe(true);
+    }
+  });
+
+  it("every token the report reads is defined (no typo falls back silently)", () => {
+    const all = new Set([...declared(PRIMITIVES), ...declared(MEANING), ...declared(COMPONENT)]);
+    for (const v of used(SCREEN)) expect(all.has(v), `report.css reads ${v}, which no layer defines`).toBe(true);
+  });
+
+  it("every class report.css styles is drawn by the renderer, so no rule is dead", () => {
+    const built = ["badge", "finding", "map-node", "map-edge", "map-arrow", "ctx", "banner", "swatch"]; // `${prefix}-${value}`
+    const classes = new Set([...SCREEN.replace(/\{[^{}]*\}/g, "{}").matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]!));
+    for (const c of classes) {
+      const whole = new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(CODE);
+      const prefix = built.some((p) => c.startsWith(`${p}-`) && CODE.includes(`${p}-\${`));
+      expect(whole || prefix, `report.css styles .${c}, which nothing draws`).toBe(true);
+    }
+  });
+
+  it("the light and dark palettes name the same roles", () => {
+    const light = block(PRIMITIVES, ":root"), dark = block(PRIMITIVES, ':root[data-scheme="dark"]');
+    expect([...dark.keys()].filter((k) => k.startsWith("--bb-")).sort()).toEqual([...light.keys()].filter((k) => k.startsWith("--bb-")).sort());
+    for (const k of dark.keys()) expect(light.has(k), `${k} is set in dark only`).toBe(true);
+  });
+
+  it("every font the stylesheet names is a file in design-system/fonts", () => {
+    const files = new Set(readdirSync(new URL("../design-system/fonts/", import.meta.url)));
+    const named = [...PRIMITIVES.matchAll(/url\('fonts\/([^']+)'\)/g)].map((m) => m[1]!);
+    expect(named.length).toBe(4);
+    for (const f of named) expect(files.has(f), f).toBe(true);
+    for (const f of files) if (f.endsWith(".woff2")) expect(named, `${f} is never used`).toContain(f);
+  });
+});
+
+// ---------- Contrast (WCAG 2.2 relative luminance; a translucent colour is composited over its background) ----------
+
+type RGBA = [number, number, number, number];
+function rgba(v: string): RGBA {
+  if (/^#[0-9a-f]{6}$/i.test(v)) return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)).concat(1) as RGBA;
+  const m = /^rgba?\(([^)]+)\)$/.exec(v);
+  if (!m) throw new Error(`not a colour: ${v}`);
+  const p = m[1]!.split(",").map(Number);
+  return [p[0]!, p[1]!, p[2]!, p[3] ?? 1];
+}
+const over = (fg: RGBA, bg: RGBA): RGBA => [0, 1, 2].map((i) => fg[i]! * fg[3] + bg[i]! * (1 - fg[3])).concat(1) as RGBA;
+const lum = (c: RGBA) => {
+  const [r, g, b] = c.slice(0, 3).map((x) => { const s = x / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+const ratio = (fg: RGBA, bg: RGBA) => { const a = lum(over(fg, bg)) + 0.05, b = lum(bg) + 0.05; return Math.max(a, b) / Math.min(a, b); };
+
+function palette(scheme: "light" | "dark") {
+  const vars = new Map([...block(PRIMITIVES, ":root"), ...(scheme === "dark" ? block(PRIMITIVES, ':root[data-scheme="dark"]') : [])]);
+  for (const [k, v] of block(MEANING, ":root")) vars.set(k, v);
+  const resolve = (name: string, depth = 0): string => {
+    const v = vars.get(name);
+    if (v === undefined || depth > 8) throw new Error(`cannot resolve ${name}`);
+    const ref = /^var\((--[a-z0-9-]+)\)$/.exec(v);
+    return ref ? resolve(ref[1]!, depth + 1) : v;
+  };
+  return (role: string) => rgba(resolve(`--${role}`));
+}
+
+// Each pair the report draws: 4.5:1 for text, 3:1 for marks and the focus ring (WCAG 2.2 SC 1.4.3 and 1.4.11).
+// --data-series-3 (aqua) is under 3:1 on white by design of the validated palette: every arrow of its carries a
+// visible count, and the map has a table view.
+const PAIRS = [
+  ["text", "page", 4.5, "body text"],
+  ["text", "group", 4.5, "text in tiles, tables, findings, the map"],
+  ["text", "quiet", 4.5, "a chip, the theme switch"],
+  ["text", "warn-quiet", 4.5, "the amber banner"],
+  ["text", "danger-quiet", 4.5, "the red banner"],
+  ["text-quiet", "page", 4.5, "captions on the page"],
+  ["text-quiet", "group", 4.5, "captions in tiles and tables"],
+  ["text-quiet", "quiet", 4.5, "a neutral badge, a Supabase box's detail"],
+  ["accent-text", "page", 4.5, "links, the eyebrow"],
+  ["accent-text", "group", 4.5, "a link in a card"],
+  ["focus-ring", "page", 3, "the focus ring"],
+  ["focus-ring", "group", 3, "the focus ring in a card"],
+  ["success", "success-quiet", 4.5, "a pass badge"],
+  ["info", "info-quiet", 4.5, "an info badge"],
+  ["warn", "warn-quiet", 4.5, "a warning badge"],
+  ["danger", "danger-quiet", 4.5, "a fail badge"],
+  ["danger", "group", 3, "a failing finding's rule"],
+  ["warn", "group", 3, "a warning finding's rule"],
+  ["brand-you", "brand-ground", 3, "the mark"],
+  ["data-series-1", "group", 3, "an import arrow, the TypeScript bar"],
+  ["data-series-2", "group", 3, "a Supabase-call arrow"],
+] as const;
+
+describe("contrast", () => {
+  it("every pair the report draws meets its contrast, light and dark", () => {
+    const fails: string[] = [];
+    for (const scheme of ["light", "dark"] as const) {
+      const c = palette(scheme);
+      for (const [fg, bg, min, use] of PAIRS) {
+        const r = ratio(c(fg), c(bg));
+        if (r < min) fails.push(`${scheme}: ${fg} on ${bg} ${r.toFixed(2)} < ${min} (${use})`);
+      }
+    }
+    expect(fails).toEqual([]);
+  });
+});

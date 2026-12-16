@@ -12,37 +12,37 @@ plain-CSS build of **Agorium's** design system (theme Courtyard, palette Brand B
 | Meaning | `meaning.css` | What a value is for: colour roles (`--page`, `--text`, `--accent`…), type, space, radius, controls, elevation, motion, layers | components and screens |
 | Component | `component.css` | What each part uses (`--button-*`, `--field-*`, `--chart-*`…), each defined by one meaning token | screens |
 
-Rules carried over from Costing-model (`docs/UI-SYSTEM.md` §13 there):
+Rules carried over from Costing-model (`docs/UI-SYSTEM.md` §13 there), checked by `test/ui-tokens.test.ts` (ported from
+Costing-model's test of the same name):
 
-- Screens never use a raw colour, size, timing, easing or font, and never read a primitive.
-- A component token is defined by exactly one meaning token.
-- Dark mode is written once: `theme.js` sets `data-scheme` on `<html>` before first paint, and the palette switches on that alone.
-- Every token that is defined is used, and every token that is read is defined.
+- The report's stylesheet (`src/report/report.css`) never uses a raw colour, size, timing, easing or font, and never
+  reads a primitive. Raw colours live in `primitives.css` only.
+- A component token is defined by exactly one meaning token, and the report uses every one.
+- Every token that is defined is used, and every token that is read is defined; every class the stylesheet styles is
+  drawn by the renderer.
+- Every pair of colours the report draws meets WCAG contrast (4.5:1 text, 3:1 marks and the focus ring), light and dark.
+- Dark mode is written once: `theme.js` sets `data-scheme` on `<html>` before first paint, and the palette switches on
+  that alone. The layout changes at two widths only: 760 (a phone) and 1100.
 
-`theme.js` is Costing-model's, with its storage keys renamed (`gv-theme`, `gv-accent`) and its global renamed to `window.gvTheme`.
+`theme.js` is Costing-model's, with its storage key renamed (`gv-theme`), its global renamed to `window.gvTheme`, and
+the accent choice removed: the report has one accent, steel.
 
-## Status: copied unchanged, not yet adapted
+## Status: pruned to what the report uses (phase 4)
 
-The three CSS files are **byte-for-byte Costing-model's**, so they still contain tokens that only the costing tool needs, for example:
+The palette values are Agorium's, unchanged, but only the roles the report uses are kept. Costing-model's own parts
+(table widths, cost layers, the Analysis Board, the other accents, chart hues 4 and 5) are gone. Added, as new tokens
+in the same layers (marked `[gv]` in `meaning.css`):
 
-- table column widths (`--layout-colw-*`) and number-field widths (`--layout-num-*`);
-- the graphite cost layers (`--ly-*`, `--data-layer-*`, `--chart-layer-*`);
-- the Analysis Board (`--board-*`).
-
-They are pruned **when the viewer exists**, using Costing-model's own rule that every token must be used: port its
-`test/ui-tokens.test.ts` and delete whatever the viewer doesn't read. Pruning by eye before any screen exists would be guesswork.
-
-Planned additions, as new tokens defined in the same layers rather than edits to the Agorium values:
-
-- a **presentation scale**: display sizes for slides and hero numbers, since Courtyard's largest title is 26px;
-- a **dark-first presentation theme**, if the viewer wants one;
-- **graph tokens**: node, edge and lane colours drawn from the validated `--viz-1…5` chart hues.
+- a **presentation scale**: `--type-display` (44px) for the report's title and `--type-lead` for its summary;
+- the report's own layout sizes (`--layout-*`) and `--line-width-chart`;
+- **map tokens** (`--map-*` in `component.css`): boxes and one categorical hue per kind of arrow, from the validated
+  `--viz-1…3` chart hues in their fixed order.
 
 ## Fonts
 
-`fonts/`: Bricolage Grotesque (display), Figtree (text), JetBrains Mono (code), all under the SIL OFL 1.1 (licences
-beside them). `primitives.css` loads them from `/ds/fonts/…`. A self-contained offline HTML report will need them
-inlined, or switched to the smaller `.woff2` cuts that Ansam serves.
+`fonts/`: Bricolage Grotesque 700 (display), Figtree 400 and 600 (text), JetBrains Mono 500 (code), as Latin-subset
+WOFF2 files, all under the SIL OFL 1.1 (licences beside them). `primitives.css` names them as `url('fonts/…')`, and the
+report inlines them as `data:` URLs (`src/report/page.ts`). How they were made: `fonts/README.md`.
 
 ## Keeping in step with Agorium
 

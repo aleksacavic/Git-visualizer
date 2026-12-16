@@ -1,216 +1,88 @@
-/* Layer 3 of 3: component tokens (Agorium ARCHITECTURE §19.2): what each part of the screen uses. Each is defined only
- * by a meaning token (meaning.css), never by a value or a primitive, so changing one meaning token changes every part
- * that uses it (Agorium §19.6 item 6). test/ui-tokens.test.ts checks both, and that public/app.css uses every one.
+/* Layer 3 of 3: component tokens (Agorium ARCHITECTURE §19.2): what each part of the report uses. Each is defined
+ * only by a meaning token (meaning.css), never by a value or a primitive, so changing one meaning token changes every
+ * part that uses it. test/ui-tokens.test.ts checks both, and that src/report/report.css uses every one.
  */
 
 :root {
   /* Page */
   --page-background: var(--page);
   --page-text: var(--text);
-  --notice-background: var(--info-quiet);
+  --page-max-width: var(--layout-page-max);
+  --reading-width: var(--layout-reading);
+  --column-min: var(--layout-column-min);
+  --link: var(--accent-text);
 
-  /* Buttons */
-  --button-height: var(--control-small);
-  --button-height-touch: var(--control-touch-regular);
-  --button-radius: var(--radius-control-small);
-  --button-padding-x: var(--space-3);
-  --button-primary-background: var(--accent);
-  --button-primary-label: var(--on-accent);
-  --button-secondary-background: var(--group);
-  --button-secondary-label: var(--text);
-  --button-secondary-border: var(--outline);
-  --button-text-label: var(--accent-text);
+  /* Top bar (after Steerly) */
+  --top-bar-background: var(--group);
+  --top-bar-border: var(--border-hairline);
+  --monogram-background: var(--brand-ground);
+  --monogram-label: var(--brand-you);
 
-  /* Fields: text, select, number */
-  --field-height: var(--control-small);
-  --field-height-cell: var(--control-compact);
-  --field-height-touch: var(--control-touch-compact);
-  --field-radius: var(--radius-control-small);
-  --field-background: var(--group);
-  --field-text: var(--text);
-  --field-border: var(--border-field);
-  --field-placeholder: var(--text-quiet);
-  --stepper-divider: var(--border-hairline);
-  --stepper-glyph: var(--text-quiet);
-
-  /* Segmented mode switch */
+  /* Segmented switch (the theme) */
   --segmented-background: var(--quiet);
   --segmented-radius: var(--radius-control-small);
   --segmented-option-height: var(--control-compact);
-  --segmented-option-height-small: var(--control-mini);
-  --segmented-option-height-touch: var(--control-touch-segment);
   --segmented-option-radius: var(--radius-inner);
   --segmented-label: var(--text-quiet);
   --segmented-label-selected: var(--text);
   --segmented-thumb: var(--group);
   --segmented-thumb-shadow: var(--elev-thumb);
 
-  /* Chips (group by, filter, nav pills) */
-  --chip-height: var(--control-compact);
-  --chip-height-touch: var(--control-touch-compact);
-  --chip-background: var(--quiet);
-  --chip-border: var(--border-hairline);
-  --chip-label: var(--text);
-  --chip-selected-background: var(--accent);
-  --chip-selected-label: var(--on-accent);
-
-  /* Flags, marks, statuses (UI-SYSTEM §9.1: always a word, never colour alone) */
-  --flag-warn-label: var(--warn);
-  --flag-warn-background: var(--warn-quiet);
-  --flag-info-label: var(--info);
-  --flag-info-background: var(--info-quiet);
-  --mark-background: var(--page);
-  --mark-border: var(--border-hairline);
-  --mark-label: var(--text-quiet);
-  --mark-pinned-background: var(--accent-quiet);
-  --status-ok: var(--success);
-  --status-neutral-background: var(--quiet);
-  --status-neutral-label: var(--text-quiet);
-  --status-info-background: var(--info-quiet);
-  --status-info-label: var(--info);
-  --status-success-background: var(--success-quiet);
-  --status-success-label: var(--success);
-  --status-issued-background: var(--quiet);
-  --status-issued-label: var(--text);
-
-  /* Menus, popovers, sheets */
-  --popover-background: var(--raised);
-  --popover-shadow: var(--elev-overlay);
-  --popover-radius: var(--radius-control);
-  --popover-row-radius: var(--radius-cell);
-  --menu-row-radius: var(--radius-inner);
-  --sheet-radius: var(--radius-sheet);
-  --scrim-colour: var(--scrim);
-
-  /* Top bar (after Steerly) */
-  --top-bar-background: var(--group);
-  --top-bar-border: var(--border-hairline);
-  --top-bar-height-desk: var(--top-bar-height-wide);
-  --top-bar-height-phone: var(--top-bar-height);
-  --monogram-background: var(--brand-ground);
-  --monogram-label: var(--brand-you);
-  --project-tile-background: var(--text);
-  --project-tile-label: var(--page);
-  --avatar-background: var(--you);
-  --avatar-label: var(--on-you);
-
-  /* Panels: the table, the results, a tile, a chart, an editor */
+  /* Panels: a tile, a table, a finding, a card */
   --panel-background: var(--group);
   --panel-shadow: var(--elev-flat);
   --panel-radius: var(--radius-control);
   --panel-radius-large: var(--radius-card);
+  --tile-min: var(--layout-tile-min);
+  --share-bar-height: var(--layout-share-bar);
+  --share-track: var(--data-track);
+  --share-fill: var(--data-series-1);
 
-  /* The estimate table (UI-SYSTEM §9.3) */
-  --table-row-height: var(--row-regular);
-  --table-group-row-height: var(--row-group);
+  /* Badges and statuses (UI-SYSTEM §9.1: always a word, never colour alone) */
+  --badge-height: var(--control-badge);
+  --status-success-background: var(--success-quiet);
+  --status-success-label: var(--success);
+  --status-info-background: var(--info-quiet);
+  --status-info-label: var(--info);
+  --status-neutral-background: var(--quiet);
+  --status-neutral-label: var(--text-quiet);
+  --flag-warn-background: var(--warn-quiet);
+  --flag-warn-label: var(--warn);
+  --flag-fail-background: var(--danger-quiet);
+  --flag-fail-label: var(--danger);
+  --finding-rule-fail: var(--danger);
+  --finding-rule-warn: var(--warn);
+  --finding-rule-neutral: var(--hairline);
+  --finding-badge-width: var(--layout-finding-badge);
+  --banner-warn-background: var(--warn-quiet);
+  --banner-fail-background: var(--danger-quiet);
+
+  /* Chips (frameworks) */
+  --chip-height: var(--control-compact);
+  --chip-background: var(--quiet);
+  --chip-border: var(--border-hairline);
+
+  /* Tables */
   --table-cell-pad-x: var(--cell-pad-x);
   --table-head-label: var(--text-quiet);
   --table-head-border: var(--border-strong);
   --table-row-border: var(--border-hairline);
-  --table-row-background: var(--group);
-  --table-group-background: var(--quiet);
-  --table-total-border: var(--border-strong);
-  --table-off-label: var(--text-quiet);
-  --table-indent-step: var(--layout-indent-step);
-  --table-card-total-background: var(--raised);
-  --table-card-total-shadow: var(--elev-floating);
-  /* A line in or out of the estimate (D-31): a tick in a circle */
-  --include-on: var(--accent-text);
-  --include-off: var(--text-quiet);
-  /* Magnitude bars (D-32): one sequential hue, light, behind the number; every column reads against itself */
-  --table-bar-fill: var(--data-series-1);
-  --table-bar-height: var(--control-mini);
-  /* Column heads (D-31, after Argos): sort, filter (pressed while set: the mark), drag to move */
-  --table-head-icon: var(--text-quiet);
-  --table-sort-active: var(--accent-text);  /* the arrow of the column the table is sorted by (owner, D-31) */
-  --table-filter-on-background: var(--accent-quiet);
-  --table-filter-on-icon: var(--accent-text);
-  --table-drag-source: var(--state-pressed);
-  --table-drop-edge: var(--accent);
-  --table-drop-width: var(--line-width-drop);
-  --table-drag-ghost-shadow: var(--elev-floating);
-  --col-pop-width: var(--layout-col-pop);
+  --cell-note-width: var(--layout-cell-note);
 
-  /* Charts */
-  --chart-series: var(--data-cat-2);
-  /* The cost layers (D-49, graphite): direct cost, indirects, % contingency; Monte Carlo hatched on the third */
-  --chart-layer-1: var(--data-layer-1);
-  --chart-layer-2: var(--data-layer-2);
-  --chart-layer-3: var(--data-layer-3);
-  --chart-layer-hatch: var(--data-layer-hatch);
-  --chart-on-layer-1: var(--on-data-layer-1);
-  --chart-on-layer-2: var(--on-data-layer-2);
-  --chart-on-layer-3: var(--on-data-layer-3);
-  --chart-hatch-line: var(--layout-hatch-line);
-  --chart-hatch-period: var(--layout-hatch-period);
-  /* The Analysis Board (D-49): a row of the grid, the gap between cards, a line's details panel */
-  --board-row: var(--layout-board-row);
-  --board-gap: var(--space-4);
-  --line-panel-width: var(--layout-line-panel);
-  --chart-cat-1: var(--data-series-1);
-  --chart-cat-2: var(--data-series-2);
-  --chart-cat-3: var(--data-series-3);
-  --chart-cat-4: var(--data-series-4);
-  --chart-cat-5: var(--data-series-5);
-  --chart-cat-other: var(--data-track);
-  --chart-node-neutral: var(--outline);
-  --chart-total: var(--text);
-  --chart-band: var(--data-4);
-  --chart-band-wide: var(--quiet);
-  --chart-gap: var(--group);         /* the card's own colour, between adjacent fills (dataviz: a 2 px surface gap) */
-  --chart-band-edge: var(--outline);  /* each band's edge: 3:1 against what it sits on (WCAG 2.2 SC 1.4.11) */
-  --chart-negative: var(--data-track);      /* below zero (a credit's bar, a fall in the build-up): neutral, never a status colour */
-  --chart-negative-edge: var(--outline);    /* its edge: 3:1 against the card (WCAG 2.2 SC 1.4.11), the fill alone is soft */
-  --chart-axis: var(--outline);
-  --chart-grid: var(--hairline);
+  /* Charts and the layered map: one categorical hue per kind of arrow, in the fixed order (D-30) */
   --chart-label: var(--text-quiet);
   --chart-label-strong: var(--text);
-  --tooltip-background: var(--inverse);
-  --tooltip-label: var(--on-inverse);
-  --tooltip-radius: var(--radius-cell);
-  --tooltip-shadow: var(--elev-floating);
-  --tooltip-text: var(--type-reading-small);
-  --tooltip-head: var(--type-reading-small-strong);
-  --tooltip-max-width: var(--layout-tooltip-max);
+  --map-min-width: var(--layout-map-min);
+  --map-node-background: var(--page);
+  --map-node-data-background: var(--quiet);
+  --map-node-border: var(--hairline);
+  --map-node-border-hover: var(--outline);
+  --map-count-background: var(--group);
+  --map-edge-imports: var(--data-series-1);
+  --map-edge-data: var(--data-series-2);
+  --map-edge-invokes: var(--data-series-3);
+  --map-hit-width: var(--target-min);
 
-  /* Explainer (UI-SYSTEM §9.2) */
-  --explainer-background: var(--raised);
-  --explainer-shadow: var(--elev-overlay);
-  --explainer-width: var(--layout-sheet-width);
-  --explainer-formula-background: var(--quiet);
-  --explainer-quote-rule: var(--accent);
-  /* Help text: the explainer's whole scale (one family, D-29) */
-  --help-lead: var(--type-body);
-  --help-text: var(--type-reading);
-  --help-heading: var(--type-reading-strong);
-  --help-small: var(--type-reading-small);
-  --help-code: var(--type-code);
-
-  /* Phone: bottom tab bar and summary strip */
-  --bottom-nav-material: var(--material-nav);
-  --bottom-nav-height: var(--layout-bottom-nav-height);
-  --bottom-nav-label: var(--text-quiet);
-  --bottom-nav-label-selected: var(--accent-text);
-
-  /* The layer registry (D-29): every part that stacks takes its layer here, and only here. app.css writes
-     z-index: var(--z-…) and nothing else; test/ui-tokens.test.ts checks that and the order below.
-     A part's z-index only counts among its siblings: the menu sits inside the top bar, so the top bar itself must
-     stand above the strip and the tab bar for the menu to show over them. */
-  --z-segment-indicator: var(--layer-below);
-  --z-bar-cell: var(--layer-base);   /* a cell with a bar: its own stacking context */
-  --z-bar-fill: var(--layer-below);  /* the bar: behind the cell's content, above its background */
-  --z-sheet-head: var(--layer-local);
-  --z-card-handle: var(--layer-local); /* a Board card's resize handles, over its own content (D-49) */
-  --card-options-background: var(--quiet); /* a Board card's options row: the groupings its chart reads, quieter than its head (owner, 2026-11-25) */
-  --z-table-head: var(--layer-sticky);
-  --z-table-foot: var(--layer-sticky);
-  --z-table-col: var(--layer-local);   /* the leading columns, held while the table scrolls sideways (under the head) */
-  --z-table-corner: var(--layer-corner); /* their head cells: held both ways, over the heads that scroll under them */
-  --z-bottom-nav: var(--layer-nav);
+  /* The layer registry: every part that stacks takes its layer here, and only here */
   --z-top-bar: var(--layer-bar);
-  --z-menu: var(--layer-popover);
-  --z-scrim: var(--layer-scrim);
-  --z-sheet: var(--layer-sheet);
-  --z-drag-ghost: var(--layer-drag);
-  --z-tooltip: var(--layer-tooltip);
 }

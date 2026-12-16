@@ -33,12 +33,10 @@ export class GitError extends Error {}
 let gitPath: string | null = null;
 
 /**
- * git's absolute path, from the absolute entries of PATH only. A relative entry ("." or empty) would be looked up
- * from the scanned repository, which could then supply its own `git`.
+ * A program's absolute path, from the absolute entries of PATH only. A relative entry ("." or empty) would be looked
+ * up from the scanned repository, which could then supply its own program. Null when it isn't there.
  */
-export function gitBinary(): string {
-  if (gitPath) return gitPath;
-  const names = process.platform === "win32" ? ["git.exe", "git.cmd"] : ["git"];
+export function findProgram(names: string[]): string | null {
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
     if (!dir || !isAbsolute(dir)) continue;
     for (const n of names) {
@@ -46,13 +44,21 @@ export function gitBinary(): string {
       try {
         if (!statSync(p).isFile()) continue;
         accessSync(p, constants.X_OK);
-        return (gitPath = p);
+        return p;
       } catch {
         // not here
       }
     }
   }
-  throw new GitError("git was not found on PATH (only absolute PATH entries are used).");
+  return null;
+}
+
+/** git's absolute path (see findProgram). */
+export function gitBinary(): string {
+  if (gitPath) return gitPath;
+  gitPath = findProgram(process.platform === "win32" ? ["git.exe", "git.cmd"] : ["git"]);
+  if (!gitPath) throw new GitError("git was not found on PATH (only absolute PATH entries are used).");
+  return gitPath;
 }
 
 /** The line of git's stderr worth showing: the first fatal:/error: line, else the last non-empty one. */

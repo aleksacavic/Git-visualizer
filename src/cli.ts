@@ -7,7 +7,10 @@ import { scan, OUTPUT_DIR } from "./analyse/scan.ts";
 import { computeMetrics, type Metrics } from "./analyse/metrics.ts";
 import { compareSnapshots, type Comparison } from "./compare/compare.ts";
 import { findRoot, recentCommits } from "./git.ts";
-import { prepareOutputDir, readSnapshot, writeJson } from "./io.ts";
+import { findPage, openInBrowser, refuseTracked } from "./open.ts";
+import { prepareOutputDir, readSnapshot, writeJson, writeText } from "./io.ts";
+import { renderReport } from "./report/report.ts";
+import { renderCompare } from "./report/compare-page.ts";
 import type { Snapshot } from "./schema.ts";
 
 const USAGE = `gitviz: what's inside a TS/JS + Supabase repository, and what changed.
@@ -26,6 +29,10 @@ const USAGE = `gitviz: what's inside a TS/JS + Supabase repository, and what cha
 
   gitviz commits [dir] [--count <n>] [--ref <ref>]
       List recent commits, to pick two for compare.
+
+  gitviz open [folder] [--print]
+      Open a report or comparison page in the browser: the one in <folder>, or the
+      newest under <repo>/.gitviz. --print only prints its path.
 
 gitviz never runs the repository's code and makes no network calls.`;
 
@@ -99,7 +106,7 @@ function cmdScan(argv: string[]): void {
   if (a.positionals.length > 1) throw new UsageError("scan takes at most one folder.");
   const dir = resolve(a.positionals[0] ?? ".");
   const root = findRoot(dir);
-  const out = prepareOutputDir(a.options.get("out") ?? join(root, OUTPUT_DIR, stamp()), root, ["snapshot.json"]);
+  const out = prepareOutputDir(a.options.get("out") ?? join(root, OUTPUT_DIR, stamp()), root, ["snapshot.json", "report.html"]);
   const snapshot = scan({
     dir,
     commit: a.options.get("commit"),
@@ -110,12 +117,14 @@ function cmdScan(argv: string[]): void {
   });
   const file = join(out, "snapshot.json");
   writeJson(file, snapshot);
+  writeText(join(out, "report.html"), renderReport(snapshot));
   say(`gitviz scan · ${snapshot.source.repoName} · ${describeSource(snapshot.source)}`);
   for (const l of metricsLines(computeMetrics(snapshot.inventory))) say(l);
   say(`Facts: ${snapshot.facts.length} · imports: ${snapshot.relationships.length} · findings: ${snapshot.findings.length}`);
   for (const f of snapshot.findings) say(`  ${f.status.toUpperCase()} ${f.ruleId}: ${f.title}`);
   for (const l of snapshot.limitations) say(`Not analysed (${l.kind}): ${l.count}`);
   say(`Snapshot: ${file}`);
+  say(`Report:   ${join(out, "report.html")}`);
 }
 
 function loadSide(arg: string, repoDir: string, outputDirs: string[], lines: number | undefined, scope: string | undefined): Snapshot {
@@ -134,7 +143,7 @@ function cmdCompare(argv: string[]): void {
   } catch {
     base = null;
   }
-  const files = ["a.snapshot.json", "b.snapshot.json", "compare.json"];
+  const files = ["a.snapshot.json", "b.snapshot.json", "compare.json", "compare.html"];
   const out = prepareOutputDir(a.options.get("out") ?? join(base ?? repoDir, OUTPUT_DIR, `compare-${stamp()}`), base, files);
   const A = loadSide(left, repoDir, [out], largeFileLines(a), a.options.get("scope"));
   const B = loadSide(right, repoDir, [out], largeFileLines(a), a.options.get("scope"));
@@ -144,8 +153,10 @@ function cmdCompare(argv: string[]): void {
   writeJson(join(out, "a.snapshot.json"), A);
   writeJson(join(out, "b.snapshot.json"), B);
   writeJson(join(out, "compare.json"), cmp);
+  writeText(join(out, "compare.html"), renderCompare(cmp));
   printComparison(cmp);
   say(`Comparison: ${join(out, "compare.json")}`);
+  say(`Page:       ${join(out, "compare.html")}`);
 }
 
 function printComparison(c: Comparison): void {
@@ -175,6 +186,24 @@ function cmdCommits(argv: string[]): void {
   }
 }
 
+function cmdOpen(argv: string[]): void {
+  const a = parseArgs(argv, ["print"], []);
+  if (a.positionals.length > 1) throw new UsageError("open takes at most one folder or page.");
+  let root: string | null;
+  try {
+    root = findRoot(resolve(a.positionals[0] ?? "."));
+  } catch {
+    root = null;
+  }
+  const target = a.positionals[0] !== undefined && (a.positionals[0].endsWith(".html") || !existsSync(join(resolve(a.positionals[0]), ".git")))
+    ? resolve(a.positionals[0])
+    : join(root ?? resolve("."), OUTPUT_DIR);
+  const page = findPage(target);
+  refuseTracked(page, root);
+  if (a.flags.has("print")) return say(page);
+  say(openInBrowser(page) ? `Opening ${page}` : `No browser opener was found. Open this file: ${page}`);
+}
+
 export function main(argv: string[]): number {
   const [cmd, ...rest] = argv;
   try {
@@ -182,6 +211,7 @@ export function main(argv: string[]): number {
       case "scan": cmdScan(rest); return 0;
       case "compare": cmdCompare(rest); return 0;
       case "commits": cmdCommits(rest); return 0;
+      case "open": cmdOpen(rest); return 0;
       case undefined: case "help": case "--help": case "-h": process.stdout.write(USAGE + "\n"); return 0;
       default: throw new UsageError(`Unknown command: ${cmd}`);
     }

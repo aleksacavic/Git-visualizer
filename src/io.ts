@@ -55,13 +55,18 @@ function isLink(p: string): boolean {
  * so the target is replaced, never written through. Call prepareOutputDir for the folder first.
  */
 export function writeJson(path: string, value: unknown): void {
+  writeText(path, JSON.stringify(value, null, 2) + "\n");
+}
+
+/** Writes text the same safe way as writeJson. */
+export function writeText(path: string, text: string): void {
   const dir = dirname(path);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   if (isLink(path)) throw new UnsafeOutputError(`Refusing to overwrite a symlink: ${path}`);
   const tmp = join(dir, `.${basename(path)}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`);
   const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | O_NOFOLLOW, 0o644);
   try {
-    const data = Buffer.from(JSON.stringify(value, null, 2) + "\n");
+    const data = Buffer.from(text);
     let off = 0;
     while (off < data.length) off += writeSync(fd, data, off, data.length - off);
   } finally {

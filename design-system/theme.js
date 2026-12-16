@@ -1,4 +1,4 @@
-// Theme: Light, Dark or System (follows the device), and the accent. A classic script in <head>, so it runs before
+// Theme: Light, Dark or System (follows the device). A classic script in <head>, so it runs before
 // the first paint: no flash of the wrong theme (after Ansam's public/theme.js; copied from Costing-model's public/js/theme.js).
 // data-theme on <html> is the person's choice (absent = System); data-scheme is what is in force, always "light" or
 // "dark", and the only thing the tokens read (design-system/primitives.css). So the dark palette is written once.
@@ -17,9 +17,6 @@
   }
   var theme = kept('gv-theme');
   if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
-  // The accent the person chose; the app drops one it does not offer. Only a plain word reaches the attribute.
-  var accent = kept('gv-accent');
-  if (accent && /^[a-z]{1,20}$/.test(accent) && accent !== 'steel') root.setAttribute('data-accent', accent); // steel: the default (D-26)
   resolve();
   if (media && media.addEventListener) media.addEventListener('change', resolve);
   // The app's one way to change the theme (a settings control): the scheme is in force on return.

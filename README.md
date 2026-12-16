@@ -8,8 +8,8 @@ The tool scans a repository on your machine. It never executes the code and neve
 session, to see what changed.
 
 > Status: phases 1 (inventory, compare), 2 (project facts, contexts, import graph) and 3 (Supabase: clients, keys,
-> table/bucket access, RLS from migrations) are built and independently audited. The HTML report arrives in
-> phase 4. See `docs/04-v0.1-spec.md`.
+> table/bucket access, RLS from migrations) are built and independently audited; phase 4 (report.html, compare.html,
+> `gitviz open`) is built and awaits its audit. See `docs/04-v0.1-spec.md`.
 
 ```bash
 npm ci
@@ -17,4 +17,8 @@ npm run gitviz -- scan /path/to/repo --out .gitviz/before
 # … work …
 npm run gitviz -- scan /path/to/repo --out .gitviz/after
 npm run gitviz -- compare .gitviz/before/snapshot.json .gitviz/after/snapshot.json
+npm run gitviz -- open      # the newest report.html or compare.html, in your browser
 ```
+
+Each scan writes `report.html` beside `snapshot.json`; each comparison writes `compare.html`. Both are single files
+that open from disk and fetch nothing.

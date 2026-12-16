@@ -1,0 +1,104 @@
+// compare.html (spec §7, §5): the compatibility banner, then what changed between two snapshots. Reads only the
+// comparison, which compare.ts made from the two snapshots.
+import type { Fact } from "../schema.ts";
+import type { Comparison } from "../compare/compare.ts";
+import { html, join, type Html } from "./html.ts";
+import { CONTEXT_WORD, STATUS_TONE, STATUS_WORD, byUrgency, describeSource, num, pct, plural, rlsLabel } from "./labels.ts";
+import { badge, findingCard, footer, more, pathList, section, table, tile, topBar } from "./parts.ts";
+import { page } from "./page.ts";
+
+const BANNER = {
+  green: { word: "Comparable", text: "Same repository, folder, options and gitviz version: every difference below is a change in the code." },
+  amber: { word: "Compare with care", text: "Some differences below may come from how the two scans were made rather than from the code:" },
+  red: { word: "Different repositories", text: "These snapshots come from different repositories, so the differences below mean little:" },
+} as const;
+const BANNER_TONE = { green: "ok", amber: "warn", red: "fail" } as const;
+
+/** One line of words for a fact, as the compare page lists it. */
+export function factLine(f: Fact): Html {
+  switch (f.kind) {
+    case "dependency": return html`<code>${f.data.name}</code> <code class="muted">${f.data.version}</code>${f.data.dev ? html` <span class="muted">(development)</span>` : ""}${f.data.workspace !== "." ? html` <span class="muted">in ${f.data.workspace}</span>` : ""}`;
+    case "framework": return html`<strong>${f.data.name}</strong> <code>${f.data.version}</code>${f.data.workspace !== "." ? html` <span class="muted">in ${f.data.workspace}</span>` : ""}`;
+    case "test-file": return html`<code>${f.data.path}</code>`;
+    case "deploy.docker": return html`Dockerfile <code>${f.data.path}</code>`;
+    case "deploy.compose": return html`Compose file <code>${f.data.path}</code>`;
+    case "deploy.ci": return html`CI (${f.data.provider}) <code>${f.data.path}</code>`;
+    case "env.example": return html`Example environment <code>${f.data.path}</code>`;
+    case "supabase.client": return html`Client in <code>${f.data.file}</code>, key ${f.data.keyKind.replace("_", " ")}`;
+    case "supabase.table": {
+      const l = rlsLabel(f.data.rls);
+      return html`Table <code>${f.data.schema}.${f.data.name}</code> ${badge(l.text, l.tone)}`;
+    }
+    case "supabase.bucket": return html`Bucket <code>${f.data.name}</code>`;
+    case "supabase.edge-function": return html`Edge function <strong>${f.data.name}</strong> <code class="muted">${f.data.path}</code>`;
+    case "supabase.rpc": return html`RPC <code>${f.data.name}</code>`;
+    case "supabase.table-access": return html`<span class="ctx ctx-${f.data.context}">${CONTEXT_WORD[f.data.context]}</span> ${f.data.operation} on <code>${f.data.table}</code> <span class="muted">in <code>${f.evidence[0]?.file ?? ""}</code></span>`;
+    case "supabase.bucket-access": return html`<span class="ctx ctx-${f.data.context}">${CONTEXT_WORD[f.data.context]}</span> ${f.data.operation} on bucket <code>${f.data.bucket}</code> <span class="muted">in <code>${f.evidence[0]?.file ?? ""}</code></span>`;
+  }
+}
+
+const GROUPS: { title: string; kinds: Fact["kind"][] }[] = [
+  { title: "Supabase", kinds: ["supabase.table", "supabase.client", "supabase.edge-function", "supabase.rpc", "supabase.bucket", "supabase.table-access", "supabase.bucket-access"] },
+  { title: "Frameworks and dependencies", kinds: ["framework", "dependency"] },
+  { title: "Tests", kinds: ["test-file"] },
+  { title: "Deploy and environment", kinds: ["deploy.docker", "deploy.compose", "deploy.ci", "env.example"] },
+];
+
+function factChanges(c: Comparison, kinds: Fact["kind"][]): Html | null {
+  const pick = (fs: Fact[]) => fs.filter((f) => kinds.includes(f.kind));
+  const added = pick(c.facts.added), removed = pick(c.facts.removed);
+  const changed = c.facts.changed.filter((x) => kinds.includes(x.after.kind));
+  if (!added.length && !removed.length && !changed.length) return null;
+  const list = (fs: Fact[]) => html`<ul class="changes">${fs.map((f) => html`<li>${factLine(f)}</li>`)}</ul>`;
+  return html`<div class="change-cols">
+${added.length ? html`<div><h4>Added <span class="count">${num(added.length)}</span></h4>${list(added)}</div>` : ""}
+${removed.length ? html`<div><h4>Removed <span class="count">${num(removed.length)}</span></h4>${list(removed)}</div>` : ""}
+${changed.length ? html`<div><h4>Changed <span class="count">${num(changed.length)}</span></h4><ul class="changes">${changed.map((x) => html`<li>${factLine(x.before)}<span class="arrow" aria-label="became">→</span>${factLine(x.after)}</li>`)}</ul></div>` : ""}
+</div>`;
+}
+
+export function renderCompare(c: Comparison): string {
+  const g = c.findings;
+  const f = c.files;
+  const ma = c.metrics.a.conversion, mb = c.metrics.b.conversion;
+  const banner = BANNER[c.compatibility.level];
+  const name = c.b.repoName;
+  const tiles = html`<div class="tiles">
+${tile("New findings", num(g.new.length), g.new.length ? `${num(g.new.filter((x) => x.status === "fail").length)} fail` : "nothing new flagged")}
+${tile("Resolved", num(g.resolved.length), g.noLongerDetected.length ? `+ ${num(g.noLongerDetected.length)} no longer detected` : "findings fixed in B")}
+${tile("Files changed", num(f.added.length + f.removed.length + f.modified.length + f.renamed.length), `${num(f.added.length)} added · ${num(f.removed.length)} removed · ${num(f.modified.length)} modified · ${num(f.renamed.length)} renamed`)}
+${tile("TypeScript share", `${pct(ma.tsShareOfLines)} → ${pct(mb.tsShareOfLines)}`, "of application code lines")}
+${tile("JS files remaining", `${num(ma.jsFiles)} → ${num(mb.jsFiles)}`, f.converted.length ? `${plural(f.converted.length, "file")} converted to TypeScript` : "none converted")}
+</div>`;
+  const findingSections = [
+    g.new.length ? html`<h3>New <span class="count">${num(g.new.length)}</span></h3><div class="findings">${[...g.new].sort(byUrgency).map((x) => findingCard(x))}</div>` : "",
+    g.changed.length ? html`<h3>Changed status <span class="count">${num(g.changed.length)}</span></h3><div class="findings">${g.changed.map((x) => findingCard(x.after, html`<p>${badge(STATUS_WORD[x.before.status], STATUS_TONE[x.before.status])} <span class="arrow" aria-label="became">→</span> ${badge(STATUS_WORD[x.after.status], STATUS_TONE[x.after.status])}</p>`))}</div>` : "",
+    g.resolved.length ? html`<h3>Resolved <span class="count">${num(g.resolved.length)}</span></h3><p class="note">Gone from B, and B still analysed their files.</p><div class="findings">${[...g.resolved].sort(byUrgency).map((x) => findingCard(x))}</div>` : "",
+    g.noLongerDetected.length ? html`<h3>No longer detected <span class="count">${num(g.noLongerDetected.length)}</span></h3><p class="note">Gone from B, but one of their files was removed, couldn't be read or is out of scope, so gitviz can't say they were fixed.</p><div class="findings">${[...g.noLongerDetected].sort(byUrgency).map((x) => findingCard(x))}</div>` : "",
+  ];
+  const hasFindings = g.new.length + g.changed.length + g.resolved.length + g.noLongerDetected.length > 0;
+  const groups = GROUPS.map((gr) => {
+    const body = factChanges(c, gr.kinds);
+    return body ? html`<h3>${gr.title}</h3>${body}` : "";
+  });
+  const fileList = (title: string, items: Html | null) => (items ? more(title, items) : "");
+  const pairs = (xs: { from: string; to: string }[]) => html`<ul class="paths">${xs.map((x) => html`<li><code>${x.from}</code> <span class="arrow" aria-label="became">→</span> <code>${x.to}</code></li>`)}</ul>`;
+  const nav: [string, string][] = [["findings", "Findings"], ["changes", "Changes"], ["files", "Files"]];
+  const body = html`${topBar(`${name}: compare`, nav)}
+<main class="main">
+<div class="hero"><p class="eyebrow">gitviz compare</p><h1>${name}</h1><dl class="sides"><dt>A</dt><dd>${describeSource(c.a)} · scanned ${c.a.scannedAt}</dd><dt>B</dt><dd>${describeSource(c.b)} · scanned ${c.b.scannedAt}</dd></dl></div>
+<div class="banner banner-${c.compatibility.level}" role="status">${badge(banner.word, BANNER_TONE[c.compatibility.level])}<div><p>${banner.text}</p>${c.compatibility.reasons.length ? html`<ul class="plain">${c.compatibility.reasons.map((r) => html`<li>${r}</li>`)}</ul>` : ""}</div></div>
+${tiles}
+${section("findings", "Findings", "", hasFindings ? join(findingSections) : html`<p class="empty">No finding appeared, changed or went away.</p>`)}
+${section("changes", "What changed", "", groups.some((x) => x !== "") ? join(groups) : html`<p class="empty">No change in frameworks, dependencies, tests, deploy files or Supabase.</p>`)}
+${section("files", "Files", "Renames are files whose content is exactly the same under a new name. A conversion is a JavaScript application file replaced by a TypeScript one with the same name.", html`
+${fileList(`Added (${num(f.added.length)})`, f.added.length ? pathList(f.added) : null)}
+${fileList(`Removed (${num(f.removed.length)})`, f.removed.length ? pathList(f.removed) : null)}
+${fileList(`Modified (${num(f.modified.length)})`, f.modified.length ? pathList(f.modified) : null)}
+${fileList(`Renamed (${num(f.renamed.length)})`, f.renamed.length ? pairs(f.renamed) : null)}
+${fileList(`Converted to TypeScript (${num(f.converted.length)})`, f.converted.length ? pairs(f.converted) : null)}
+${f.added.length + f.removed.length + f.modified.length + f.renamed.length + f.converted.length === 0 ? html`<p class="empty">No file changed.</p>` : ""}`)}
+</main>
+${footer(c.b.analyser, c.b.scannedAt)}`;
+  return page(`${name}: gitviz compare`, body);
+}
