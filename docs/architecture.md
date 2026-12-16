@@ -1,6 +1,6 @@
 # UnderGit architecture: the command line and the website (phase 6)
 
-Status: draft for Codex's approval (D-18), revised after rounds 1 to 3 of review 3 (§15 to §17). Once approved, phase 6 is built as written here. A change of direction
+Status: draft for Codex's approval (D-18), revised after rounds 1 to 4 of review 3 (§15 to §18). Once approved, phase 6 is built as written here. A change of direction
 while building is recorded here, in the same commit as the code.
 
 What the website is and why: `docs/06-public-site-plan.md` (D-16, D-17, D-18). This document says how it is built.
@@ -369,14 +369,21 @@ received, never against sizes a server declared. Base64 overhead counts.
      - it is the first hello for that frame.
      
      Only then does it send repository data, and only over that port.
-  4. **When a hello counts.** The viewer sends its hello from its inline script, which runs before the document's
-     `load` event. So the app accepts a hello only before it has seen that frame's first `load`. From then on:
-     - a hello is refused;
-     - any further `load` (navigation, replacement, reload) makes the app close the port, remove the frame and build a
-       new one with a new challenge.
-     
-     A port is never reused for another document. A replacement document that somehow learned the challenge still
-     arrives after the first `load` and is refused.
+  4. **When a hello counts (AR-1, round 4).** A message and the frame's `load` event can arrive in either order, so
+     the protocol doesn't depend on their order.
+     - The frame is created with its `src` already set before it is added to the page, so it has no separate blank
+       first document. A test checks that it fires exactly one `load`.
+     - The app counts the frame's `load` events and accepts **one** hello. The hello must pass every check of step 3,
+       and may arrive before or after the first `load`.
+     - Repository data is sent only when both have happened: the hello was accepted and exactly one `load` was seen.
+     - A second `load` at any time (navigation, replacement, reload) makes the app close the port, remove the frame and
+       build a new one with a new challenge. So does a second hello.
+     - **Initialisation has a time limit:** 5 seconds. If it doesn't finish, the frame is rebuilt, at most twice. Then
+       the report area shows a "couldn't open the report" message with a retry button.
+     - What decides which document can be in the frame is step 5's serving rule, not timing. Every document the frame
+       can ever hold is UnderGit's own viewer. A replacement that interrupts the first navigation is therefore another
+       copy of the viewer, and the counting above still never gives data to two documents. A port is never reused for
+       another document.
   5. **Only the viewer can be in the frame (AR-1),** a rule of the deployment that step E checks on each hostname:
      - the app's `frame-src` names only `/viewer/` on the site's own origins;
      - `/viewer/` is served directly: no redirect, no rewrite to another page, no fallback page, nothing a user
@@ -523,31 +530,46 @@ Every response gets these headers:
     holds one email rule per person, the owner's included.
   - Each person has a row in D1's `grants` table: their email, a state (`active`, `approving`, `removing`, `denied`)
     and a version.
+- **The owner is protected (AR-20).**
+  - The canonical `OWNER_EMAIL` has a `grants` row created `active` at first start.
+  - No portal or API operation can remove, deny or change it: the server refuses before touching D1, whatever the
+    casing or spaces.
+  - The middleware never applies a denial to the owner, so a stray row can't lock the owner out.
+  - Changing the owner is an infrastructure change (the secret), not a portal action.
 - **Removing someone:**
   1. Their row becomes `removing` and they go on the deny list, in one D1 transaction. From their next request on, the
      middleware refuses them in this app.
-  2. A sync (below) takes them off the policy. Only after it is confirmed does their row become `denied`. Until then
-     the portal shows "removal pending".
+  2. A sync (below) takes them off the policy. The portal shows "removal pending", then "settling", then "removed" once
+     the settled check passes.
 - **Approving someone:**
-  1. Their row becomes `approving`; they stay denied.
-  2. A sync puts them on the policy. Only after it is confirmed is the denial cleared and the row made `active`.
+  1. Their row becomes `approving`, with a denial in place, in one D1 transaction. This holds for a first-time request
+     too: the denial exists before any grant is added.
+  2. A sync puts them on the policy.
+  3. When the settled check passes, one version-checked D1 transaction clears the denial and makes the row `active`.
   
   If anything fails, the denial stays.
-- **The sync is the only thing that ever writes the policy,** and only one runs at a time:
-  - It takes a lease in D1's `locks` table: an atomic update that succeeds only if no lease is held or the last one
-    expired (60 seconds).
+- **The sync is the only thing that writes the policy.**
+  - It holds a lease in D1's `locks` table, 60 seconds, with a fence number that goes up by one with every new lease.
   - Under the lease:
     1. It reads the policy.
     2. It computes the include list from D1: the owner, plus everyone `active` or `approving`.
-    3. It writes the policy with only that list changed; the policy's other settings are kept as read.
+    3. It writes the policy with only that list changed; the policy's other settings are kept as read. The time of the
+       write is recorded in D1 as `last_write_at`.
     4. It reads the policy back and compares it with D1.
-    5. Only when they match does it move rows from `approving` to `active` (clearing the denial) and from `removing` to
-       `denied`, each by compare-and-set on the row's version.
-  - Two changes to different people can't overwrite each other, because only the lease holder writes the policy, and
-    it always writes the full list D1 wants.
-  - **An interrupted sync** (lease expired, a Cloudflare call that timed out) leaves rows in `approving` or `removing`.
-    The next sync, started by the portal or by the daily clean-up Worker, makes the policy match again. A grant is
-    never reported complete until the read-back matches.
+  - Every D1 change a sync makes (finishing a grant, releasing the lease) is conditional on its fence still being the
+    current one. A sync whose lease expired can't finish anything or release a successor's lease.
+- **Cloudflare offers no conditional write for this policy, as far as is known (AR-7, round 4).** An old write that
+  is still in flight could land after a newer one. So:
+  - **Step F checks** what Cloudflare's policy API really offers. If it has a working conditional write (an ETag or a
+    version), that is used. Otherwise the rules below apply.
+  - **A write whose result isn't known** (a timeout or an interruption) counts as uncertain. It may still land.
+  - **"Settled" means:** the read-back matches D1, and a second read-back at least 5 minutes after the last policy
+    write by any sync (`last_write_at`) still matches. Only then is a grant reported complete.
+  - **The reconciler:** a check every hour by the scheduled Worker compares the policy with what D1 wants and rewrites
+    it if they differ, even when nothing is pending. A late old write is therefore undone within the hour.
+  - **What is guaranteed at once:** the D1 denial. A removed person is refused by UnderGit from their next request,
+    whatever the policy says. The policy is the second line, and it is made to agree eventually. The portal says this
+    in one sentence beside the people list.
 - **The deny-list read is current and fails closed:**
   - it reads D1's primary database (no cache, and D1's read replication stays off; if it is ever turned on, the read
     uses the `first-primary` session option);
@@ -585,10 +607,11 @@ The Cloudflare numbers (AR-10):
 | `counters` | day, key, n; updated with one atomic upsert | 2 days |
 | `grants` | email, state, version, updated | while the person has access, or until 90 days after removal |
 | `denied` | email, since | until approved again |
-| `locks` | name, holder, expires | the length of a lease |
+| `locks` | name, holder, fence, expires, last_write_at | the length of a lease; `last_write_at` kept |
 
-**Retention:** a small scheduled Worker (`worker/`), bound to the same D1, runs daily and deletes expired rows. It
-runs whether or not anyone uses the site.
+**Retention and reconciling:** a small scheduled Worker (`worker/`), bound to the same D1, runs every hour. It deletes
+expired rows (the retention periods above) and reconciles the Access policy with D1 (above). It runs whether or not
+anyone uses the site.
 
 **Secrets:**
 
@@ -636,6 +659,11 @@ None are in the repository.
   - the sync (with a mocked Access API): concurrent changes to different people, competing changes to the same person,
     a delayed Cloudflare answer arriving after the lease expired, a sync interrupted after writing the policy, then
     recovered by the next one;
+  - an old write that lands **after** a newer sync has written and checked: the grant is not reported complete before
+    the settled check, and the hourly reconciler restores the right list;
+  - a sync with an expired fence trying to finish a grant or release the lease: refused;
+  - the owner: removal and denial requests with other casings and spaces refused; a stray denial row ignored for the
+    owner; reconciliation always keeps the owner;
   - retention clean-up.
 - **Browser (Playwright, Chromium):** the built site, with Access faked by a test signing key and GitHub served from
   fixtures.
@@ -644,8 +672,10 @@ None are in the repository.
   - The viewer:
     - opened directly (still sandboxed);
     - replaced before the handshake, during it, and after the first snapshot: the replacement never gets a port or data;
-    - a replacement that has the right challenge and sends a correctly shaped hello with its own port, after the first
-      `load`: refused;
+    - the hello before the first `load`, and after it (the order forced both ways in the test): both work;
+    - a replacement that has the right challenge and sends a correctly shaped hello with its own port, before the first
+      navigation finished and after initialisation: it never receives data;
+    - initialisation that never finishes: two rebuilds, then the retry message;
     - a hello with a wrong challenge, from another window, or a second hello;
     - forged "copy" messages;
     - trying to read the parent's storage;
@@ -770,4 +800,15 @@ in the seven resolved earlier.
 | AR-17. The history cache | §5: nothing stored; commit and parent ids kept in memory for the scan (and its comparison) only |
 | AR-18. A0's token and the archive host | §12: A0 runs without a token on public repositories; token cases move to B; the amendment names the archive host for the checks only; the CSP allows it only after they succeed |
 | AR-19. Which goldens | §4: only public fixtures and synthetic cases; nothing from private repositories committed |
+
+## 18. Response to Codex review 3, round 4
+
+The review: `docs/reviews/codex-3/review-4.md`. It marked AR-16 to AR-19 resolved, with no regression in the thirteen
+resolved earlier.
+
+| Finding | Where it is answered |
+|---|---|
+| AR-1. Event order | §7: one hello accepted before or after the first `load`; data only once both have happened; a second `load` or hello rebuilds the frame; a 5-second limit with two rebuilds, then a retry message; the serving rule, not timing, decides which document can be there; §10 both orders and the early replacement |
+| AR-7. An old write landing late | §9: fenced leases; uncertain writes treated as possibly landing; "settled" needs a second read-back 5 minutes after the last write; an hourly reconciler; the D1 denial as the immediate guarantee; step F checks for a real conditional write first; §10 the late-write test |
+| AR-20. The owner | §9: the owner's row is fixed, protected server-side in any casing, and never denied by the middleware; §10 tests |
 
