@@ -1,6 +1,7 @@
 # UnderGit architecture: the command line and the website (phase 6)
 
-Status: draft for Codex's approval (D-18), revised after rounds 1 to 8 of review 3 (§15 to §22). Once approved, phase 6 is built as written here. A change of direction
+Status: **approved by Codex** on 2026-12-16 (review 3, round 9: `verdict=APPROVE`), after rounds 1 to 8 (§15 to
+§22). This is the plan phase 6 is built to (D-18). A change of direction
 while building is recorded here, in the same commit as the code.
 
 What the website is and why: `docs/06-public-site-plan.md` (D-16, D-17, D-18). This document says how it is built.
@@ -611,7 +612,8 @@ Why a filter at all (AR-23):
 - **Serialized (AR-27).** A permanent one-row table, `membership` (`id` = 1, `revision`), is never touched by
   retention. Every approval and removal is one conditional D1 batch:
   - check that `revision` is still the one read at the start;
-  - re-check the allocation against current D1 rows;
+  - for an approval only, re-check the allocation against current D1 rows (a removal is never blocked by the
+    allocation, even when the owner has lowered `UNDERGIT_SEATS` below the current count, AR-28);
   - write the grant and advance `revision`.
   If the revision moved, nothing is written; the approval is evaluated again from fresh reads, once, then refused
   with "someone else changed the list; try again". Each failure leaves the grant and the revision as they were.
@@ -741,7 +743,7 @@ None are in the repository.
     `may_take`); an older list write restoring a removed person after an approval (the portal warns); the sign-in
     list unreadable (approval refused); an approval with an old revision (re-evaluated, then refused, nothing
     written); two approvals either side of midnight UTC and retention running during one (the revision row is
-    unaffected); two
+    unaffected); the allocation lowered below current membership (a removal succeeds, approvals stay refused); two
     approvals at once for different people for the last place (one refused); a removed person still holding a seat
     after a successful rewrite (listed as such); a person already holding a seat through another application (needs
     none); seat data unavailable (approval refused, removal works); another application using up the account (the
@@ -942,4 +944,9 @@ resolved earlier.
 | AR-23. Owner and stale-list seats | §9: one membership formula, owner counted once; `may_take` includes everyone on the observed sign-in list without a seat; an unreadable list refuses the approval; a late older write restoring someone is stated as not preventable, with a portal warning. §10 adds Codex's five tests |
 | AR-27. The serialization row | §9: a permanent `membership` row with `revision`, outside retention; one conditional batch per approval or removal; re-evaluate once, then a retryable refusal; the outside reads named as not atomic. §10 adds Codex's four tests |
 | Wording | "the next rewrite will retry" |
+
+## 23. Codex review 3, round 9: approved
+
+The review: `docs/reviews/codex-3/review-9.md`, `verdict=APPROVE`. Its one low finding, AR-28 (a removal must never be
+blocked by the allocation), is answered in §9 and §10.
 
