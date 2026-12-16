@@ -80,7 +80,64 @@ export type ResolverInput = {
   configFiles: string[];
   /** true / false: the file's workspace declares (or doesn't) this package. null: no way to tell. */
   isDeclared: (from: string, pkg: string) => boolean | null;
+  /** The repository's own workspace packages, by name: their folder and the parsed package.json. */
+  workspacePackages?: ReadonlyMap<string, WorkspacePackage>;
 };
+
+export type WorkspacePackage = { dir: string; manifest: Record<string, unknown> };
+
+// Export conditions in the order a bundler for the app would pick them; "types" last, as the files it names may be
+// the source itself (a package that ships TypeScript).
+const CONDITIONS = ["source", "browser", "import", "module", "default", "require", "node", "types"];
+
+/** The target an `exports` entry names, through nested conditions and arrays. */
+function exportTarget(v: unknown, depth = 0): string | null {
+  if (depth > 8 || v === null || v === undefined) return null;
+  if (typeof v === "string") return v;
+  if (Array.isArray(v)) {
+    for (const x of v) {
+      const t = exportTarget(x, depth + 1);
+      if (t) return t;
+    }
+    return null;
+  }
+  if (typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  for (const c of CONDITIONS) {
+    if (!Object.hasOwn(o, c)) continue;
+    const t = exportTarget(o[c], depth + 1);
+    if (t) return t;
+  }
+  return null;
+}
+
+/** The files a subpath ("." or "./x") of a workspace package may be, relative to the package folder, best first. */
+function packageTargets(manifest: Record<string, unknown>, subpath: string): string[] {
+  const exp = manifest["exports"];
+  if (exp !== undefined && exp !== null) {
+    const map: Record<string, unknown> =
+      typeof exp === "string" || Array.isArray(exp) || !Object.keys(exp as object).some((k) => k.startsWith("."))
+        ? { ".": exp }
+        : (exp as Record<string, unknown>);
+    if (Object.hasOwn(map, subpath)) {
+      const t = exportTarget(map[subpath]);
+      return t ? [t] : [];
+    }
+    for (const [k, v] of Object.entries(map)) {
+      const star = k.indexOf("*");
+      if (star < 0 || k.indexOf("*", star + 1) >= 0) continue;
+      const pre = k.slice(0, star), post = k.slice(star + 1);
+      if (!subpath.startsWith(pre) || !subpath.endsWith(post) || subpath.length < pre.length + post.length) continue;
+      const t = exportTarget(v);
+      if (t) return [t.replaceAll("*", subpath.slice(pre.length, subpath.length - post.length))];
+    }
+    return []; // a package with exports allows nothing else
+  }
+  if (subpath !== ".") return [subpath];
+  const out: string[] = [];
+  for (const f of ["source", "module", "main", "types", "typings"]) if (typeof manifest[f] === "string") out.push(manifest[f] as string);
+  return [...out, "."];
+}
 
 type Paths = { patterns: [string, string[]][]; dir: string };
 type RawOptions = { baseUrl?: string; paths?: Paths; verbatim?: boolean };
@@ -167,6 +224,15 @@ export class Resolver {
     const m = PKG_NAME.exec(specifier);
     if (!m || specifier.startsWith("#")) return { kind: "missing" }; // @/x, ~/x, #x: an alias gitviz couldn't follow
     const pkg = m[1] as string;
+    const own = this.input.workspacePackages?.get(pkg);
+    if (own) {
+      const subpath = "." + specifier.slice(pkg.length);
+      for (const t of packageTargets(own.manifest, subpath)) {
+        const hit = this.tryBase(posix.normalize(posix.join(own.dir === "." ? "" : own.dir, t)), false);
+        if (hit && (hit.kind === "local" || hit.kind === "outside")) return hit;
+      }
+      // Its entry is build output that isn't in the repository (dist/): a package, as it would be from a registry.
+    }
     if (BUILTINS.has(pkg) || BUILTINS.has(specifier)) return { kind: "external" };
     return this.input.isDeclared(from, pkg) === false ? { kind: "missing" } : { kind: "external" };
   }

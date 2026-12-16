@@ -12,7 +12,7 @@ import { buildInventory } from "./inventory.ts";
 import { categoryOf, CODE_LANGS } from "./classify.ts";
 import { assignContexts, type Via } from "./context.ts";
 import { buildGraph, findCycles } from "./graph.ts";
-import { Resolver } from "./imports.ts";
+import { Resolver, type WorkspacePackage } from "./imports.ts";
 import { collectLimitations } from "./limitations.ts";
 import { packageFacts } from "./packages.ts";
 import { parseCodeFiles } from "./parse.ts";
@@ -102,7 +102,21 @@ export function scan(opts: ScanOptions): Snapshot {
   const workspaces = findWorkspaces([...inventory, ...above]);
   const pkg = packageFacts(workspaces, contentOf, (p) => status.get(p), (w) => w.manifest !== null && status.has(w.manifest));
   const parsed = parseCodeFiles(inventory, contentOf);
+  // The repository's own workspace packages (`@acme/ui`): importing one by name is importing its files.
+  const workspacePackages = new Map<string, WorkspacePackage>();
+  for (const w of workspaces) {
+    if (!w.manifest) continue;
+    try {
+      const manifest = JSON.parse((contentOf(w.manifest)?.toString("utf8") ?? "").replace(/^\uFEFF/, "")) as unknown;
+      if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) continue;
+      const name = (manifest as { name?: unknown }).name;
+      if (typeof name === "string" && name && !workspacePackages.has(name)) workspacePackages.set(name, { dir: w.dir, manifest: manifest as Record<string, unknown> });
+    } catch {
+      // an unreadable manifest is already an unparsed limitation
+    }
+  }
   const resolver = new Resolver({
+    workspacePackages,
     scanned: inventory.map((f) => ({ path: f.path, code: CODE_LANGS.has(f.language) })),
     allPaths,
     contentOf,

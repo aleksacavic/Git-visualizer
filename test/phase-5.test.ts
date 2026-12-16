@@ -139,3 +139,40 @@ describe("D-11: scripts, tools and docs are tooling, not application code", () =
     expect(s.findings.filter((f) => f.ruleId === "LARGE-FILE")).toEqual([]);
   });
 });
+
+describe("phase 5: imports of the repository's own workspace packages are followed", () => {
+  const files = {
+    "package.json": JSON.stringify({ name: "root", private: true, workspaces: ["apps/*", "packages/*"] }),
+    "apps/web/package.json": JSON.stringify({ name: "web", dependencies: { vite: "7.0.0", "@acme/ui": "workspace:*", "@acme/kit": "workspace:*", "@acme/built": "workspace:*" } }),
+    "apps/web/src/main.ts": [
+      `import { Button } from "@acme/ui";`,
+      `import { Card } from "@acme/ui/card";`,
+      `import { kit } from "@acme/kit";`,
+      `import { built } from "@acme/built";`,
+      `export const app = [Button, Card, kit, built];`,
+    ].join("\n") + "\n",
+    // exports with conditions, and a subpath
+    "packages/ui/package.json": JSON.stringify({ name: "@acme/ui", exports: { ".": { types: "./src/index.ts", import: "./src/index.ts" }, "./card": "./src/card.tsx" } }),
+    "packages/ui/src/index.ts": `export const Button = 1;\n`,
+    "packages/ui/src/card.tsx": `export const Card = 2;\n`,
+    // main only
+    "packages/kit/package.json": JSON.stringify({ name: "@acme/kit", main: "src/index.ts" }),
+    "packages/kit/src/index.ts": `export const kit = 3;\n`,
+    // points at build output that isn't in the repository: stays a package, not a broken import
+    "packages/built/package.json": JSON.stringify({ name: "@acme/built", main: "dist/index.js" }),
+    "packages/built/src/index.ts": `export const built = 4;\n`,
+  };
+
+  it("resolves a workspace package by its exports or main, so its code takes the importer's context", () => {
+    const repo = makeRepo(files);
+    const s = scan({ dir: repo.dir, commit: repo.commit("x") });
+    const to = (from: string) => s.relationships.filter((r) => r.kind === "imports" && r.from.type === "file" && r.from.path === from).map((r) => (r.to?.type === "file" ? r.to.path : null));
+    expect(to("apps/web/src/main.ts").sort()).toEqual(["packages/kit/src/index.ts", "packages/ui/src/card.tsx", "packages/ui/src/index.ts"]);
+    const ctx = (p: string) => s.inventory.find((f) => f.path === p)?.context;
+    expect(ctx("packages/ui/src/index.ts")).toBe("browser");
+    expect(ctx("packages/ui/src/card.tsx")).toBe("browser");
+    expect(ctx("packages/kit/src/index.ts")).toBe("browser");
+    expect(ctx("packages/built/src/index.ts")).toBe("unknown");
+    expect(s.relationships.filter((r) => r.kind === "imports" && r.certainty === "unresolved")).toEqual([]);
+  });
+});
