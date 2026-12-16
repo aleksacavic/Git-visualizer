@@ -82,6 +82,30 @@ export function languageOf(path: string): Language {
  * The category of a file. `head` is the start of its content (or null when not read), used only to spot a
  * generated-code header in code files.
  */
+/**
+ * The comments at the very top of a file (after a byte-order mark and a #! line): where code generators put their
+ * "@generated" / "DO NOT EDIT" banner. Text further down (a UI string, an identifier) never marks a file generated.
+ */
+export function leadingComments(text: string): string {
+  let i = 0;
+  const n = text.length;
+  if (text.startsWith("\u00ef\u00bb\u00bf")) i = 3; // UTF-8 BOM, read as latin1
+  if (text.startsWith("#!", i)) i = text.indexOf("\n", i) === -1 ? n : text.indexOf("\n", i) + 1;
+  let out = "";
+  for (;;) {
+    while (i < n && /\s/.test(text[i]!)) i++;
+    if (text.startsWith("//", i) || text.startsWith("--", i)) {
+      const end = text.indexOf("\n", i);
+      out += text.slice(i, end === -1 ? n : end) + "\n";
+      i = end === -1 ? n : end + 1;
+    } else if (text.startsWith("/*", i)) {
+      const end = text.indexOf("*/", i + 2);
+      out += text.slice(i, end === -1 ? n : end + 2) + "\n";
+      i = end === -1 ? n : end + 2;
+    } else return out;
+  }
+}
+
 export function categoryOf(path: string, head: Buffer | null): Category {
   const segs = path.split("/");
   const name = segs[segs.length - 1] ?? "";
@@ -93,7 +117,7 @@ export function categoryOf(path: string, head: Buffer | null): Category {
   if (dirs.some((d, i) => GENERATED_ROOT_DIRS.has(d) && (i === 0 || (i === 2 && WORKSPACE_DIRS.has(dirs[0] ?? "")))))
     return "generated";
   if (GENERATED_NAME.some((r) => r.test(name))) return "generated";
-  if (head && HEADER_LANGS.has(language) && GENERATED_HEADER.test(head.subarray(0, 1024).toString("latin1")))
+  if (head && HEADER_LANGS.has(language) && GENERATED_HEADER.test(leadingComments(head.subarray(0, 2048).toString("latin1"))))
     return "generated";
   if (dirs.some((d) => TEST_DIRS.has(d)) || TEST_NAME.some((r) => r.test(name))) return "test";
   if (dirs.some((d) => CONFIG_DIRS.has(d)) || CONFIG_NAMES.has(name) || CONFIG_PATTERNS.some((r) => r.test(name)))

@@ -3,7 +3,17 @@
 import { z } from "zod";
 import { SCHEMA_VERSION } from "./version.ts";
 
-const RelPath = z.string().min(1).max(4096);
+/**
+ * A repository-relative path as git writes it: forward slashes, no `.`/`..`/empty segments, not absolute, no
+ * backslash or NUL. Anything else in a snapshot means the file was not written by gitviz.
+ */
+export function isRepoPath(p: string): boolean {
+  return p.length > 0 && p.length <= 4096 && !/[\\\0]/.test(p) && !p.startsWith("/") && !/^[A-Za-z]:\//.test(p) &&
+    p.split("/").every((s) => s !== "" && s !== "." && s !== "..");
+}
+const RelPath = z.string().min(1).max(4096).refine(isRepoPath, { message: "not a repository-relative path" });
+const Text = z.string().max(4096);
+const Hash = z.string().regex(/^([0-9a-f]{40}|[0-9a-f]{64})$/, "not a git object id");
 
 export const Evidence = z.strictObject({
   file: RelPath,
@@ -23,16 +33,18 @@ export const Context = z.enum(["browser", "server", "edge", "shared", "unknown"]
 // unparsed: text, but the parser could not make sense of it (set from phase 2).
 export const FileStatus = z.enum(["ok", "binary", "too-large", "unparsed"]);
 
-export const FileEntry = z.strictObject({
-  path: RelPath,
-  category: Category,
-  language: Language,
-  context: Context.nullable(),
-  status: FileStatus,
-  lines: z.number().int().nonnegative(),
-  bytes: z.number().int().nonnegative(),
-  contentHash: z.string().nullable(), // git blob id (sha1 of "blob <size>\0<content>"); null when not hashed
-});
+export const FileEntry = z
+  .strictObject({
+    path: RelPath,
+    category: Category,
+    language: Language,
+    context: Context.nullable(),
+    status: FileStatus,
+    lines: z.number().int().nonnegative(),
+    bytes: z.number().int().nonnegative(),
+    contentHash: Hash.nullable(), // git blob id (sha1 of "blob <size>\0<content>"); null when not hashed
+  })
+  .refine((f) => f.lines === 0 || f.status === "ok" || f.status === "unparsed", { message: "a file that wasn't read has no lines" });
 
 const fact = <K extends string, D extends z.ZodType>(kind: K, data: D) =>
   z.strictObject({ id: z.string().min(1), kind: z.literal(kind), data, evidence: z.array(Evidence) });
@@ -84,7 +96,7 @@ export const Finding = z.strictObject({
   ruleId: z.string().min(1),
   status: z.enum(["fail", "warn", "pass", "unknown", "not-applicable"]),
   confidence: z.enum(["high", "medium", "low"]),
-  title: z.string(),
+  title: Text,
   refs: z.array(Ref),
   relationshipIds: z.array(z.string()),
   evidence: z.array(Evidence),
@@ -92,23 +104,25 @@ export const Finding = z.strictObject({
 });
 
 export const Limitation = z.strictObject({
-  kind: z.enum(["excluded", "unparsed", "dynamic-import", "unresolved-call", "too-large", "symlink-skipped"]),
+  kind: z.enum(["excluded", "unparsed", "dynamic-import", "unresolved-call", "too-large", "symlink-skipped", "missing-object", "filtered"]),
   count: z.number().int().positive(),
-  examples: z.array(z.string()).max(10),
+  examples: z.array(Text).max(10),
 });
 
 export const Source = z.strictObject({
-  repoId: z.string().min(1),
-  repoName: z.string(),
+  repoId: Hash.nullable(), // null: a shallow clone, whose first commit can't be seen
+  repoName: z.string().max(255),
   mode: z.enum(["commit", "working-tree"]),
-  commitSha: z.string().nullable(),
-  baseCommitSha: z.string().nullable(),
+  commitSha: Hash.nullable(),
+  baseCommitSha: Hash.nullable(),
   dirty: z.boolean(),
   includesUntracked: z.boolean(),
   scope: z.string(),
   configHash: z.string(),
-  scannedAt: z.string(),
+  scannedAt: z.iso.datetime(),
 });
+
+const unique = (items: { id?: string; path?: string }[], key: "id" | "path") => new Set(items.map((i) => i[key])).size === items.length;
 
 export const Snapshot = z.strictObject({
   schemaVersion: z.literal(SCHEMA_VERSION),
@@ -119,6 +133,10 @@ export const Snapshot = z.strictObject({
   relationships: z.array(Relationship),
   findings: z.array(Finding),
   limitations: z.array(Limitation),
+}).superRefine((s, ctx) => {
+  if (!unique(s.inventory, "path")) ctx.addIssue({ code: "custom", message: "duplicate path in the inventory" });
+  for (const k of ["facts", "relationships", "findings"] as const)
+    if (!unique(s[k], "id")) ctx.addIssue({ code: "custom", message: `duplicate id in ${k}` });
 });
 
 export type Evidence = z.infer<typeof Evidence>;

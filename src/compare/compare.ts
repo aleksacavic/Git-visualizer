@@ -1,6 +1,7 @@
 // `gitviz compare`: two snapshots in, one comparison out (spec §5). Reads only snapshots, never the repository.
 import type { Fact, FileEntry, Finding, Snapshot } from "../schema.ts";
-import { computeMetrics, type Metrics } from "../analyse/metrics.ts";
+import { computeMetrics, isConversionEligible, type Metrics } from "../analyse/metrics.ts";
+import { JS_LANGS, TS_LANGS } from "../analyse/classify.ts";
 
 export type Compatibility = { level: "green" | "amber" | "red"; reasons: string[] };
 
@@ -26,9 +27,11 @@ export type Comparison = {
 };
 
 export function compatibilityOf(a: Snapshot, b: Snapshot): Compatibility {
-  if (a.source.repoId !== b.source.repoId)
+  if (a.source.repoId !== null && b.source.repoId !== null && a.source.repoId !== b.source.repoId)
     return { level: "red", reasons: ["The two snapshots come from different repositories (their first commits differ)."] };
   const reasons: string[] = [];
+  if (a.source.repoId === null || b.source.repoId === null)
+    reasons.push("A shallow clone can't see its first commit, so gitviz can't confirm both sides are the same repository.");
   if (a.analyser.version !== b.analyser.version)
     reasons.push(`Made by different gitviz versions (${a.analyser.version} vs ${b.analyser.version}).`);
   if (a.analyser.rulesetVersion !== b.analyser.rulesetVersion)
@@ -39,8 +42,8 @@ export function compatibilityOf(a: Snapshot, b: Snapshot): Compatibility {
   return { level: reasons.length ? "amber" : "green", reasons };
 }
 
-const JS_EXT = /\.(js|jsx|mjs|cjs)$/;
-const TS_EXT = /\.(ts|tsx|mts|cts)$/;
+const PREFERRED: Record<string, string> = { js: "ts", jsx: "tsx", mjs: "mts", cjs: "cts" };
+const extOf = (p: string) => (/\.([^./]+)$/.exec(p)?.[1] ?? "").toLowerCase();
 const stem = (p: string) => p.replace(/\.[^./]+$/, "");
 const byPath = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -51,21 +54,7 @@ export function compareSnapshots(a: Snapshot, b: Snapshot): Comparison {
   let added = b.inventory.filter((f) => !A.has(f.path)).map((f) => f.path);
   const modified = b.inventory.filter((f) => A.has(f.path) && changed(A.get(f.path)!, f)).map((f) => f.path);
 
-  // JS → TS conversions: the same path, a JS extension before and a TS one after (content may differ).
-  const converted: { from: string; to: string }[] = [];
-  const addedByStem = new Map<string, string[]>();
-  for (const p of added) if (TS_EXT.test(p) && !/\.d\.[cm]?ts$/.test(p)) addedByStem.set(stem(p), [...(addedByStem.get(stem(p)) ?? []), p]);
-  for (const p of removed) {
-    if (!JS_EXT.test(p)) continue;
-    const to = addedByStem.get(stem(p))?.shift();
-    if (to) converted.push({ from: p, to });
-  }
-  const convFrom = new Set(converted.map((c) => c.from));
-  const convTo = new Set(converted.map((c) => c.to));
-  removed = removed.filter((p) => !convFrom.has(p));
-  added = added.filter((p) => !convTo.has(p));
-
-  // Renames: a removed and an added file with exactly the same content. Empty files are never paired.
+  // Renames first: a removed and an added file with exactly the same content. Empty files are never paired.
   const renamed: { from: string; to: string }[] = [];
   const removedByHash = new Map<string, string[]>();
   for (const p of removed) {
@@ -81,6 +70,29 @@ export function compareSnapshots(a: Snapshot, b: Snapshot): Comparison {
   const renTo = new Set(renamed.map((r) => r.to));
   removed = removed.filter((p) => !renFrom.has(p));
   added = added.filter((p) => !renTo.has(p));
+
+  // Then JS → TS conversions, by the metric's own definition (isConversionEligible): a JS application file gone and
+  // a TS application file with the same path stem new. A .jsx prefers a .tsx, a .js a .ts, and so on.
+  const converted: { from: string; to: string }[] = [];
+  const addedByStem = new Map<string, string[]>();
+  for (const p of added) {
+    const f = B.get(p)!;
+    if (isConversionEligible(f) && TS_LANGS.has(f.language)) addedByStem.set(stem(p), [...(addedByStem.get(stem(p)) ?? []), p]);
+  }
+  for (const p of removed) {
+    const f = A.get(p)!;
+    if (!isConversionEligible(f) || !JS_LANGS.has(f.language)) continue;
+    const options = addedByStem.get(stem(p));
+    if (!options?.length) continue;
+    const want = PREFERRED[extOf(p)];
+    const pick = options.find((o) => extOf(o) === want) ?? [...options].sort(byPath)[0]!;
+    options.splice(options.indexOf(pick), 1);
+    converted.push({ from: p, to: pick });
+  }
+  const convFrom = new Set(converted.map((c) => c.from));
+  const convTo = new Set(converted.map((c) => c.to));
+  removed = removed.filter((p) => !convFrom.has(p));
+  added = added.filter((p) => !convTo.has(p));
 
   return {
     compatibility: compatibilityOf(a, b),

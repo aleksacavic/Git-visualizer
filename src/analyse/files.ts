@@ -1,19 +1,20 @@
 // Gathers the files a scan looks at, from a commit (git's objects, nothing checked out) or from the working tree
 // (the disk, never following a symlink out of the repository). Spec §2 and AGENTS.md P0.
-import { lstatSync, openSync, readSync, closeSync, readFileSync, realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import { createHash } from "node:crypto";
-import { listIndex, listTree, listUntracked, readBlobs } from "../git.ts";
-import { blobId } from "./content.ts";
+import { checkAttrs, configValue, listIndex, listTree, listUntracked, objectSizes, readBlobs, type GitPath } from "../git.ts";
+import { blobId, isBinary } from "./content.ts";
+import { isRepoPath } from "../schema.ts";
 
 export type RawFile = {
   path: string;
   bytes: number;
-  content: Buffer | null; // null when over the size cap
+  content: Buffer | null; // null when not read (over a size cap)
   contentHash: string | null;
 };
 
-export type Skipped = { kind: "excluded" | "symlink-skipped" | "too-large"; path: string };
+export type Skipped = { kind: "excluded" | "symlink-skipped" | "too-large" | "missing-object" | "filtered"; path: string };
 
 /**
  * Regular files of the repository outside the scope. A scoped scan doesn't list or count them, but may read a few
@@ -24,16 +25,20 @@ export type Outside = { paths: ReadonlySet<string>; read: (path: string) => Buff
 
 export type Gathered = { files: RawFile[]; skipped: Skipped[]; dirty: boolean; outside: Outside };
 
-const NO_OUTSIDE: Outside = { paths: new Set(), read: () => null };
-
 export type GatherOptions = {
   scope: string; // "." or a repo-relative directory
   excludePrefixes: string[]; // repo-relative, each ending in "/"
   maxFileBytes: number;
   maxFiles: number;
+  /** Once this many bytes have been read, further files are listed but not read (too-large). */
+  maxTotalBytes: number;
 };
 
+const NO_OUTSIDE: Outside = { paths: new Set(), read: () => null };
 const HASH_CAP = 256 * 1024 * 1024; // larger files get no content hash
+const MAX_PATH = 4096; // the schema's limit for a path
+const O_NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+const O_NONBLOCK = constants.O_NONBLOCK ?? 0;
 
 function excluded(path: string, opts: GatherOptions): boolean {
   return opts.excludePrefixes.some((p) => path.startsWith(p));
@@ -44,36 +49,63 @@ export function inScope(path: string, opts: GatherOptions): boolean {
   return opts.scope === "." || path.startsWith(opts.scope + "/");
 }
 
-/** Files of a commit, read from git's object store. Nothing is written to disk. */
+/** A path gitviz can't record faithfully: not UTF-8, too long, or with a backslash (spec §3: forward slashes only). */
+function unusable(p: GitPath): boolean {
+  return !p.ok || p.path.length > MAX_PATH || !isRepoPath(p.path.replace(/\/$/, ""));
+}
+
+function example(path: string): string {
+  return path.length > 200 ? path.slice(0, 200) + "…" : path;
+}
+
+const byPath = <T extends { path: string }>(a: T, b: T) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+/** Files of a commit, read from git's object store. Nothing is written to disk and nothing is fetched. */
 export function gatherCommit(root: string, commit: string, opts: GatherOptions): Gathered {
   const skipped: Skipped[] = [];
-  const wanted: { path: string; oid: string; size: number }[] = [];
-  const outsideBlobs = new Map<string, { oid: string; size: number }>();
+  const blobs: { path: string; oid: string }[] = [];
+  const outsideBlobs = new Map<string, string>();
   for (const e of listTree(root, commit)) {
     if (!inScope(e.path, opts)) {
-      if (e.type === "blob" && e.mode !== "120000" && e.mode !== "160000" && !excluded(e.path, opts)) outsideBlobs.set(e.path, { oid: e.oid, size: e.size ?? 0 });
+      if (e.ok && e.type === "blob" && e.mode !== "120000" && !excluded(e.path, opts)) outsideBlobs.set(e.path, e.oid);
       continue;
     }
-    if (e.mode === "160000") skipped.push({ kind: "excluded", path: e.path }); // submodule
+    if (unusable(e)) skipped.push({ kind: "excluded", path: example(e.path) });
+    else if (e.mode === "160000") skipped.push({ kind: "excluded", path: e.path }); // submodule
     else if (e.mode === "120000") skipped.push({ kind: "symlink-skipped", path: e.path });
-    else if (e.type === "blob") wanted.push({ path: e.path, oid: e.oid, size: e.size ?? 0 });
+    else if (e.type === "blob") blobs.push({ path: e.path, oid: e.oid });
   }
-  wanted.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const sizes = objectSizes(root, [...blobs.map((b) => b.oid), ...outsideBlobs.values()], [commit]);
+  const wanted: { path: string; oid: string; size: number }[] = [];
+  for (const b of blobs) {
+    const size = sizes.get(b.oid);
+    if (size === null || size === undefined) skipped.push({ kind: "missing-object", path: b.path }); // partial clone
+    else wanted.push({ ...b, size });
+  }
+  wanted.sort(byPath);
   const limited = limit(wanted, opts, skipped);
-  const blobs = readBlobs(root, limited.filter((w) => w.size <= opts.maxFileBytes).map((w) => w.oid));
+  let total = 0;
+  const toRead = new Set<string>();
+  for (const w of limited) {
+    if (w.size > opts.maxFileBytes || total + w.size > opts.maxTotalBytes) continue;
+    total += w.size;
+    toRead.add(w.path);
+  }
+  const content = readBlobs(root, limited.filter((w) => toRead.has(w.path)));
   const files = limited.map((w): RawFile => {
-    if (w.size > opts.maxFileBytes) {
+    if (!toRead.has(w.path)) {
       skipped.push({ kind: "too-large", path: w.path });
       return { path: w.path, bytes: w.size, content: null, contentHash: w.oid };
     }
-    return { path: w.path, bytes: w.size, content: blobs.get(w.oid) ?? Buffer.alloc(0), contentHash: w.oid };
+    return { path: w.path, bytes: w.size, content: content.get(w.oid) ?? Buffer.alloc(0), contentHash: w.oid };
   });
   const outside: Outside = outsideBlobs.size === 0 ? NO_OUTSIDE : {
     paths: new Set(outsideBlobs.keys()),
     read: (path) => {
-      const b = outsideBlobs.get(path);
-      if (!b || b.size > opts.maxFileBytes) return null;
-      return readBlobs(root, [b.oid]).get(b.oid) ?? null;
+      const oid = outsideBlobs.get(path);
+      const size = oid ? sizes.get(oid) : null;
+      if (!oid || size === null || size === undefined || size > opts.maxFileBytes) return null;
+      return readBlobs(root, [{ oid, size }]).get(oid) ?? null;
     },
   };
   return { files, skipped, dirty: false, outside };
@@ -81,38 +113,57 @@ export function gatherCommit(root: string, commit: string, opts: GatherOptions):
 
 /**
  * Files of the working tree: tracked files (and untracked ones if asked). `dirty` is true when anything inside the
- * scope differs from HEAD: a file added, deleted or changed, staged or not, or an untracked file included.
+ * scope differs from HEAD as git would see it: a file added, deleted, changed or changed in type, staged or not, or
+ * an untracked file included. Content is compared after git's own line-ending normalisation (never by running a
+ * filter); files under a filter attribute (Git LFS…) can't be compared and are a limitation; sparse-checkout
+ * entries are read from the index.
  */
 export function gatherWorkingTree(root: string, head: string, includeUntracked: boolean, opts: GatherOptions): Gathered {
   const skipped: Skipped[] = [];
   const realRoot = realpathSync(root);
   const headTree = new Map<string, string>();
-  for (const e of listTree(root, head)) if (e.type === "blob" && inScope(e.path, opts)) headTree.set(e.path, e.oid);
+  for (const e of listTree(root, head)) if (e.ok && e.type === "blob" && e.mode !== "120000" && inScope(e.path, opts)) headTree.set(e.path, e.oid);
 
   let dirty = false;
-  const candidates: { path: string; tracked: boolean }[] = [];
+  type Candidate = { path: string; tracked: boolean; indexOid: string | null; skipWorktree: boolean };
+  const candidates: Candidate[] = [];
   const indexed = new Set<string>();
   const outsidePaths = new Set<string>();
   for (const e of listIndex(root)) {
     if (!inScope(e.path, opts)) {
-      if (e.mode !== "160000" && e.mode !== "120000" && !excluded(e.path, opts)) outsidePaths.add(e.path);
+      if (e.ok && e.mode !== "160000" && e.mode !== "120000" && !excluded(e.path, opts)) outsidePaths.add(e.path);
       continue;
     }
+    if (unusable(e)) {
+      skipped.push({ kind: "excluded", path: example(e.path) });
+      continue;
+    }
+    indexed.add(e.path);
     if (e.mode === "160000") {
       skipped.push({ kind: "excluded", path: e.path }); // submodule
       continue;
     }
-    indexed.add(e.path);
-    candidates.push({ path: e.path, tracked: true });
+    candidates.push({ path: e.path, tracked: true, indexOid: e.oid, skipWorktree: e.skipWorktree });
   }
   if ([...headTree.keys()].some((p) => !indexed.has(p))) dirty = true; // deleted from the index
   if (includeUntracked) {
-    for (const p of listUntracked(root)) if (inScope(p, opts)) candidates.push({ path: p, tracked: false });
+    for (const p of listUntracked(root)) {
+      if (!inScope(p.path, opts)) continue;
+      if (unusable(p)) skipped.push({ kind: "excluded", path: example(p.path) });
+      else if (p.path.endsWith("/")) skipped.push({ kind: "excluded", path: p.path.slice(0, -1) }); // a nested repository
+      else candidates.push({ path: p.path, tracked: false, indexOid: null, skipWorktree: false });
+    }
   }
 
-  const wanted: { path: string; tracked: boolean; size: number }[] = [];
+  type Wanted = Candidate & { size: number };
+  const wanted: Wanted[] = [];
+  const fromIndex: Wanted[] = []; // sparse checkout: the index holds what git considers the content
   for (const c of candidates) {
-    if (c.tracked && !headTree.has(c.path)) dirty = true; // added to the index
+    if (c.tracked && !headTree.has(c.path)) dirty = true; // added to the index (or changed from a symlink in HEAD)
+    if (c.skipWorktree && c.indexOid) {
+      fromIndex.push({ ...c, size: 0 });
+      continue;
+    }
     const abs = join(root, c.path);
     let st;
     try {
@@ -123,28 +174,86 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
     }
     if (st.isSymbolicLink() || !isInside(realRoot, abs)) {
       skipped.push({ kind: "symlink-skipped", path: c.path });
+      if (c.tracked) dirty = true; // a tracked regular file now a symlink, or reached through one
       continue;
     }
-    if (!st.isFile()) continue;
+    if (!st.isFile()) {
+      skipped.push({ kind: "excluded", path: c.path });
+      if (c.tracked) dirty = true; // replaced by a folder or something else
+      continue;
+    }
     if (!c.tracked) dirty = true;
-    wanted.push({ path: c.path, tracked: c.tracked, size: st.size });
+    wanted.push({ ...c, size: st.size });
   }
-  wanted.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
+  const sizes = objectSizes(root, fromIndex.map((w) => w.indexOid ?? ""), [head]);
+  for (const w of fromIndex) {
+    const size = sizes.get(w.indexOid ?? "");
+    if (size === null || size === undefined) skipped.push({ kind: "missing-object", path: w.path });
+    else wanted.push({ ...w, size });
+  }
+  wanted.sort(byPath);
+  const limited = limit(wanted, opts, skipped);
+
+  const attrs = checkAttrs(root, limited.filter((w) => !w.skipWorktree).map((w) => w.path));
+  const autocrlf = (configValue(root, "core.autocrlf") ?? "false").toLowerCase();
+  const indexBlobs = readBlobs(root, limited.filter((w) => w.skipWorktree).map((w) => ({ oid: w.indexOid ?? "", size: w.size })));
 
   const files: RawFile[] = [];
-  for (const w of limit(wanted, opts, skipped)) {
-    const abs = join(root, w.path);
-    let file: RawFile;
-    if (w.size > opts.maxFileBytes) {
-      skipped.push({ kind: "too-large", path: w.path });
-      file = { path: w.path, bytes: w.size, content: null, contentHash: fileHash(abs, w.size) };
-    } else {
-      const content = readFileSync(abs);
-      file = { path: w.path, bytes: content.length, content, contentHash: blobId(content) };
+  let total = 0;
+  const bigHashless: { path: string; size: number }[] = [];
+  for (const w of limited) {
+    if (w.skipWorktree) {
+      const content = indexBlobs.get(w.indexOid ?? "") ?? null;
+      const readable = content !== null && w.size <= opts.maxFileBytes && total + w.size <= opts.maxTotalBytes;
+      if (readable) total += w.size;
+      else skipped.push({ kind: "too-large", path: w.path });
+      files.push({ path: w.path, bytes: w.size, content: readable ? content : null, contentHash: w.indexOid });
+      if (w.indexOid !== headTree.get(w.path)) dirty = true; // staged change in a sparse entry
+      continue;
     }
-    if (w.tracked && file.contentHash !== headTree.get(w.path)) dirty = true;
-    files.push(file);
+    const abs = join(root, w.path);
+    const a = attrs.get(w.path) ?? { text: "unspecified", eol: "unspecified", filter: "unspecified" };
+    const filtered = a.filter !== "unspecified" && a.filter !== "unset";
+    if (filtered) skipped.push({ kind: "filtered", path: w.path });
+    const expectedOid = w.tracked ? headTree.get(w.path) : undefined;
+
+    if (w.size > opts.maxFileBytes || total + w.size > opts.maxTotalBytes) {
+      skipped.push({ kind: "too-large", path: w.path });
+      const hash = filtered ? null : fileHash(abs, w.size);
+      files.push({ path: w.path, bytes: w.size, content: null, contentHash: hash });
+      if (hash === null && !filtered) bigHashless.push({ path: w.path, size: w.size });
+      else if (w.tracked && !filtered && hash !== expectedOid) dirty = true;
+      continue;
+    }
+    const raw = readNoFollow(abs);
+    if (raw === null) {
+      skipped.push({ kind: "symlink-skipped", path: w.path }); // changed under us into something else
+      if (w.tracked) dirty = true;
+      continue;
+    }
+    total += raw.length;
+    if (filtered) {
+      // What git stores is the filter's output, which gitviz won't produce: no hash, no comparison.
+      files.push({ path: w.path, bytes: raw.length, content: raw, contentHash: null });
+      continue;
+    }
+    let content = raw;
+    let hash = blobId(raw);
+    if (hash !== expectedOid && convertsEol(a, autocrlf) && !isBinary(raw) && raw.includes(13)) {
+      const normalised = Buffer.from(raw.toString("latin1").replace(/\r\n/g, "\n"), "latin1");
+      content = normalised;
+      hash = blobId(normalised);
+    }
+    files.push({ path: w.path, bytes: content.length, content, contentHash: hash });
+    if (w.tracked && hash !== expectedOid) dirty = true;
   }
+  // Files too big to hash: compare their size with the committed blob's.
+  if (bigHashless.length) {
+    const headSizes = objectSizes(root, bigHashless.map((b) => headTree.get(b.path) ?? ""), [head]);
+    for (const b of bigHashless) if (headSizes.get(headTree.get(b.path) ?? "") !== b.size) dirty = true;
+  }
+
   const outside: Outside = outsidePaths.size === 0 ? NO_OUTSIDE : {
     paths: outsidePaths,
     read: (path) => {
@@ -153,13 +262,21 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
       try {
         const st = lstatSync(abs);
         if (!st.isFile() || st.size > opts.maxFileBytes || !isInside(realRoot, abs)) return null;
-        return readFileSync(abs);
       } catch {
         return null;
       }
+      return readNoFollow(abs);
     },
   };
   return { files, skipped, dirty, outside };
+}
+
+/** Whether git converts CRLF to LF when it stores this file (attributes, else core.autocrlf). Filters are separate. */
+function convertsEol(a: { text: string; eol: string }, autocrlf: string): boolean {
+  if (a.text === "unset") return false; // -text, binary
+  if (a.text === "set" || a.text === "auto") return true;
+  if (a.eol === "crlf" || a.eol === "lf") return true;
+  return autocrlf === "true" || autocrlf === "input";
 }
 
 function limit<T extends { path: string }>(items: T[], opts: GatherOptions, skipped: Skipped[]): T[] {
@@ -178,11 +295,43 @@ function isInside(realRoot: string, abs: string): boolean {
   }
 }
 
+/**
+ * Reads a regular file without following a symlink in its last component and without blocking on a FIFO: the file
+ * is opened first and checked through its descriptor, so it can't be swapped between the check and the read.
+ */
+function readNoFollow(abs: string): Buffer | null {
+  let fd: number;
+  try {
+    fd = openSync(abs, constants.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  } catch {
+    return null;
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) return null;
+    const buf = Buffer.alloc(st.size);
+    let off = 0;
+    while (off < buf.length) {
+      const n = readSync(fd, buf, off, buf.length - off, off);
+      if (n <= 0) break;
+      off += n;
+    }
+    return off === buf.length ? buf : buf.subarray(0, off);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** Blob id of a file read in chunks (for files over the size cap), or null past HASH_CAP. */
 function fileHash(abs: string, size: number): string | null {
   if (size > HASH_CAP) return null;
   const hash = createHash("sha1").update(`blob ${size}\0`);
-  const fd = openSync(abs, "r");
+  let fd: number;
+  try {
+    fd = openSync(abs, constants.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  } catch {
+    return null;
+  }
   try {
     const buf = Buffer.alloc(1024 * 1024);
     let n: number;

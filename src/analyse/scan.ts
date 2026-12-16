@@ -2,7 +2,9 @@
 // gives the same snapshot apart from `scannedAt`.
 import { createHash } from "node:crypto";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
-import { findRoot, headCommit, repoIdOf, resolveCommit } from "../git.ts";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname } from "node:path";
+import { findRoot, headCommit, listIndex, repoIdOf, resolveCommit } from "../git.ts";
 import { Snapshot, type Fact, type Finding, type Limitation } from "../schema.ts";
 import { ANALYSER_VERSION, RULESET_VERSION, SCHEMA_VERSION } from "../version.ts";
 import { gatherCommit, gatherWorkingTree, type GatherOptions } from "./files.ts";
@@ -27,24 +29,39 @@ export type ScanOptions = {
   outputDirs?: string[];
   maxFileBytes?: number;
   maxFiles?: number;
+  /** Total bytes read for analysis; files past it are listed but not read (too-large). */
+  maxTotalBytes?: number;
   /** Source files longer than this many lines get a LARGE-FILE warning. */
   largeFileLines?: number;
   now?: Date;
 };
 
-export const DEFAULTS = { maxFileBytes: 1024 * 1024, maxFiles: 100_000, largeFileLines: DEFAULT_LARGE_FILE_LINES } as const;
+export const DEFAULTS = {
+  maxFileBytes: 1024 * 1024,
+  maxFiles: 100_000,
+  maxTotalBytes: 512 * 1024 * 1024,
+  largeFileLines: DEFAULT_LARGE_FILE_LINES,
+} as const;
 export const OUTPUT_DIR = ".gitviz";
 
 export function scan(opts: ScanOptions): Snapshot {
   const root = findRoot(resolve(opts.dir));
   const scope = normaliseScope(opts.scope ?? ".");
   const includeUntracked = !!opts.includeUntracked && !opts.commit;
+  // A commit holds no gitviz output, so only `.gitviz/` is left out of it; the working tree also leaves out the
+  // output folders, which must not hold tracked files (or the scan would silently drop part of the project).
+  const outputs = opts.commit ? [] : excludesFor(root, opts.outputDirs ?? []);
   const gather: GatherOptions = {
     scope,
-    excludePrefixes: excludesFor(root, opts.outputDirs ?? []),
+    excludePrefixes: [OUTPUT_DIR + "/", ...outputs].sort(),
     maxFileBytes: opts.maxFileBytes ?? DEFAULTS.maxFileBytes,
     maxFiles: opts.maxFiles ?? DEFAULTS.maxFiles,
+    maxTotalBytes: opts.maxTotalBytes ?? DEFAULTS.maxTotalBytes,
   };
+  if (outputs.length) {
+    const tracked = listIndex(root).find((e) => outputs.some((o) => e.path.startsWith(o)));
+    if (tracked) throw new Error(`The output folder holds tracked files (${tracked.path}): choose another --out.`);
+  }
 
   let mode: "commit" | "working-tree";
   let commitSha: string | null = null;
@@ -60,6 +77,8 @@ export function scan(opts: ScanOptions): Snapshot {
     if (!baseCommitSha) throw new Error("This repository has no commits yet: gitviz needs at least one.");
     gathered = gatherWorkingTree(root, baseCommitSha, includeUntracked, gather);
   }
+  if (scope !== "." && gathered.files.length === 0 && !gathered.skipped.some((s) => s.path.startsWith(scope + "/")))
+    throw new Error(`Scope "${scope}" is not a folder of this ${mode === "commit" ? "commit" : "working tree"}.`);
 
   const largeFileLines = opts.largeFileLines ?? DEFAULTS.largeFileLines;
   const inventory = buildInventory(gathered.files);
@@ -119,7 +138,7 @@ export function scan(opts: ScanOptions): Snapshot {
       dirty: gathered.dirty,
       includesUntracked: includeUntracked,
       scope,
-      configHash: configHash({ scope, includeUntracked, maxFileBytes: gather.maxFileBytes, maxFiles: gather.maxFiles, largeFileLines }),
+      configHash: configHash({ scope, includeUntracked, maxFileBytes: gather.maxFileBytes, maxFiles: gather.maxFiles, maxTotalBytes: gather.maxTotalBytes, largeFileLines }),
       scannedAt: (opts.now ?? new Date()).toISOString(),
     },
     inventory,
@@ -145,19 +164,35 @@ function byId<T extends { id: string }>(items: T[]): T[] {
 function normaliseScope(scope: string): string {
   const s = scope.replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
   if (s === "" || s === ".") return ".";
-  if (s.split("/").some((seg) => seg === ".." || seg === "") || s.startsWith("/")) throw new Error(`Scope must be a folder inside the repository: ${scope}`);
+  if (s.split("/").some((seg) => seg === ".." || seg === "." || seg === "") || s.startsWith("/")) throw new Error(`Scope must be a folder inside the repository: ${scope}`);
   return s;
 }
 
-/** `.gitviz/` always, plus every output folder that sits inside the repository. */
+/** The output folders that sit inside the repository, repo-relative, each ending in "/". */
 function excludesFor(root: string, outputDirs: string[]): string[] {
-  const out = new Set([OUTPUT_DIR + "/"]);
+  const out = new Set<string>();
+  const realRoot = realpathSync(root);
   for (const d of outputDirs) {
-    const rel = relative(root, resolve(d));
+    const rel = relative(realRoot, realOf(resolve(d)));
     const inside = rel !== "" && rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel);
     if (inside) out.add(rel.split(sep).join("/") + "/");
   }
   return [...out].sort();
+}
+
+/** The real path of `p`: its nearest existing ancestor resolved through symlinks, plus the part not created yet. */
+function realOf(p: string): string {
+  let existing = p;
+  const rest: string[] = [];
+  while (!existsSync(existing) && dirname(existing) !== existing) {
+    rest.unshift(basename(existing));
+    existing = dirname(existing);
+  }
+  try {
+    return resolve(realpathSync(existing), ...rest);
+  } catch {
+    return p;
+  }
 }
 
 /** Options that change what a scan sees. Output folders are not among them: they are gitviz's own files. */

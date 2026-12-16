@@ -5,7 +5,7 @@
   "description": "A local, offline snapshot of what is inside a TS/JS + Supabase repository, and what changed between two snapshots.",
   "type": "module",
   "bin": {
-    "gitviz": "dist/cli.js"
+    "gitviz": "src/cli.ts"
   },
   "engines": {
     "node": ">=22.18"

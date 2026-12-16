@@ -1,0 +1,11 @@
+{
+  "commit": {
+    "inventory": [".gitattributes", "big.js", "package.json", "src/\"><img src=x onerror=alert(1)>.ts", "src/broken.ts", "src/escape.ts", "tsconfig.json", "vite.config.js"],
+    "limitations": [["excluded", 1], ["symlink-skipped", 2], ["too-large", 1], ["unparsed", 2]]
+  },
+  "workingTree": {
+    "inventory": [".gitattributes", "big.js", "package.json", "src/\"><img src=x onerror=alert(1)>.ts", "src/broken.ts", "src/escape.ts", "tsconfig.json", "vite.config.js"],
+    "limitations": [["excluded", 1], ["symlink-skipped", 2], ["too-large", 1], ["filtered", 8], ["unparsed", 2]]
+  },
+  "mustNotContain": ["TOP SECRET", "evil.sh", "postinstall", "writeFileSync"]
+}

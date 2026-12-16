@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // The `gitviz` command (spec §2). Thin: parses arguments, calls scan/compare, writes files, prints a short summary.
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
 import { scan, OUTPUT_DIR } from "./analyse/scan.ts";
 import { computeMetrics, type Metrics } from "./analyse/metrics.ts";
 import { compareSnapshots, type Comparison } from "./compare/compare.ts";
 import { findRoot, recentCommits } from "./git.ts";
-import { readSnapshot, writeJson } from "./io.ts";
+import { prepareOutputDir, readSnapshot, writeJson } from "./io.ts";
 import type { Snapshot } from "./schema.ts";
 
 const USAGE = `gitviz: what's inside a TS/JS + Supabase repository, and what changed.
@@ -17,9 +18,11 @@ const USAGE = `gitviz: what's inside a TS/JS + Supabase repository, and what cha
       (default folder: <repo>/.gitviz/<date-time>). Source files over <n> lines
       (default 400) are flagged as large.
 
-  gitviz compare <a> <b> [--repo <dir>] [--out <folder>] [--allow-unrelated] [--large-file-lines <n>]
+  gitviz compare <a> <b> [--repo <dir>] [--out <folder>] [--allow-unrelated] [--scope <subdir>]
+                 [--large-file-lines <n>]
       Compare two states. Each of <a> and <b> is a snapshot.json file or a commit
       (hash, branch or tag) of the repository in --repo (default: the current folder).
+      --scope and --large-file-lines apply to sides scanned from commits.
 
   gitviz commits [dir] [--count <n>] [--ref <ref>]
       List recent commits, to pick two for compare.
@@ -49,6 +52,16 @@ function parseArgs(argv: string[], flagNames: string[], optionNames: string[]): 
 }
 
 class UsageError extends Error {}
+
+/**
+ * Prints one line. Text from the repository (names, commit subjects, paths) can hold terminal control sequences
+ * that retitle the window, clear the screen or write the clipboard: every control character is shown as "?".
+ */
+function say(line: string, stream: "out" | "err" = "out"): void {
+  const safe = line.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "?");
+  if (stream === "out") console.log(safe);
+  else console.error(safe);
+}
 
 function stamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -86,7 +99,7 @@ function cmdScan(argv: string[]): void {
   if (a.positionals.length > 1) throw new UsageError("scan takes at most one folder.");
   const dir = resolve(a.positionals[0] ?? ".");
   const root = findRoot(dir);
-  const out = resolve(a.options.get("out") ?? join(root, OUTPUT_DIR, stamp()));
+  const out = prepareOutputDir(a.options.get("out") ?? join(root, OUTPUT_DIR, stamp()), root, ["snapshot.json"]);
   const snapshot = scan({
     dir,
     commit: a.options.get("commit"),
@@ -97,33 +110,34 @@ function cmdScan(argv: string[]): void {
   });
   const file = join(out, "snapshot.json");
   writeJson(file, snapshot);
-  console.log(`gitviz scan · ${snapshot.source.repoName} · ${describeSource(snapshot.source)}`);
-  for (const l of metricsLines(computeMetrics(snapshot.inventory))) console.log(l);
-  console.log(`Facts: ${snapshot.facts.length} · imports: ${snapshot.relationships.length} · findings: ${snapshot.findings.length}`);
-  for (const f of snapshot.findings) console.log(`  ${f.status.toUpperCase()} ${f.ruleId}: ${f.title}`);
-  for (const l of snapshot.limitations) console.log(`Not analysed (${l.kind}): ${l.count}`);
-  console.log(`Snapshot: ${file}`);
+  say(`gitviz scan · ${snapshot.source.repoName} · ${describeSource(snapshot.source)}`);
+  for (const l of metricsLines(computeMetrics(snapshot.inventory))) say(l);
+  say(`Facts: ${snapshot.facts.length} · imports: ${snapshot.relationships.length} · findings: ${snapshot.findings.length}`);
+  for (const f of snapshot.findings) say(`  ${f.status.toUpperCase()} ${f.ruleId}: ${f.title}`);
+  for (const l of snapshot.limitations) say(`Not analysed (${l.kind}): ${l.count}`);
+  say(`Snapshot: ${file}`);
 }
 
-function loadSide(arg: string, repoDir: string, outputDirs: string[], lines: number | undefined): Snapshot {
+function loadSide(arg: string, repoDir: string, outputDirs: string[], lines: number | undefined, scope: string | undefined): Snapshot {
   if (arg.endsWith(".json") && existsSync(arg) && statSync(arg).isFile()) return readSnapshot(arg);
-  return scan({ dir: repoDir, commit: arg, outputDirs, largeFileLines: lines });
+  return scan({ dir: repoDir, commit: arg, outputDirs, largeFileLines: lines, scope });
 }
 
 function cmdCompare(argv: string[]): void {
-  const a = parseArgs(argv, ["allow-unrelated"], ["repo", "out", "large-file-lines"]);
+  const a = parseArgs(argv, ["allow-unrelated"], ["repo", "out", "large-file-lines", "scope"]);
   if (a.positionals.length !== 2) throw new UsageError("compare needs two snapshots or commits.");
   const [left = "", right = ""] = a.positionals;
   const repoDir = resolve(a.options.get("repo") ?? ".");
-  let base: string;
+  let base: string | null;
   try {
     base = findRoot(repoDir);
   } catch {
-    base = repoDir;
+    base = null;
   }
-  const out = resolve(a.options.get("out") ?? join(base, OUTPUT_DIR, `compare-${stamp()}`));
-  const A = loadSide(left, repoDir, [out], largeFileLines(a));
-  const B = loadSide(right, repoDir, [out], largeFileLines(a));
+  const files = ["a.snapshot.json", "b.snapshot.json", "compare.json"];
+  const out = prepareOutputDir(a.options.get("out") ?? join(base ?? repoDir, OUTPUT_DIR, `compare-${stamp()}`), base, files);
+  const A = loadSide(left, repoDir, [out], largeFileLines(a), a.options.get("scope"));
+  const B = loadSide(right, repoDir, [out], largeFileLines(a), a.options.get("scope"));
   const cmp = compareSnapshots(A, B);
   if (cmp.compatibility.level === "red" && !a.flags.has("allow-unrelated"))
     throw new Error(`${cmp.compatibility.reasons.join(" ")} Add --allow-unrelated to compare them anyway.`);
@@ -131,23 +145,23 @@ function cmdCompare(argv: string[]): void {
   writeJson(join(out, "b.snapshot.json"), B);
   writeJson(join(out, "compare.json"), cmp);
   printComparison(cmp);
-  console.log(`Comparison: ${join(out, "compare.json")}`);
+  say(`Comparison: ${join(out, "compare.json")}`);
 }
 
 function printComparison(c: Comparison): void {
-  console.log(`gitviz compare · ${c.b.repoName}`);
-  console.log(`  A: ${describeSource(c.a)}`);
-  console.log(`  B: ${describeSource(c.b)}`);
-  console.log(`Compatibility: ${c.compatibility.level.toUpperCase()}${c.compatibility.reasons.length ? " — " + c.compatibility.reasons.join(" ") : ""}`);
+  say(`gitviz compare · ${c.b.repoName}`);
+  say(`  A: ${describeSource(c.a)}`);
+  say(`  B: ${describeSource(c.b)}`);
+  say(`Compatibility: ${c.compatibility.level.toUpperCase()}${c.compatibility.reasons.length ? " — " + c.compatibility.reasons.join(" ") : ""}`);
   const f = c.files;
-  console.log(`Files: +${f.added.length} added, −${f.removed.length} removed, ${f.modified.length} modified, ${f.renamed.length} renamed, ${f.converted.length} converted JS→TS`);
+  say(`Files: +${f.added.length} added, −${f.removed.length} removed, ${f.modified.length} modified, ${f.renamed.length} renamed, ${f.converted.length} converted JS→TS`);
   const ca = c.metrics.a.conversion, cb = c.metrics.b.conversion;
-  console.log(`TypeScript share of lines: ${pctText(ca.tsShareOfLines)} → ${pctText(cb.tsShareOfLines)}; JS files remaining: ${ca.jsFiles} → ${cb.jsFiles}`);
+  say(`TypeScript share of lines: ${pctText(ca.tsShareOfLines)} → ${pctText(cb.tsShareOfLines)}; JS files remaining: ${ca.jsFiles} → ${cb.jsFiles}`);
   if (c.facts.added.length + c.facts.removed.length + c.facts.changed.length > 0)
-    console.log(`Facts: +${c.facts.added.length}, −${c.facts.removed.length}, ${c.facts.changed.length} changed`);
+    say(`Facts: +${c.facts.added.length}, −${c.facts.removed.length}, ${c.facts.changed.length} changed`);
   const g = c.findings;
   if (g.new.length + g.resolved.length + g.noLongerDetected.length + g.changed.length > 0)
-    console.log(`Findings: ${g.new.length} new, ${g.resolved.length} resolved, ${g.noLongerDetected.length} no longer detected, ${g.changed.length} changed`);
+    say(`Findings: ${g.new.length} new, ${g.resolved.length} resolved, ${g.noLongerDetected.length} no longer detected, ${g.changed.length} changed`);
 }
 
 function cmdCommits(argv: string[]): void {
@@ -157,7 +171,7 @@ function cmdCommits(argv: string[]): void {
   if (!Number.isInteger(count) || count < 1 || count > 1000) throw new UsageError("--count must be a whole number from 1 to 1000.");
   for (const c of recentCommits(root, count, a.options.get("ref") ?? "HEAD")) {
     const refs = c.refs ? ` (${c.refs})` : "";
-    console.log(`${c.sha.slice(0, 7)}  ${c.date.slice(0, 10)}  ${c.subject}${refs}  — ${c.author}`);
+    say(`${c.sha.slice(0, 7)}  ${c.date.slice(0, 10)}  ${c.subject}${refs}  — ${c.author}`);
   }
 }
 
@@ -168,15 +182,17 @@ export function main(argv: string[]): number {
       case "scan": cmdScan(rest); return 0;
       case "compare": cmdCompare(rest); return 0;
       case "commits": cmdCommits(rest); return 0;
-      case undefined: case "help": case "--help": case "-h": console.log(USAGE); return 0;
+      case undefined: case "help": case "--help": case "-h": process.stdout.write(USAGE + "\n"); return 0;
       default: throw new UsageError(`Unknown command: ${cmd}`);
     }
   } catch (e) {
     const err = e as Error;
-    console.error(`gitviz: ${err.message}`);
+    say(`gitviz: ${err.message}`, "err");
     if (err instanceof UsageError) console.error("\n" + USAGE);
     return err instanceof UsageError ? 2 : 1;
   }
 }
 
-if (import.meta.main) process.exitCode = main(process.argv.slice(2));
+// import.meta.main is in Node 22.18+; the fallback compares this file with the script Node was started with.
+const isMain = import.meta.main ?? (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)));
+if (isMain) process.exitCode = main(process.argv.slice(2));

@@ -1,11 +1,11 @@
 // Fixture 08: a repository that tries to make the scanner read outside it, run its code or choke (AGENTS.md P0).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chmodSync, existsSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { scan } from "../src/analyse/scan.ts";
 import { computeMetrics } from "../src/analyse/metrics.ts";
 import type { Snapshot } from "../src/schema.ts";
-import { makeRepo, tempDir, type Repo } from "./helpers/repo.ts";
+import { FIXTURES, makeRepo, tempDir, type Repo } from "./helpers/repo.ts";
 
 const MARKUP_NAME = `src/"><img src=x onerror=alert(1)>.ts`;
 
@@ -76,7 +76,13 @@ describe("fixture 08: hostile repository", () => {
     for (const s of [commitSnap, treeSnap]) {
       const big = s.inventory.find((f) => f.path === "big.js")!;
       expect(big).toMatchObject({ status: "too-large", lines: 0, bytes: 1_500_000 });
-      expect(big.contentHash).toBe(repo.git("rev-parse", "HEAD:big.js"));
+      // In the commit, the blob id. In the working tree every file falls under `filter=evil`, which gitviz never
+      // runs, so what git would store is unknown: no hash, and a "filtered" limitation.
+      if (s === commitSnap) expect(big.contentHash).toBe(repo.git("rev-parse", "HEAD:big.js"));
+      else {
+        expect(big.contentHash).toBeNull();
+        expect(s.limitations.find((l) => l.kind === "filtered")?.examples).toContain("big.js");
+      }
       expect(s.limitations.find((l) => l.kind === "too-large")).toEqual({ kind: "too-large", count: 1, examples: ["big.js"] });
       expect(computeMetrics(s.inventory).conversion.uncountedFiles).toBe(1);
     }
@@ -97,6 +103,16 @@ describe("fixture 08: hostile repository", () => {
 
   it("keeps a filename containing markup verbatim (escaping is the report's job)", () => {
     expect(commitSnap.inventory.map((f) => f.path)).toContain(MARKUP_NAME);
+  });
+
+  it("matches expected.json: exactly these files and limitations, and none of the must-not strings", () => {
+    const expected = JSON.parse(readFileSync(join(FIXTURES, "08-hostile", "expected.json"), "utf8"));
+    for (const [name, s] of [["commit", commitSnap], ["workingTree", treeSnap]] as const) {
+      expect(s.inventory.map((f) => f.path)).toEqual(expected[name].inventory);
+      expect(s.limitations.map((l) => [l.kind, l.count])).toEqual(expected[name].limitations);
+      const json = JSON.stringify(s);
+      for (const bad of expected.mustNotContain) expect(json).not.toContain(bad);
+    }
   });
 
   it("lists a submodule as excluded instead of descending into it", () => {

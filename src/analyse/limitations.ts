@@ -3,7 +3,7 @@
 import type { Limitation } from "../schema.ts";
 
 type Kind = Limitation["kind"];
-const ORDER: Kind[] = ["excluded", "symlink-skipped", "too-large", "unparsed", "dynamic-import", "unresolved-call"];
+const ORDER: Kind[] = ["excluded", "symlink-skipped", "missing-object", "too-large", "filtered", "unparsed", "dynamic-import", "unresolved-call"];
 
 export function collectLimitations(items: { kind: Kind; example: string }[]): Limitation[] {
   const byKind = new Map<Kind, Set<string>>();
