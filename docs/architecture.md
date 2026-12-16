@@ -258,7 +258,8 @@ received, never against sizes a server declared. Base64 overhead counts.
 - **Without a token** (a public repository only), GitHub allows 60 requests an hour:
   - The worker uses at most: the repository, the commit, the tree and the identity walk's first pages, within a stated
     allowance of 40 requests.
-  - Files only by the archive, and only if step A0/B shows the archive works without a token.
+  - Files only by the archive, and only if step A0/B shows the archive works without a token. (A0: it doesn't; see
+    "Measured in step A0" below.)
   - If it doesn't, or the allowance would run out, the page asks for a token before starting. It never runs a scan it
     can't finish.
 - The worker refuses any other destination. The worker's own CSP (`connect-src https://api.github.com`, plus the
@@ -287,6 +288,35 @@ received, never against sizes a server declared. Base64 overhead counts.
   - **a network failure:** retried twice, then stopped.
   
   The error kind reported to `/api/usage` is one of these names, never GitHub's text.
+
+**Measured in step A0 (2026-12-16).** `test/live/a0-fetch-check.ts`, a live check that `npm test` doesn't run.
+Chromium 158, a page on `http://127.0.0.1` with the app's planned CSP, and a Web Worker with the worker's planned
+CSP (§9). One public repository (UnderGit's own), no token.
+
+- **The blob route works under the planned CSP.**
+  - The repository, the commit, two recursive trees (2 and 308 entries, not truncated) and six blobs (0 to 69 KB):
+    all `200`.
+  - Each blob's base64 decoded to exactly the tree's size, and its git blob id (SHA-1 over `blob <size>\0` + bytes)
+    matched the tree's. Each tree's id matched the commit's tree id.
+  - No CSP violation except the archive's below.
+- **The archive route doesn't work from a browser.**
+  - `GET /repos/{o}/{r}/tarball/{sha}` answers `302` to `codeload.github.com`.
+  - Under the planned CSP the browser blocks the redirect (`connect-src`), as intended. With `redirect: "manual"` the
+    answer is opaque (status 0), so the address can't be read either.
+  - With codeload added to `connect-src`, CORS blocks it: codeload answers
+    `Access-Control-Allow-Origin: https://render.githubusercontent.com`, not `*` and not the site. The same for codeload
+    addressed directly.
+  - So transport (a) is the only one, and codeload stays out of the CSP. Step B checks only that a token changes
+    nothing.
+- **Without a token, GitHub counted the browser's requests as anonymous** (`x-ratelimit-limit: 60`).
+  - In this cloud session, the same requests made outside the browser carried a proxy's credential (limit 15,000).
+    The browser's didn't.
+  - The 60 an hour are per IP address. Here the address was shared, and other clients used up the whole allowance
+    within a minute, between two runs. A visitor behind a shared address can find it already spent.
+  - With per-file fetching and no archive, a no-token scan fits only a very small repository. In practice the page
+    asks for a token (as above).
+- **Untested here:** a token and private repositories (step B), truncated trees (B), the deployed site's own origin
+  (E), and browsers other than Chromium.
 
 ## 6. The app (`/app/`)
 

@@ -15,8 +15,8 @@ Kept current after every step, so a fresh session can pick up. Read `CLAUDE.md`,
 
 | Step | State | Notes |
 |---|---|---|
-| A0. Rule, then fetch check | next | |
-| A. Goldens, then the core split | — | |
+| A0. Rule, then fetch check | done | `AGENTS.md` "Network" rule; `test/live/a0-fetch-check.ts` (live, outside `npm test`): blob route works under the planned CSP with ids verified; archive blocked (CSP, then codeload CORS), so per-file only; results in architecture §5 |
+| A. Goldens, then the core split | next | |
 | B. GitHub source | — | needs the owner's token for private repos (secure form) |
 | C. The viewer | — | |
 | D. The app | — | |

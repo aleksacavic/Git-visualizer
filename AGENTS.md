@@ -5,11 +5,26 @@
 agent session. The spec is `docs/04-v0.1-spec.md`. The repositories it scans are private, so **it must never execute
 them, leak them or misreport them.**
 
+Phase 6 adds a website (`docs/architecture.md`): the same analysis in the visitor's browser, reading a repository
+from GitHub, with the app behind Cloudflare Access. The command line stays as it is: local and offline.
+
+## Network
+
+- **The command line:** no network at all.
+- **Nothing from a scanned repository ever runs:** not in the command line, the browser, a worker or the server.
+- **The website's browser code** (app, scan worker, viewer) may reach only the GitHub API (`api.github.com`) and
+  UnderGit's own endpoints. The viewer reaches nothing.
+- **The website's server** may reach only the Cloudflare services of `docs/architecture.md` §9.
+- **Tests:** ordinary tests (`npm test`) stay offline, or mock the network. A check that goes to the real network
+  is a live check: it lives in `test/live/`, says so in its first lines, and `npm test` never runs it.
+- **GitHub's archive host** (`codeload.github.com`) may be reached only by the live feasibility checks of steps A0 and
+  B. The site's CSP allows it only if those checks show the archive works from a browser.
+
 ## Severity
 
 - **P0**
   - Executing anything from a scanned repository: scripts, configs written as JS/TS, package installs, git hooks.
-  - Any network call.
+  - Any network call from the command line, or from the website outside the list under "Network".
   - Repository-derived text (paths, names, code) reaching the HTML report unescaped.
   - A secret's *value* stored in a snapshot, a report or a log.
   - Following a symlink out of the scan root.
