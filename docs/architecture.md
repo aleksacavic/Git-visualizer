@@ -1,6 +1,6 @@
 # UnderGit architecture: the command line and the website (phase 6)
 
-Status: draft for Codex's approval (D-18), revised after rounds 1 to 4 of review 3 (§15 to §18). Once approved, phase 6 is built as written here. A change of direction
+Status: draft for Codex's approval (D-18), revised after rounds 1 to 5 of review 3 (§15 to §19). Once approved, phase 6 is built as written here. A change of direction
 while building is recorded here, in the same commit as the code.
 
 What the website is and why: `docs/06-public-site-plan.md` (D-16, D-17, D-18). This document says how it is built.
@@ -61,11 +61,11 @@ Not in phase 6:
  │      src=/viewer/>  report + compare views   │         │   /api/me, /api/usage                │
  │     ▲                                        │         │   /request-access (public, POST)     │
  │   scan worker (Web Worker): GitHub fetch +   │──usage──▶   /api/admin/* (owner only)          │
- │     UnderGit's analysis, TypeScript parser   │ counts  │ D1 database: requests, usage         │
+ │     UnderGit's analysis, TypeScript parser   │ counts  │ D1 database: grants, requests, usage │
  │   IndexedDB: saved scans (per member)        │         └───────────────┬──────────────────────┘
  └───────────┬──────────────────────────────────┘                         │ owner portal only
              │ code + token, straight (CORS)                              ▼
-             ▼                                              Cloudflare API: Access policy,
+             ▼                                              Cloudflare API (read only):
        api.github.com (and codeload / raw, if step B shows    Access logs, GraphQL analytics
        they work from a browser)
 ```
@@ -380,10 +380,12 @@ received, never against sizes a server declared. Base64 overhead counts.
        build a new one with a new challenge. So does a second hello.
      - **Initialisation has a time limit:** 5 seconds. If it doesn't finish, the frame is rebuilt, at most twice. Then
        the report area shows a "couldn't open the report" message with a retry button.
-     - What decides which document can be in the frame is step 5's serving rule, not timing. Every document the frame
-       can ever hold is UnderGit's own viewer. A replacement that interrupts the first navigation is therefore another
-       copy of the viewer, and the counting above still never gives data to two documents. A port is never reused for
-       another document.
+     - **Trust in the first document comes from step 5's serving rule, not from timing (AR-1, round 5).** Every
+       document the frame can ever hold is UnderGit's own viewer. If a replacement interrupts the first navigation and
+       sends the first valid hello, it is another copy of the trusted viewer. Giving it the data is intended. The
+       protocol makes no attempt to tell two copies of the viewer apart.
+     - What the protocol does guarantee: data goes to one document only, and an established port never passes to a
+       later document.
   5. **Only the viewer can be in the frame (AR-1),** a rule of the deployment that step E checks on each hostname:
      - the app's `frame-src` names only `/viewer/` on the site's own origins;
      - `/viewer/` is served directly: no redirect, no rewrite to another page, no fallback page, nothing a user
@@ -436,9 +438,9 @@ direction-control characters) move to `src/core/report`. They are used by both t
 | A repository's text runs as script | Everything escaped by construction (today's `html` builder). The viewer runs in an opaque origin by its own response header (§7), with a hash-only CSP and no network. Its limits are stated: it can still navigate itself, so no repository text ever becomes a link or address. Tested with the hostile fixture and hostile imported snapshots |
 | Repository text in the app page | Set only as text, never as HTML. Never in addresses or logs (§6) |
 | A script on the app page steals the token | No third-party scripts. CSP `script-src 'self'`, no inline script, `object-src 'none'`, `base-uri 'none'`. Token in memory by default. The viewer can't reach it (§7) |
-| Someone not approved reaches `/app`, `/admin`, `/api` | Cloudflare Access, plus the middleware's own checks (§9): known hosts only, the Access JWT verified in full, a deny list in D1. Fails closed |
+| Someone not approved reaches `/app`, `/admin`, `/api` | Cloudflare Access signs everyone in; the middleware (§9) admits only known hosts, a fully verified Access JWT, and an `active` grant in D1 or the owner. Pages fails closed and routes every path through it |
 | A preview or another deployment gets production powers | No preview deployments; unknown hosts refused (§9, deployment matrix) |
-| A removed person keeps an old session | The D1 deny list takes effect on their next request to this app, before Access forgets them (§9) |
+| A removed person keeps an old session | Their grant is checked in D1 on every request, so removal takes effect on their next one (§9) |
 | Another site makes the owner's browser call owner APIs | Owner APIs answer 404 to everyone but `OWNER_EMAIL`. Writes need the same `Origin`, JSON and `X-Owner-Panel: 1` |
 | Private details leak into the usage log | Closed lists and bounded numbers only, the email taken from Access, never from the body (§9) |
 | Access-request spam | Size cap, honeypot field, one pending request per email (a unique index), 5 per IP address and 30 in all per day (atomic counters). IP addresses kept only as a keyed hash |
@@ -490,10 +492,10 @@ Every response gets these headers:
   - the audience includes `ACCESS_AUD`;
   - it hasn't expired, and `nbf` / `iat` are checked when present;
   - it has an `email` claim. Service tokens and other identities without an email are refused.
-- Then the D1 deny list (below).
+- Then the D1 approval check (below): an `active` grant, or the owner.
 - On `/admin` (the page and its assets, not only `/api/admin`), the owner check as well: anyone else gets 404.
-- **Emails are compared in one canonical form:** trimmed and lower-cased. That form is used in Access grants, JWT
-  checks, the owner check and D1's keys.
+- **Emails are compared in one canonical form:** trimmed and lower-cased. That form is used in JWT checks, the owner
+  check and D1's keys.
 - Then the headers of §8. CSP per area:
   - **the app:** `default-src 'self'; connect-src 'self' https://api.github.com`, plus the archive host only if step B
     adopts it; `frame-src` only the viewer's exact address on the site's own origins (AR-1), for example
@@ -521,61 +523,36 @@ Every response gets these headers:
 - Stored, and shown in the portal as text.
 - An email goes to the owner too, through Cloudflare's `send_email`, once the owner has verified their address.
 
-**Who can log in, and removing someone (AR-7):**
+**Who can log in: Access signs people in, D1 decides who is approved (AR-7, round 5).**
 
-- **Emails only, no whole domains.** The portal refuses domain entries, so no one can still be let in by a domain rule
-  after their email is removed.
-- **D1 says who should be in; the Access policy is made to match it (AR-7).**
-  - UnderGit has one Access policy of its own, "UnderGit members", used by no other application. Its include list
-    holds one email rule per person, the owner's included.
-  - Each person has a row in D1's `grants` table: their email, a state (`active`, `approving`, `removing`, `denied`)
-    and a version.
-- **The owner is protected (AR-20).**
-  - The canonical `OWNER_EMAIL` has a `grants` row created `active` at first start.
-  - No portal or API operation can remove, deny or change it: the server refuses before touching D1, whatever the
-    casing or spaces.
-  - The middleware never applies a denial to the owner, so a stray row can't lock the owner out.
-  - Changing the owner is an infrastructure change (the secret), not a portal action.
-- **Removing someone:**
-  1. Their row becomes `removing` and they go on the deny list, in one D1 transaction. From their next request on, the
-     middleware refuses them in this app.
-  2. A sync (below) takes them off the policy. The portal shows "removal pending", then "settling", then "removed" once
-     the settled check passes.
-- **Approving someone:**
-  1. Their row becomes `approving`, with a denial in place, in one D1 transaction. This holds for a first-time request
-     too: the denial exists before any grant is added.
-  2. A sync puts them on the policy.
-  3. When the settled check passes, one version-checked D1 transaction clears the denial and makes the row `active`.
-  
-  If anything fails, the denial stays.
-- **The sync is the only thing that writes the policy.**
-  - It holds a lease in D1's `locks` table, 60 seconds, with a fence number that goes up by one with every new lease.
-  - Under the lease:
-    1. It reads the policy.
-    2. It computes the include list from D1: the owner, plus everyone `active` or `approving`.
-    3. It writes the policy with only that list changed; the policy's other settings are kept as read. The time of the
-       write is recorded in D1 as `last_write_at`.
-    4. It reads the policy back and compares it with D1.
-  - Every D1 change a sync makes (finishing a grant, releasing the lease) is conditional on its fence still being the
-    current one. A sync whose lease expired can't finish anything or release a successor's lease.
-- **Cloudflare offers no conditional write for this policy, as far as is known (AR-7, round 4).** An old write that
-  is still in flight could land after a newer one. So:
-  - **Step F checks** what Cloudflare's policy API really offers. If it has a working conditional write (an ETag or a
-    version), that is used. Otherwise the rules below apply.
-  - **A write whose result isn't known** (a timeout or an interruption) counts as uncertain. It may still land.
-  - **"Settled" means:** the read-back matches D1, and a second read-back at least 5 minutes after the last policy
-    write by any sync (`last_write_at`) still matches. Only then is a grant reported complete.
-  - **The reconciler:** a check every hour by the scheduled Worker compares the policy with what D1 wants and rewrites
-    it if they differ, even when nothing is pending. A late old write is therefore undone within the hour.
-  - **What is guaranteed at once:** the D1 denial. A removed person is refused by UnderGit from their next request,
-    whatever the policy says. The policy is the second line, and it is made to agree eventually. The portal says this
-    in one sentence beside the people list.
-- **The deny-list read is current and fails closed:**
+Earlier drafts kept the approved emails in the Access policy and synced it from D1. Four review rounds showed that a
+policy rewritten by an API with no conditional writes can't be made exactly consistent. So the policy no longer holds
+the list.
+
+- **Cloudflare Access does sign-in only.** UnderGit's Access application has one policy of its own: anyone who proves
+  an email address with Cloudflare's one-time code gets a signed token. Nothing in it changes when people are approved
+  or removed, so UnderGit never writes it.
+- **D1 decides who is in.** The middleware lets a request through to `/app`, `/admin` or `/api` only if the token's
+  email has a `grants` row in state `active` (the owner always, below). Anyone else who signs in sees one page: "You
+  haven't been approved yet", with the request-access form.
+- **Approving and removing** are each one version-checked D1 transaction. They take effect on that person's next
+  request: removal at once, approval at once. Nothing is pending, settling or out of step, so the portal's status is
+  simply the row's state.
+- **The read is current and fails closed:**
   - it reads D1's primary database (no cache, and D1's read replication stays off; if it is ever turned on, the read
     uses the `first-primary` session option);
   - a D1 error means the request is refused.
-- **No account-wide revocation.** Cloudflare's "revoke user" ends their sessions in every Access application on the
-  account, including the owner's other apps, so it is not used. The deny list does the job for UnderGit alone.
+- **Emails only, no whole domains,** compared in their canonical form.
+- **The owner is protected (AR-20).**
+  - The canonical `OWNER_EMAIL` is let in by the middleware without a D1 lookup, so no row can lock the owner out.
+  - The portal and API refuse any change to it, whatever the casing or spaces, before touching D1.
+  - Changing the owner is an infrastructure change (the secret), not a portal action.
+- **No account-wide revocation** and no policy edits, so the owner's other Access applications are never touched.
+- **What this gives up, and why it's acceptable:**
+  - Access no longer stops unapproved people at Cloudflare's edge. The middleware does, on every gated path, with
+    Pages failing closed and every path routed through it (above).
+  - Anyone can ask Cloudflare to email them a sign-in code. Cloudflare limits how often.
+  - In exchange, approval and removal are exact and immediate, with no external state to drift.
 - **What removal controls, plainly stated in the portal:** it stops the person's access to UnderGit's server: pages,
   APIs, the app's code. It can't:
   - delete scans already saved in their browser;
@@ -584,8 +561,8 @@ Every response gets these headers:
 
 **`/api/admin/*`** (owner only):
 
-- `requests`: list, approve, decline;
-- `people`: list, add, remove;
+- `requests`: list, approve (creates an `active` grant), decline;
+- `people`: list, add, remove (D1 only);
 - `usage`: counts by day and by person;
 - `cloudflare`: requests and compute time, and Access sign-ins.
 
@@ -605,17 +582,14 @@ The Cloudflare numbers (AR-10):
 | `requests` | id, email, note, status, created, ip_hash; one pending row per email (a unique index) | 90 days |
 | `usage` | id, email, at, kind, files, bytes, ms, error_kind | 12 months |
 | `counters` | day, key, n; updated with one atomic upsert | 2 days |
-| `grants` | email, state, version, updated | while the person has access, or until 90 days after removal |
-| `denied` | email, since | until approved again |
-| `locks` | name, holder, fence, expires, last_write_at | the length of a lease; `last_write_at` kept |
+| `grants` | email (canonical, unique), state (`active` or `removed`), version, updated | while the person has access, or until 90 days after removal |
 
-**Retention and reconciling:** a small scheduled Worker (`worker/`), bound to the same D1, runs every hour. It deletes
-expired rows (the retention periods above) and reconciles the Access policy with D1 (above). It runs whether or not
-anyone uses the site.
+**Retention:** a small scheduled Worker (`worker/`), bound to the same D1, runs daily and deletes expired rows (the
+retention periods above). It runs whether or not anyone uses the site.
 
 **Secrets:**
 
-- `CF_API_TOKEN`, with only: Access apps and policies edit, Access audit logs read, Account analytics read. Each
+- `CF_API_TOKEN`, with only: Access audit logs read and Account analytics read (UnderGit never edits Access). Each
   permission is checked against the owner's account in step F before anything relies on it.
 - `OWNER_EMAIL`, `ACCESS_TEAM`, `ACCESS_AUD`, `ALLOWED_HOSTS`;
 - `IP_SALT`.
@@ -651,19 +625,13 @@ None are in the repository.
   - the JWT checks: a wrong audience, a wrong issuer, no email, an expiry, an unknown key, a key rotation, a bad
     signature, `alg` other than RS256;
   - unknown hosts;
-  - the deny list;
+  - the approval check: no grant, a `removed` grant, an `active` grant, the owner with no row, a D1 error (refused);
   - owner-only answering 404 to everyone else, and the write checks;
   - request-access limits under concurrent submissions;
   - usage: malicious values in otherwise valid fields, a body with no `Content-Length`;
-  - removal and approval: a failure after the deny-list step, then a retry;
-  - the sync (with a mocked Access API): concurrent changes to different people, competing changes to the same person,
-    a delayed Cloudflare answer arriving after the lease expired, a sync interrupted after writing the policy, then
-    recovered by the next one;
-  - an old write that lands **after** a newer sync has written and checked: the grant is not reported complete before
-    the settled check, and the hourly reconciler restores the right list;
-  - a sync with an expired fence trying to finish a grant or release the lease: refused;
-  - the owner: removal and denial requests with other casings and spaces refused; a stray denial row ignored for the
-    owner; reconciliation always keeps the owner;
+  - approval and removal: concurrent changes to the same person (the version check lets one win, the other is told to
+    reload); an unapproved person who signs in gets only the "not approved yet" page and the request form;
+  - the owner: removal requests with other casings and spaces refused; a `removed` row for the owner ignored;
   - retention clean-up.
 - **Browser (Playwright, Chromium):** the built site, with Access faked by a test signing key and GitHub served from
   fixtures.
@@ -673,8 +641,10 @@ None are in the repository.
     - opened directly (still sandboxed);
     - replaced before the handshake, during it, and after the first snapshot: the replacement never gets a port or data;
     - the hello before the first `load`, and after it (the order forced both ways in the test): both work;
-    - a replacement that has the right challenge and sends a correctly shaped hello with its own port, before the first
-      navigation finished and after initialisation: it never receives data;
+    - an untrusted document can't be loaded into the frame at all: under production-equivalent headers, any address
+      other than the viewer's is blocked by `frame-src`, and nothing else is served under `/viewer/`;
+    - a replacement after initialisation (navigation or reload): it never receives the established port or any data,
+      and the app rebuilds the frame;
     - initialisation that never finishes: two rebuilds, then the retry message;
     - a hello with a wrong challenge, from another window, or a second hello;
     - forged "copy" messages;
@@ -684,13 +654,11 @@ None are in the repository.
   - "Forget token" across two tabs; the token gone after closing the tab when unticked.
   - Light, dark and a phone width.
 - **On the deployed site (step E):** the matrix checks of §9 against each hostname.
-- **On the deployed site, before anyone else is let in (step F, AR-7):** a second, approved test identity of the
-  owner's:
-  - signs in;
+- **On the deployed site, before anyone else is let in (step F, AR-7):** a second test identity of the owner's:
+  - signs in before approval: sees only the "not approved yet" page;
+  - is approved, and gets in on its next request;
   - is removed, and its open session is refused on its next request;
-  - stays refused while the policy update is pending or made to fail;
-  - is approved again, including an approval made to fail (still refused);
-  - the owner's other Access applications are unaffected.
+  - the owner's other Access applications are unaffected (UnderGit made no Access changes).
 - **By hand before opening to anyone:** one real private repository of the owner's, scanned on the deployed site, and
   its snapshot compared with the command line's. The result is noted without naming the repository (D-10).
 
@@ -717,7 +685,7 @@ G is done**: the licence, the audit and the privacy notice come before anyone el
 | **B. GitHub source** | §5 in full, measured on the owner's real public and private repositories with a token, including the token cases of A0 (the owner is asked for one only here); a private repository's results stay in the session's scratch space, with only a generic outcome recorded (D-10) | Parity on all fixtures and archive cases; the measured answer recorded in §5 |
 | **C. The viewer** | §7, built under its real sandbox header, CSP and asset paths from the start | Playwright: the report and compare of every fixture; the isolation tests of §10 |
 | **D. The app** | §6 | Playwright: the full flow against the fake GitHub |
-| **E. The site and server** | Landing, privacy, terms, sample; middleware, `/api/me`, `/api/usage`, `/request-access`; D1; the retention Worker; deploy to `undergit.pages.dev` behind Access, Functions failing closed, the owner the only person allowed | §9's deployed matrix checks pass; a real scan on the deployed site |
+| **E. The site and server** | Landing, privacy, terms, sample; middleware, `/api/me`, `/api/usage`, `/request-access`; D1; the retention Worker; deploy to `undergit.pages.dev` behind Access, Functions failing closed, the owner the only person approved | §9's deployed matrix checks pass; a real scan on the deployed site |
 | **F. The owner portal** | §9's admin APIs, the grant states and `/admin/`; the Cloudflare permissions and datasets checked first | §10's deployed removal test with a second identity; usage shown; Cloudflare numbers shown or marked unavailable |
 | **G. Audit, licence, open** | The phase 6 audit and fixes; `LICENSE` (AGPL-3.0) and the notices; README; `undergit.dev` connected once bought | Audit fixed; then the owner invites the first people |
 
@@ -811,4 +779,16 @@ resolved earlier.
 | AR-1. Event order | §7: one hello accepted before or after the first `load`; data only once both have happened; a second `load` or hello rebuilds the frame; a 5-second limit with two rebuilds, then a retry message; the serving rule, not timing, decides which document can be there; §10 both orders and the early replacement |
 | AR-7. An old write landing late | §9: fenced leases; uncertain writes treated as possibly landing; "settled" needs a second read-back 5 minutes after the last write; an hourly reconciler; the D1 denial as the immediate guarantee; step F checks for a real conditional write first; §10 the late-write test |
 | AR-20. The owner | §9: the owner's row is fixed, protected server-side in any casing, and never denied by the middleware; §10 tests |
+
+## 19. Response to Codex review 3, round 5
+
+The review: `docs/reviews/codex-3/review-5.md`. It marked AR-20 resolved, with no regression in the seventeen resolved
+earlier.
+
+| Finding | Where it is answered |
+|---|---|
+| AR-1. Trust in the first document | §7: trust comes from the serving rule; a trusted copy of the viewer that wins the first navigation may receive the data, as intended; §10 tests that an untrusted document can't be loaded under production-equivalent headers, and that an established port never passes to a later document. The contradictory test is removed |
+| AR-7. Late external writes | §9: removed at the root. The Access policy no longer holds the member list: Access only signs people in, and D1 alone decides who is approved. UnderGit never writes to Access, so there are no external writes to order |
+| AR-21. Settling across leases | Gone with AR-7's change: approval and removal are single D1 transactions, with nothing pending |
+| AR-22. Fences and expiry | Gone with AR-7's change: no leases or fences remain |
 
