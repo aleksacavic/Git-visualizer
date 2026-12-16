@@ -102,8 +102,10 @@ function seedOf(path: string, workspaces: Workspace[], fw: Map<string, Set<strin
   }
   if (has.has("vite") && rel.startsWith("src/")) return "browser";
   // Expo / React Native (D-11): the app ships to phones as browser code ships to browsers, so it is client code.
-  // Expo Router's API routes (name+api.ts) run on a server.
-  if (has.has("expo") || has.has("react-native")) return /\+api\.[cm]?[jt]sx?$/.test(rel) ? "server" : "browser";
+  // Expo Router's API routes (name+api.ts) and server middleware (+middleware.ts) run on a server. A Next.js workspace
+  // that also lists react-native (to share components) keeps the Next.js rules above.
+  if ((has.has("expo") || has.has("react-native")) && !has.has("next"))
+    return /(?:\+api|(?:^|\/)\+middleware)\.[cm]?[jt]sx?$/.test(rel) ? "server" : "browser";
   return null;
 }
 

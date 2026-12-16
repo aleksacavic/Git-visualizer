@@ -9,8 +9,9 @@ session, to see what changed.
 
 > Status: phases 1 (inventory, compare), 2 (project facts, contexts, import graph), 3 (Supabase: clients, keys,
 > table/bucket access, RLS from migrations) and 4 (report.html, compare.html, `gitviz open`) are built and
-> independently audited, with every finding fixed (`docs/audits/`). Phase 5 (three real repositories) is next. See
-> `docs/04-v0.1-spec.md`.
+> independently audited, with every finding fixed (`docs/audits/`). Phase 5 (the owner's own repositories) has run:
+> what it showed gitviz getting wrong is fixed and audited (`docs/audits/phase-5.md`); the owner's validation is next.
+> See `docs/04-v0.1-spec.md`.
 
 ```bash
 npm ci

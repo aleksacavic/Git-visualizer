@@ -171,32 +171,19 @@ const RLS_ACTION = /\b(ENABLE|DISABLE)\s+ROW\s+LEVEL\s+SECURITY\b/giu;
 // "policy" (in a message, a column name) is not enough (phase 5: a pg_dump baseline whose functions only mention one).
 const TOUCHES_RLS = /ROW\s+LEVEL\s+SECURITY|\b(?:CREATE|ALTER|DROP)\s+POLICY\b/iu;
 // Statements that name a routine without running it, or whose expressions run only later, at query time: changing,
-// describing, granting or dropping the routine, and a policy or view that refers to it.
-const NOT_A_CALL = /^(?:(?:ALTER|DROP)\s+(?:FUNCTION|PROCEDURE|ROUTINE)\b|COMMENT\s+ON\s+(?:FUNCTION|PROCEDURE|ROUTINE)\b|(?:GRANT|REVOKE)\b.*?\bON\s+(?:ALL\s+)?(?:FUNCTIONS?|PROCEDURES?|ROUTINES?)\b|(?:CREATE|ALTER)\s+POLICY\b|CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:TEMP|TEMPORARY|RECURSIVE|MATERIALIZED)\s+)*VIEW\b)/iu;
+// describing, granting or dropping the routine, and a policy or plain view that refers to it. A materialized view
+// runs its query when it is created, unless it is created WITH NO DATA.
+const NOT_A_CALL = /^(?:(?:ALTER|DROP)\s+(?:FUNCTION|PROCEDURE|ROUTINE)\b|COMMENT\s+ON\s+(?:FUNCTION|PROCEDURE|ROUTINE)\b|(?:GRANT|REVOKE)\b.*?\bON\s+(?:ALL\s+)?(?:FUNCTIONS?|PROCEDURES?|ROUTINES?)\b|(?:CREATE|ALTER)\s+POLICY\b|CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:TEMP|TEMPORARY|RECURSIVE)\s+)*VIEW\b|CREATE\s+MATERIALIZED\s+VIEW\b.*\bWITH\s+NO\s+DATA\s*$)/iu;
 
-/** SQL text with its comments removed (`--` to the end of the line, and block comments), quoted text kept. */
-export function withoutComments(sql: string): string {
-  let out = "";
-  for (let i = 0; i < sql.length; ) {
-    const c = sql[i]!;
-    if (c === "'" || c === '"') {
-      const end = sql.indexOf(c, i + 1);
-      const stop = end === -1 ? sql.length : end + 1;
-      out += sql.slice(i, stop);
-      i = stop;
-    } else if (c === "-" && sql[i + 1] === "-") {
-      const end = sql.indexOf("\n", i);
-      i = end === -1 ? sql.length : end;
-    } else if (c === "/" && sql[i + 1] === "*") {
-      const end = sql.indexOf("*/", i + 2);
-      i = end === -1 ? sql.length : end + 2;
-      out += " ";
-    } else {
-      out += c;
-      i++;
-    }
-  }
-  return out;
+/**
+ * The code of a routine body, comments removed, read with the same scanner as a migration (E'' escapes and nested
+ * dollar quotes included): its statements, the strings in them (EXECUTE 'ALTER TABLE …'), and nested bodies. A body
+ * the scanner can't finish is kept whole, comments and all: that can only add a reason, never hide one.
+ */
+export function withoutComments(sql: string, depth = 0): string {
+  const { statements, complete } = splitStatements(sql);
+  if (!complete || depth > 8) return sql;
+  return statements.map((st) => [st.sql, ...st.strings, ...st.bodies.map((b) => withoutComments(b, depth + 1))].join("\n")).join("\n");
 }
 // A table named in a body, not one whose name is built at run time (public.%I).
 const BODY_TABLE = String.raw`(?:\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?|\bPOLICY\s+${ID}\s+ON\s+)(${QN})(?![\s]*\.|[%\p{L}\p{N}_$"])`;
@@ -284,7 +271,7 @@ export function readMigrations(files: { path: string; text: string | null }[]): 
     for (const st of statements) {
       const ev = { file: f.path, line: st.line };
       const s = st.sql;
-      const inner = withoutComments([...st.bodies, ...st.strings].join("\n"));
+      const inner = [...st.bodies.map((b) => withoutComments(b)), ...st.strings].join("\n");
       let m: RegExpExecArray | null;
       if ((m = CREATE_ROUTINE.exec(s))) {
         const [schema, name] = qualified(m[1]!);

@@ -199,16 +199,17 @@ describe("phase 5: a database function called by a name gitviz can't read still 
 
 describe("phase 5: in a monorepo the map's boxes are folders inside each workspace", () => {
   it("groups apps/<name>/src/<folder> and packages/<name>/src/<folder>, shown as <name>/<folder>", () => {
-    expect(folderOf("apps/web/src/features/auth/login.tsx")).toBe("apps/web/src/features");
-    expect(folderOf("apps/web/app/(tabs)/index.tsx")).toBe("apps/web/app");
-    expect(folderOf("apps/web/index.ts")).toBe("apps/web");
-    expect(folderOf("packages/ui/src/button.tsx")).toBe("packages/ui/src");
-    expect(folderOf("src/components/x/y.tsx")).toBe("src/components"); // a single-package repository: as before
-    expect(folderOf("apps/web/supabase/functions/hello/index.ts")).toBe("apps/web/supabase/functions/hello");
-    expect(shortName("apps/web/src/features")).toBe("web/features");
-    expect(shortName("apps/web/app")).toBe("web/app");
-    expect(shortName("packages/ui/src")).toBe("ui");
-    expect(shortName("apps/web")).toBe("web");
-    expect(shortName("src/components")).toBe("src/components");
+    const ws = new Set(["apps/web", "packages/ui"]);
+    expect(folderOf("apps/web/src/features/auth/login.tsx", ws)).toBe("apps/web/src/features");
+    expect(folderOf("apps/web/app/(tabs)/index.tsx", ws)).toBe("apps/web/app");
+    expect(folderOf("apps/web/index.ts", ws)).toBe("apps/web");
+    expect(folderOf("packages/ui/src/button.tsx", ws)).toBe("packages/ui/src");
+    expect(folderOf("src/components/x/y.tsx", ws)).toBe("src/components"); // the root: as before
+    expect(folderOf("apps/web/supabase/functions/hello/index.ts", ws)).toBe("apps/web/supabase/functions/hello");
+    expect(shortName("apps/web/src/features", ws)).toBe("web/features");
+    expect(shortName("apps/web/app", ws)).toBe("web/app");
+    expect(shortName("packages/ui/src", ws)).toBe("ui");
+    expect(shortName("apps/web", ws)).toBe("web");
+    expect(shortName("src/components", ws)).toBe("src/components");
   });
 });

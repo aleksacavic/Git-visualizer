@@ -130,4 +130,5 @@ placed in the map's first column, named "App UI" (browser or phone), and the key
 Code files under `scripts/`, `tools/` and `docs/` (at the root of the repository or of a workspace) are a `tooling`
 category: listed in the inventory, but left out of the TypeScript share, the count of JavaScript files remaining and
 `LARGE-FILE`. Being outside the application, they are also left out of the import graph, the map and the Supabase
-calls. A `tools/` folder inside `src/` stays application code.
+calls. A `tools/` folder inside `src/` stays application code, and so does a tooling file the application imports
+(it ships with the app; phase 5 audit, P5-1).

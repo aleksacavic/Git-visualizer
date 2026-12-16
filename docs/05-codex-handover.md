@@ -1,4 +1,4 @@
-# Handover to Codex (after phase 4)
+# Handover to Codex (after phase 4, updated in phase 5)
 
 Paste everything below the line into Codex.
 
@@ -6,17 +6,18 @@ Paste everything below the line into Codex.
 
 You are reviewing **gitviz**, a local, offline analyser for TypeScript/JavaScript + Supabase repositories. It reads a
 git clone (never runs anything from it), writes a JSON snapshot, and renders `report.html` / `compare.html`: a
-plain-language overview, findings with evidence, a layered map (browser → shared → server → edge functions →
+plain-language overview, findings with evidence, a layered map (app UI → shared → server → edge functions →
 Supabase), and a comparison of any two commits.
 
 **Where things stand.** Repository `aleksacavic/git-visualizer`, branch `claude/brave-heisenberg-dyhhjm` (there is no
 `main` yet; never merge without the owner's explicit "merge"). Phases 1–4 of `docs/04-v0.1-spec.md` §8 are built. Each
 was audited once by an independent agent, and every finding was fixed with a test (`docs/audits/phase-1.md` …
-`phase-4.md`). Phase 5 (running it on three of the owner's real repositories) has not started. 241 tests pass;
+`phase-5.md`). Phase 5 ran it on four of the owner's private repositories (D-10; nothing from them is in this
+repository); what it got wrong was fixed and audited, and the owner's own validation is next. 274 tests pass;
 `npm run typecheck` is clean. Node ≥ 22.18, run as TypeScript by type stripping (`node src/cli.ts`). Runtime
 dependencies are only `ts-morph` (its bundled `ts`, parsing only) and `zod`.
 
-**Read first:** `AGENTS.md` (the rules), `docs/04-v0.1-spec.md` (what v0.1 is), `docs/DECISIONS.md` (D-1…D-9, the
+**Read first:** `AGENTS.md` (the rules), `docs/04-v0.1-spec.md` (what v0.1 is), `docs/DECISIONS.md` (D-1…D-11, the
 owner's decisions, verbatim).
 
 **What to review (most important first):**
@@ -42,8 +43,11 @@ something is the owner's to decide, ask with options and a recommendation; don't
 - Detection is static. Clients built through wrappers or dynamic imports, keys assembled at run time, and RLS set in
   the Supabase dashboard (not in migrations) are invisible. The report says so, but the "no finding" case may still
   reassure too much.
-- Untested on real repositories (that is phase 5): map readability with many folders (folded at 9 per tier), size
-  and speed on a big monorepo, unusual layouts (several `supabase/` folders, workspaces).
+- Tried on only four real repositories (phase 5): two Vite + Supabase apps, an Expo monorepo and a plain JS app.
+  Next.js App Router, several `supabase/` folders and very large monorepos have only fixtures behind them.
+- Phase 5 added: the `tooling` category, Expo / React Native contexts, imports of a repository's own workspace
+  packages (`exports` read as a bundler would), and a map that grows (taller boxes, wider gaps) instead of tangling.
+  These are the newest code and have had one audit.
 - `open` actually launching a browser, and Windows (`explorer.exe`, CRLF checkouts), are not exercised by the tests.
 - The fonts are Latin subsets: other scripts fall back to system fonts.
 - The map's text widths are estimates (digits at 7 units); very long counts or labels are clipped, not measured.

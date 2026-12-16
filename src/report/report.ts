@@ -139,7 +139,7 @@ function codeSection(s: Snapshot, m: ReturnType<typeof computeMetrics>): Html {
   const ctxRows = (["browser", "shared", "server", "edge", "unknown"] as Context[]).filter((k) => contexts.has(k)).map((k) => html`<tr><td><span class="ctx ctx-${k}">${CONTEXT_WORD[k]}</span></td><td class="num">${num(contexts.get(k)!)}</td></tr>`);
   const c = m.conversion;
   const large = s.findings.filter((f) => f.ruleId === "LARGE-FILE").length;
-  return section("code", "What's in the code", html`TypeScript share counts application code only: <code>.ts/.tsx/.mts/.cts</code> against <code>.js/.jsx/.mjs/.cjs</code>, leaving out <code>.d.ts</code>, generated, vendored, test and config files.`, html`
+  return section("code", "What's in the code", html`TypeScript share counts application code only: <code>.ts/.tsx/.mts/.cts</code> against <code>.js/.jsx/.mjs/.cjs</code>, leaving out <code>.d.ts</code>, generated, vendored, test, config and tooling (<code>scripts/</code>, <code>tools/</code>, <code>docs/</code>) files.`, html`
 <div class="cols">
 <div><h3>Files by kind</h3>${table(["Kind", "Files", "Lines"], rows, [1, 2])}</div>
 <div><h3>Where application code runs</h3>${ctxRows.length ? table(["Context", "Files"], ctxRows, [1]) : html`<p class="note">No application code found.</p>`}</div>

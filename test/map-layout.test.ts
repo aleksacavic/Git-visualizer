@@ -50,6 +50,7 @@ describe("the layered map's drawing", () => {
     const svg = renderMap(m).text;
     expect([...svg.matchAll(/class="map-line"/g)]).toHaveLength(new Set(m.edges.map((e) => [e.from, e.to].sort().join(">") + e.kind)).size);
     expect(mapProblems(svg)).toEqual([]);
+    expect([...svg.matchAll(/class="map-count-bg"/g)]).toHaveLength([...svg.matchAll(/class="map-line"/g)].length); // every line has its count
   });
 
   it("a report with a map, two-way lines included, passes the page safety check", () => {

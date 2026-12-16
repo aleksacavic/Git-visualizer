@@ -29,27 +29,50 @@ type Edge = { from: string; to: string; kind: EdgeKind; count: number };
 
 const MAX_PER_TIER = 9;
 
-/** The folder a file is drawn in: two levels deep, or the function's own folder under supabase/functions/. */
-export function folderOf(path: string): string {
+/** The workspace a path is in: the deepest of `workspaces` (folders holding a package.json) above it, or null. */
+function workspaceOf(path: string, workspaces: ReadonlySet<string>): string | null {
+  const parts = path.split("/");
+  for (let i = parts.length - 1; i > 0; i--) {
+    const dir = parts.slice(0, i).join("/");
+    if (workspaces.has(dir)) return dir;
+  }
+  return null;
+}
+
+/**
+ * The folder a file is drawn in: the function's own folder under supabase/functions/; in a workspace of a monorepo
+ * (a folder below the root holding a package.json), one folder into its code, past src/ (apps/web/src/features);
+ * otherwise two levels deep.
+ */
+export function folderOf(path: string, workspaces: ReadonlySet<string> = new Set()): string {
   const parts = path.split("/").slice(0, -1);
   const fn = parts.findIndex((p, i) => p === "functions" && parts[i - 1] === "supabase");
   if (fn !== -1) return parts.slice(0, Math.min(parts.length, fn + 2)).join("/");
   if (parts.length === 0) return "(top level)";
-  // A workspace of a monorepo (apps/web): one folder into its code, past src/ (apps/web/src/features).
-  if (WORKSPACE_DIRS.has(parts[0]!) && parts.length >= 2) return parts.slice(0, parts[2] === "src" ? 4 : 3).join("/");
+  const ws = workspaceOf(path, workspaces);
+  if (ws) {
+    const depth = ws.split("/").length;
+    return parts.slice(0, depth + (parts[depth] === "src" ? 2 : 1)).join("/");
+  }
   return parts.slice(0, 2).join("/");
 }
 
-const WORKSPACE_DIRS = new Set(["apps", "packages", "services", "libs"]);
-
-/** A folder under supabase/functions/ is shown by the function's own name; one in a monorepo's workspace by the
- * workspace's name and the folder (web/features); any other folder by its path. */
-export function shortName(folder: string): string {
+/**
+ * A folder under supabase/functions/ is shown by the function's own name; one in a workspace by the workspace's name
+ * and the folder, src/ left out (web/features); any other folder by its path.
+ */
+export function shortName(folder: string, workspaces: ReadonlySet<string> = new Set(), keepSrc = false): string {
   const m = /(?:^|\/)supabase\/functions\/([^/]+)$/.exec(folder);
   if (m) return m[1]!;
-  const parts = folder.split("/");
-  if (WORKSPACE_DIRS.has(parts[0]!) && parts.length >= 2) return [parts[1], ...parts.slice(2).filter((p) => p !== "src")].join("/");
-  return folder;
+  const ws = workspaces.has(folder) ? folder : workspaceOf(folder + "/x", workspaces);
+  if (!ws) return folder;
+  const rest = folder.slice(ws.length + 1).split("/").filter((p) => p && (keepSrc || p !== "src"));
+  return [ws.slice(ws.lastIndexOf("/") + 1), ...rest].join("/");
+}
+
+/** The folders holding a package.json of the project, below the root: the workspaces the map goes into. */
+function workspacesOf(s: Snapshot): Set<string> {
+  return new Set(s.inventory.filter((f) => f.category === "config" && f.path.endsWith("/package.json")).map((f) => f.path.slice(0, -"/package.json".length)));
 }
 
 export type MapModel = { nodes: Node[]; edges: Edge[]; offMap: number };
@@ -58,6 +81,7 @@ export function buildMap(s: Snapshot): MapModel {
   const nodeOfFile = new Map<string, string>();
   const nodes = new Map<string, Node>();
   let offMap = 0;
+  const workspaces = workspacesOf(s);
   for (const f of s.inventory) {
     if (!isConversionEligible(f)) continue; // application code (spec §4), the same files the metrics count
     const tier = f.context ? TIER_OF[f.context] : undefined;
@@ -65,9 +89,9 @@ export function buildMap(s: Snapshot): MapModel {
       offMap++;
       continue;
     }
-    const folder = folderOf(f.path);
+    const folder = folderOf(f.path, workspaces);
     const id = `${tier}:${folder}`;
-    const n = nodes.get(id) ?? { id, tier, label: shortName(folder), detail: "", title: folder, weight: 0 };
+    const n = nodes.get(id) ?? { id, tier, label: shortName(folder, workspaces), detail: "", title: folder, weight: 0 };
     n.weight++;
     nodes.set(id, n);
     nodeOfFile.set(f.path, id);
@@ -78,7 +102,9 @@ export function buildMap(s: Snapshot): MapModel {
     if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: "RPC functions", detail: "", title: "Database functions called with .rpc()", weight: 0 });
     return id;
   };
-  let unnamedRpc = 0; // .rpc(x) on a known client with a name gitviz couldn't read: still a call to a database function
+  // Call sites (one evidence line each) of .rpc(), and those whose function name gitviz couldn't read: still calls to
+  // a database function.
+  let rpcCalls = 0, unnamedRpc = 0;
   const nodeOfFact = (fact: Fact): string | null => {
     switch (fact.kind) {
       case "supabase.table": {
@@ -115,13 +141,14 @@ export function buildMap(s: Snapshot): MapModel {
     if (r.to === null) {
       if (r.kind !== "calls-rpc") continue;
       to = rpcNode();
-      unnamedRpc++;
+      unnamedRpc += r.evidence.length;
     } else if (r.to.type === "file") to = nodeOfFile.get(r.to.path);
     else {
       const fact = facts.get(r.to.id);
       to = fact ? nodeOfFact(fact) : null;
     }
     if (!to || to === from) continue;
+    if (to === "supabase:rpc") rpcCalls += r.evidence.length;
     const kind: EdgeKind = r.kind === "imports" ? "imports" : r.kind === "invokes-function" ? "invokes" : "data";
     if (nodes.get(to)!.tier === nodes.get(from)!.tier) continue; // inside one tier: not drawn (spec §7)
     const key = `${from}\u0000${to}\u0000${kind}`;
@@ -136,9 +163,14 @@ export function buildMap(s: Snapshot): MapModel {
   }
   for (const n of nodes.values()) {
     if (n.id !== "supabase:rpc") continue;
-    const calls = [...edges.values()].filter((e) => e.to === n.id).reduce((a, e) => a + e.count, 0);
-    n.detail = plural(calls, "call") + (unnamedRpc === 0 ? "" : `, ${num(unnamedRpc)} unnamed`);
+    n.detail = plural(rpcCalls, "call") + (unnamedRpc === 0 ? "" : `, ${num(unnamedRpc)} unnamed`);
     if (unnamedRpc > 0) n.title += `; ${plural(unnamedRpc, "call")} by a name gitviz couldn't read`;
+  }
+  // Two code boxes never share a label (apps/web/lib and apps/web/src/lib): keep src/, then show the whole path.
+  for (const longer of [(n: Node) => shortName(n.title, workspaces, true), (n: Node) => n.title]) {
+    const seen = new Map<string, Node[]>();
+    for (const n of nodes.values()) if (n.tier !== "supabase") seen.set(n.label, [...(seen.get(n.label) ?? []), n]);
+    for (const same of seen.values()) if (same.length > 1) for (const n of same) n.label = longer(n);
   }
   return fold({ nodes: [...nodes.values()], edges: [...edges.values()], offMap });
 }
@@ -277,8 +309,6 @@ export function renderMap(m: MapModel, g: MapGeometry = (geometry ??= mapGeometr
   const colOf = (id: string) => TIER_INDEX.get(byId.get(id)!.tier)!;
   const rowOf = rowOrder(m);
   const rows = Math.max(1, ...TIERS.map((t) => m.nodes.filter((n) => n.tier === t.key).length));
-  const colX = (c: number) => PAD + c * (COL_W + GAP_X);
-  const width = PAD * 2 + TIERS.length * COL_W + (TIERS.length - 1) * GAP_X;
 
   // Every arrow runs at right angles. It leaves its box sideways into the gap next to it, turns along a lane of that
   // gap, and enters its target from the side. One that skips a tier also runs along a corridor between two rows of
@@ -318,6 +348,26 @@ export function renderMap(m: MapModel, g: MapGeometry = (geometry ??= mapGeometr
     inK.forEach((r, i) => (r.track = slots[i]!));
     tracksIn.set(k, Math.max(...slots) + 1);
   }
+  // Ports: the arrows on one side of a box leave or enter at separate heights, ordered by where they head next. A box
+  // grows when one side has more arrows than fit STEP apart.
+  const sides = new Map<string, { i: number; end: "from" | "to"; toward: number }[]>();
+  routes.forEach((r, i) => {
+    for (const end of ["from", "to"] as const) {
+      const node = r.e[end], other = r.e[end === "from" ? "to" : "from"];
+      const side = (end === "from") === r.fwd ? "R" : "L";
+      const toward = r.corridor !== null ? r.corridor - 0.5 : rowOf.get(other)!;
+      const key = `${node}\u0000${side}`;
+      sides.set(key, [...(sides.get(key) ?? []), { i, end, toward }]);
+    }
+  });
+  const heightOf = new Map<string, number>(m.nodes.map((n) => [n.id, NODE_H]));
+  for (const [key, list] of sides) {
+    const id = key.split("\u0000")[0]!;
+    heightOf.set(id, Math.max(heightOf.get(id)!, 2 * PAD + (list.length + 1) * STEP));
+  }
+  const rowH = Array.from({ length: rows }, () => NODE_H);
+  for (const n of m.nodes) rowH[rowOf.get(n.id)!] = Math.max(rowH[rowOf.get(n.id)!]!, heightOf.get(n.id)!);
+
   // Rows of boxes, with each corridor as tall as its tracks need.
   const rowY: number[] = [];
   const trackY = new Map<number, number[]>();
@@ -330,28 +380,23 @@ export function renderMap(m: MapModel, g: MapGeometry = (geometry ??= mapGeometr
     y += h;
     if (k < rows) {
       rowY.push(y);
-      y += NODE_H;
+      y += rowH[k]!;
     }
   }
   const height = y + PAD;
-  const pos = new Map(m.nodes.map((n) => [n.id, { x: colX(TIER_INDEX.get(n.tier)!), y: rowY[rowOf.get(n.id)!]! }]));
-
-  // Ports: the arrows on one side of a box leave or enter at separate heights, ordered by where they head next.
-  const sides = new Map<string, { i: number; end: "from" | "to"; toward: number }[]>();
-  routes.forEach((r, i) => {
-    for (const end of ["from", "to"] as const) {
-      const node = r.e[end], other = r.e[end === "from" ? "to" : "from"];
-      const side = (end === "from") === r.fwd ? "R" : "L";
-      const toward = r.corridor !== null ? r.corridor - 0.5 : rowOf.get(other)!;
-      const key = `${node}\u0000${side}`;
-      sides.set(key, [...(sides.get(key) ?? []), { i, end, toward }]);
-    }
-  });
+  const topOf = (id: string) => rowY[rowOf.get(id)!]!;
   const portY = new Map<string, number>();
   for (const [key, list] of sides) {
-    const top = pos.get(key.split("\u0000")[0]!)!.y;
+    const id = key.split("\u0000")[0]!;
+    const top = topOf(id), h = heightOf.get(id)!;
     list.sort((p, q) => p.toward - q.toward || p.i - q.i);
-    list.forEach((p, k) => portY.set(`${p.i}:${p.end}`, Math.round(top + PAD + ((k + 1) * (NODE_H - 2 * PAD)) / (list.length + 1))));
+    // On a grid STEP apart, the left sides' half a step off the right sides': in a gap, a stub leaving one column and a
+    // stub entering the next are never at one height.
+    const off = key.endsWith("\u0000L") ? STEP / 2 : 0;
+    list.forEach((p, k) => {
+      const ideal = PAD + ((k + 1) * (h - 2 * PAD)) / (list.length + 1);
+      portY.set(`${p.i}:${p.end}`, top + off + Math.round((ideal - off) / STEP) * STEP);
+    });
   }
 
   // Lanes: the vertical runs in one gap take separate lanes where their heights meet.
@@ -366,20 +411,29 @@ export function renderMap(m: MapModel, g: MapGeometry = (geometry ??= mapGeometr
       runs.push({ i, gap: r.gapOut, y1: yo, y2: ty, x: 0 }, { i, gap: r.gapIn, y1: ty, y2: yi, x: 0 });
     }
   });
+  // Each gap is as wide as its lanes need, STEP apart, with room on both sides; never narrower than GAP_X.
   const margin = 2 * PAD; // room for a stub and the arrow's head between a box and the nearest lane
+  const laneSlots = new Map<number, { inGap: Run[]; slots: number[]; lanes: number }>();
+  const gapW = Array.from({ length: TIERS.length - 1 }, () => GAP_X);
   for (let gap = 0; gap < TIERS.length - 1; gap++) {
     const inGap = runs.filter((r) => r.gap === gap);
     if (!inGap.length) continue;
     const slots = assignSlots(inGap.map((r) => ({ lo: Math.min(r.y1, r.y2), hi: Math.max(r.y1, r.y2) })), STEP / 2);
     const lanes = Math.max(...slots) + 1;
-    const space = lanes > 1 ? Math.min(STEP, (GAP_X - 2 * margin) / (lanes - 1)) : 0;
-    const centre = colX(gap) + COL_W + GAP_X / 2;
-    inGap.forEach((r, k) => (r.x = Math.round(centre - ((lanes - 1) * space) / 2 + slots[k]! * space)));
+    laneSlots.set(gap, { inGap, slots, lanes });
+    gapW[gap] = Math.max(GAP_X, 2 * margin + (lanes - 1) * STEP);
+  }
+  const colX = (c: number) => PAD + c * COL_W + gapW.slice(0, c).reduce((a, b) => a + b, 0);
+  const width = colX(TIERS.length - 1) + COL_W + PAD;
+  const pos = new Map(m.nodes.map((n) => [n.id, { x: colX(TIER_INDEX.get(n.tier)!), y: topOf(n.id) }]));
+  for (const [gap, { inGap, slots, lanes }] of laneSlots) {
+    const centre = colX(gap) + COL_W + gapW[gap]! / 2;
+    inGap.forEach((r, k) => (r.x = Math.round(centre - ((lanes - 1) * STEP) / 2 + slots[k]! * STEP)));
   }
 
   // Count labels: each sits on its arrow as near the middle as it can without covering a box or another count.
   type Box = { x: number; y: number; w: number; h: number };
-  const boxes: Box[] = m.nodes.map((n) => ({ ...pos.get(n.id)!, w: COL_W, h: NODE_H }));
+  const boxes: Box[] = m.nodes.map((n) => ({ ...pos.get(n.id)!, w: COL_W, h: heightOf.get(n.id)! }));
   const pills: Box[] = [];
   const hits = (a: Box, b: Box) => a.x < b.x + b.w + 1 && b.x < a.x + a.w + 1 && a.y < b.y + b.h + 1 && b.y < a.y + a.h + 1;
   const tierHeads = TIERS.map((t, i) => {
@@ -428,12 +482,12 @@ export function renderMap(m: MapModel, g: MapGeometry = (geometry ??= mapGeometr
   });
   const nodes = m.nodes.map((n) => {
     const p = pos.get(n.id)!;
-    return html`<g class="map-node map-node-${n.tier}"><title>${n.title}</title><rect x="${p.x}" y="${p.y}" width="${COL_W}" height="${NODE_H}" rx="${g.radius}"/><text class="map-node-label" x="${p.x + g.inset}" y="${p.y + LINE + 1}">${clip(n.label, 22)}</text><text class="map-node-detail" x="${p.x + g.inset}" y="${p.y + 2 * LINE}">${clip(n.detail, 26)}</text></g>`;
+    return html`<g class="map-node map-node-${n.tier}"><title>${n.title}</title><rect x="${p.x}" y="${p.y}" width="${COL_W}" height="${heightOf.get(n.id)!}" rx="${g.radius}"/><text class="map-node-label" x="${p.x + g.inset}" y="${p.y + LINE + 1}">${clip(n.label, 22)}</text><text class="map-node-detail" x="${p.x + g.inset}" y="${p.y + 2 * LINE}">${clip(n.detail, 26)}</text></g>`;
   });
   const markers = (["imports", "data", "invokes"] as const).map((k) =>
     html`<marker id="gv-arrow-${k}" class="map-arrow-${k}" viewBox="0 0 ${g.arrow} ${g.arrow}" refX="${g.arrow}" refY="${g.arrow / 2}" markerUnits="userSpaceOnUse" markerWidth="${g.arrow}" markerHeight="${g.arrow}" orient="auto-start-reverse"><path d="M0 0 L${g.arrow} ${g.arrow / 2} L0 ${g.arrow} z"/></marker>`);
   // Boxes are drawn after the lines; no count is placed on a box, so none is hidden.
-  return html`<svg class="map-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Layered map of the code, from browser to Supabase. The same connections are listed in the table below."><defs>${markers}</defs>${tierHeads}${edges}${nodes}</svg>`;
+  return html`<svg class="map-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Layered map of the code, from the app's UI to Supabase. The same connections are listed in the table below."><defs>${markers}</defs>${tierHeads}${edges}${nodes}</svg>`;
 }
 
 export function renderMapTable(m: MapModel): Html {

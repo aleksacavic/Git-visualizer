@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { checkAttrs, configValue, listIndex, listTree, listUntracked, objectSizes, readBlobs, type GitPath } from "../git.ts";
 import { blobId, isBinary } from "./content.ts";
 import { isRepoPath } from "../schema.ts";
-import { languageOf } from "./classify.ts";
+import { categoryOf, isTestData, languageOf } from "./classify.ts";
 
 export type RawFile = {
   path: string;
@@ -84,11 +84,22 @@ function analysed(path: string): boolean {
 }
 
 /**
- * The files read within the size caps. The total budget goes first to the files gitviz analyses, then to the rest,
- * each in path order (phase 5: a repository whose screenshots, sorted first, used it all up before its code).
+ * How soon a file gets its share of the read budget: the project's own code, migrations, manifests and tests first,
+ * then other analysed files (build output, vendored code, test data), then the rest.
+ */
+function rank(path: string): number {
+  if (!analysed(path)) return 2;
+  const c = categoryOf(path, null);
+  return ["source", "config", "test", "tooling"].includes(c) && !isTestData(path) ? 0 : 1;
+}
+
+/**
+ * The files read within the size caps, by rank, then in path order (phase 5: a repository whose screenshots, sorted
+ * first, used it all up before its code; then build output could still do the same).
  */
 function withinBudget(list: { path: string; size: number }[], opts: GatherOptions): Set<string> {
-  const order = [...list].sort((a, b) => Number(analysed(b.path)) - Number(analysed(a.path)) || byPath(a, b));
+  const ranked = new Map(list.map((w) => [w.path, rank(w.path)]));
+  const order = [...list].sort((a, b) => ranked.get(a.path)! - ranked.get(b.path)! || byPath(a, b));
   const read = new Set<string>();
   let total = 0;
   for (const w of order) {
@@ -244,10 +255,11 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
 
   const attrs = checkAttrs(root, limited.filter((w) => !w.skipWorktree).map((w) => w.path));
   const autocrlf = (configValue(root, "core.autocrlf") ?? "false").toLowerCase();
-  const indexBlobs = readBlobs(root, limited.filter((w) => w.skipWorktree).map((w) => ({ oid: w.indexOid ?? "", size: w.size })));
+  const budget = withinBudget(limited, opts);
+  // Only the sparse entries within the caps are read from git: one over them is listed, never loaded.
+  const indexBlobs = readBlobs(root, limited.filter((w) => w.skipWorktree && budget.has(w.path)).map((w) => ({ oid: w.indexOid ?? "", size: w.size })));
 
   const files: RawFile[] = [];
-  const budget = withinBudget(limited, opts);
   const bigHashless: { path: string; size: number }[] = [];
   for (const w of limited) {
     if (w.skipWorktree) {

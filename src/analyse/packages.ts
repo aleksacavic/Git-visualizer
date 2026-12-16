@@ -23,6 +23,8 @@ export type PackageResult = {
   frameworksByWorkspace: Map<string, Set<string>>;
   /** Every package name each workspace declares, in any dependency field. */
   declaredByWorkspace: Map<string, Set<string>>;
+  /** Each workspace's package.json, parsed, when it was read and is a JSON object. */
+  manifests: Map<string, Record<string, unknown>>;
 };
 
 /**
@@ -39,6 +41,7 @@ export function packageFacts(
   const unparsed: string[] = [];
   const frameworksByWorkspace = new Map<string, Set<string>>();
   const declaredByWorkspace = new Map<string, Set<string>>();
+  const manifests = new Map<string, Record<string, unknown>>();
   for (const w of workspaces) {
     if (!w.manifest) continue;
     const status = statusOf(w.manifest);
@@ -54,6 +57,7 @@ export function packageFacts(
       unparsed.push(w.manifest);
       continue;
     }
+    manifests.set(w.dir, pkg);
     const lines = keyLines(text);
     const declared = new Set<string>();
     for (const field of DECLARING_FIELDS) for (const name of Object.keys(objectAt(pkg, field))) declared.add(name);
@@ -76,7 +80,7 @@ export function packageFacts(
     }
     frameworksByWorkspace.set(w.dir, fw);
   }
-  return { facts, unparsed, frameworksByWorkspace, declaredByWorkspace };
+  return { facts, unparsed, frameworksByWorkspace, declaredByWorkspace, manifests };
 }
 
 function objectAt(pkg: Record<string, unknown>, field: string): Record<string, unknown> {

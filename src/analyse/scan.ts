@@ -102,18 +102,13 @@ export function scan(opts: ScanOptions): Snapshot {
   const workspaces = findWorkspaces([...inventory, ...above]);
   const pkg = packageFacts(workspaces, contentOf, (p) => status.get(p), (w) => w.manifest !== null && status.has(w.manifest));
   const parsed = parseCodeFiles(inventory, contentOf);
-  // The repository's own workspace packages (`@acme/ui`): importing one by name is importing its files.
-  const workspacePackages = new Map<string, WorkspacePackage>();
-  for (const w of workspaces) {
-    if (!w.manifest) continue;
-    try {
-      const manifest = JSON.parse((contentOf(w.manifest)?.toString("utf8") ?? "").replace(/^\uFEFF/, "")) as unknown;
-      if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) continue;
-      const name = (manifest as { name?: unknown }).name;
-      if (typeof name === "string" && name && !workspacePackages.has(name)) workspacePackages.set(name, { dir: w.dir, manifest: manifest as Record<string, unknown> });
-    } catch {
-      // an unreadable manifest is already an unparsed limitation
-    }
+  // The repository's own workspace packages (`@acme/ui`): importing one by name is importing its files. A name two
+  // folders share is left to the package manager: gitviz resolves neither.
+  const workspacePackages = new Map<string, WorkspacePackage | null>();
+  for (const [dir, manifest] of pkg.manifests) {
+    const name = manifest["name"];
+    if (typeof name !== "string" || !name) continue;
+    workspacePackages.set(name, workspacePackages.has(name) ? null : { dir, manifest });
   }
   const resolver = new Resolver({
     workspacePackages,
@@ -127,7 +122,22 @@ export function scan(opts: ScanOptions): Snapshot {
       return sets.length === 0 ? null : sets.some((d) => d.has(name));
     },
   });
-  const graph = buildGraph(parsed, resolver);
+  let graph = buildGraph(parsed, resolver);
+  // A tooling file (scripts/, tools/, docs/) that application code imports ships with the application (P5-1): it is
+  // application code, and so is whatever it imports in turn. Repeat until nothing new is reached.
+  for (;;) {
+    const byPath = new Map(inventory.map((f) => [f.path, f]));
+    const reached = new Set<string>();
+    for (const [from, tos] of graph.runtime) {
+      const c = byPath.get(from)?.category;
+      if (c !== "source" && c !== "generated") continue;
+      for (const to of tos) if (byPath.get(to)?.category === "tooling") reached.add(to);
+    }
+    if (reached.size === 0) break;
+    for (const path of reached) byPath.get(path)!.category = "source";
+    for (const [path, p] of parseCodeFiles(inventory.filter((f) => reached.has(f.path)), contentOf)) parsed.set(path, p);
+    graph = buildGraph(parsed, resolver);
+  }
   const via: Via = new Map();
   const contexts = assignContexts({ inventory, parsed, workspaces, frameworksByWorkspace: pkg.frameworksByWorkspace, edges: graph.runtime }, via);
   const unparsed = new Set([...pkg.unparsed, ...resolver.unparsed, ...[...parsed.values()].filter((p) => p.unparsed).map((p) => p.path)]);
@@ -142,14 +152,9 @@ export function scan(opts: ScanOptions): Snapshot {
   // reads them wherever they are in the repository, as it does the configs above its scope.
   // Workspace packages of this repository that use Supabase (`@acme/db`): importing one is using Supabase.
   const supabasePackages = new Set<string>();
-  for (const w of workspaces) {
-    if (!w.manifest || ![...(pkg.declaredByWorkspace.get(w.dir) ?? [])].some((n) => n.startsWith("@supabase/"))) continue;
-    try {
-      const name = (JSON.parse((contentOf(w.manifest)?.toString("utf8") ?? "").replace(/^\uFEFF/, "")) as { name?: unknown }).name;
-      if (typeof name === "string" && name) supabasePackages.add(name);
-    } catch {
-      // an unreadable manifest is already an unparsed limitation
-    }
+  for (const [dir, manifest] of pkg.manifests) {
+    const name = manifest["name"];
+    if (typeof name === "string" && name && [...(pkg.declaredByWorkspace.get(dir) ?? [])].some((n) => n.startsWith("@supabase/"))) supabasePackages.add(name);
   }
   const declared = (path: string) =>
     workspaces.some((w) => (w.dir === "." || path.startsWith(w.dir + "/")) && [...(pkg.declaredByWorkspace.get(w.dir) ?? [])].some((n) => n.startsWith("@supabase/")));
