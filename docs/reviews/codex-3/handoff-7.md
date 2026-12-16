@@ -2,7 +2,7 @@
 
 Same rules as `handoff.md`: do not edit, create or delete any file, do not commit. Your final message is the review.
 
-Your earlier reviews are `docs/reviews/codex-3/review-1.md` to `review-5.md`. `docs/architecture.md` has been revised;
+Your earlier reviews are `docs/reviews/codex-3/review-1.md` to `review-6.md`. `docs/architecture.md` has been revised;
 its §20 says where each finding still open after round 6 (AR-1, AR-23, AR-24, AR-25) was answered. The main change: the
 Access policy is back as an admission filter only, rewritten whole from D1; D1 stays the only authority (§9).
 
