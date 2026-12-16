@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { checkAttrs, configValue, listIndex, listTree, listUntracked, objectSizes, readBlobs, type GitPath } from "../git.ts";
 import { blobId, isBinary } from "./content.ts";
 import { isRepoPath } from "../schema.ts";
+import { languageOf } from "./classify.ts";
 
 export type RawFile = {
   path: string;
@@ -75,6 +76,29 @@ function example(path: string): string {
 
 const byPath = <T extends { path: string }>(a: T, b: T) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
+/** Files gitviz reads for facts: code, SQL, JSON, and the deploy and environment files. */
+function analysed(path: string): boolean {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  if (["ts", "tsx", "js", "jsx", "dts", "sql", "json"].includes(languageOf(path))) return true;
+  return name === "dockerfile" || name.startsWith("dockerfile.") || /\.(toml|ya?ml)$/.test(name) || name.startsWith(".env");
+}
+
+/**
+ * The files read within the size caps. The total budget goes first to the files gitviz analyses, then to the rest,
+ * each in path order (phase 5: a repository whose screenshots, sorted first, used it all up before its code).
+ */
+function withinBudget(list: { path: string; size: number }[], opts: GatherOptions): Set<string> {
+  const order = [...list].sort((a, b) => Number(analysed(b.path)) - Number(analysed(a.path)) || byPath(a, b));
+  const read = new Set<string>();
+  let total = 0;
+  for (const w of order) {
+    if (w.size > opts.maxFileBytes || total + w.size > opts.maxTotalBytes) continue;
+    total += w.size;
+    read.add(w.path);
+  }
+  return read;
+}
+
 /** Files of a commit, read from git's object store. Nothing is written to disk and nothing is fetched. */
 export function gatherCommit(root: string, commit: string, opts: GatherOptions): Gathered {
   const skipped: Skipped[] = [];
@@ -100,13 +124,7 @@ export function gatherCommit(root: string, commit: string, opts: GatherOptions):
   }
   wanted.sort(byPath);
   const limited = limit(wanted, opts, skipped);
-  let total = 0;
-  const toRead = new Set<string>();
-  for (const w of limited) {
-    if (w.size > opts.maxFileBytes || total + w.size > opts.maxTotalBytes) continue;
-    total += w.size;
-    toRead.add(w.path);
-  }
+  const toRead = withinBudget(limited, opts);
   const content = readBlobs(root, limited.filter((w) => toRead.has(w.path)));
   const files = limited.map((w): RawFile => {
     if (!toRead.has(w.path)) {
@@ -229,14 +247,13 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
   const indexBlobs = readBlobs(root, limited.filter((w) => w.skipWorktree).map((w) => ({ oid: w.indexOid ?? "", size: w.size })));
 
   const files: RawFile[] = [];
-  let total = 0;
+  const budget = withinBudget(limited, opts);
   const bigHashless: { path: string; size: number }[] = [];
   for (const w of limited) {
     if (w.skipWorktree) {
       const content = indexBlobs.get(w.indexOid ?? "") ?? null;
-      const readable = content !== null && w.size <= opts.maxFileBytes && total + w.size <= opts.maxTotalBytes;
-      if (readable) total += w.size;
-      else skipped.push({ kind: "too-large", path: w.path });
+      const readable = content !== null && budget.has(w.path);
+      if (!readable) skipped.push({ kind: "too-large", path: w.path });
       files.push({ path: w.path, bytes: w.size, content: readable ? content : null, contentHash: w.indexOid });
       if (w.indexOid !== headTree.get(w.path)) dirty = true; // staged change in a sparse entry
       continue;
@@ -247,7 +264,7 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
     if (filtered) skipped.push({ kind: "filtered", path: w.path });
     const expectedOid = w.tracked ? headTree.get(w.path) : undefined;
 
-    if (w.size > opts.maxFileBytes || total + w.size > opts.maxTotalBytes) {
+    if (!budget.has(w.path)) {
       skipped.push({ kind: "too-large", path: w.path });
       const hash = filtered ? null : fileHash(abs, w.size);
       files.push({ path: w.path, bytes: w.size, content: null, contentHash: hash });
@@ -261,7 +278,6 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
       if (w.tracked) dirty = true;
       continue;
     }
-    total += raw.length;
     if (filtered) {
       // What git stores is the filter's output, which gitviz won't produce: no hash, no comparison.
       files.push({ path: w.path, bytes: raw.length, content: raw, contentHash: null });

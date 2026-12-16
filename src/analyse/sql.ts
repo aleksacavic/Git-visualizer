@@ -167,7 +167,37 @@ const CREATE_ROUTINE = re(String.raw`^CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|P
 const CREATE_EVENT_TRIGGER = re(String.raw`^CREATE\s+EVENT\s+TRIGGER\b.*\bEXECUTE\s+(?:FUNCTION|PROCEDURE)\s+(${QN})`);
 const SET_PATH = re(String.raw`^SET\s+(?:SESSION\s+|LOCAL\s+)?search_path\s*(?:TO|=)\s*(.*)$`);
 const RLS_ACTION = /\b(ENABLE|DISABLE)\s+ROW\s+LEVEL\s+SECURITY\b/giu;
-const TOUCHES_RLS = /ROW\s+LEVEL\s+SECURITY|\bPOLICY\b|\bPOLICIES\b/iu;
+// What changes RLS or policies when it runs: RLS switched, or a policy created, altered or dropped. The bare word
+// "policy" (in a message, a column name) is not enough (phase 5: a pg_dump baseline whose functions only mention one).
+const TOUCHES_RLS = /ROW\s+LEVEL\s+SECURITY|\b(?:CREATE|ALTER|DROP)\s+POLICY\b/iu;
+// Statements that name a routine without running it, or whose expressions run only later, at query time: changing,
+// describing, granting or dropping the routine, and a policy or view that refers to it.
+const NOT_A_CALL = /^(?:(?:ALTER|DROP)\s+(?:FUNCTION|PROCEDURE|ROUTINE)\b|COMMENT\s+ON\s+(?:FUNCTION|PROCEDURE|ROUTINE)\b|(?:GRANT|REVOKE)\b.*?\bON\s+(?:ALL\s+)?(?:FUNCTIONS?|PROCEDURES?|ROUTINES?)\b|(?:CREATE|ALTER)\s+POLICY\b|CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:TEMP|TEMPORARY|RECURSIVE|MATERIALIZED)\s+)*VIEW\b)/iu;
+
+/** SQL text with its comments removed (`--` to the end of the line, and block comments), quoted text kept. */
+export function withoutComments(sql: string): string {
+  let out = "";
+  for (let i = 0; i < sql.length; ) {
+    const c = sql[i]!;
+    if (c === "'" || c === '"') {
+      const end = sql.indexOf(c, i + 1);
+      const stop = end === -1 ? sql.length : end + 1;
+      out += sql.slice(i, stop);
+      i = stop;
+    } else if (c === "-" && sql[i + 1] === "-") {
+      const end = sql.indexOf("\n", i);
+      i = end === -1 ? sql.length : end;
+    } else if (c === "/" && sql[i + 1] === "*") {
+      const end = sql.indexOf("*/", i + 2);
+      i = end === -1 ? sql.length : end + 2;
+      out += " ";
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
 // A table named in a body, not one whose name is built at run time (public.%I).
 const BODY_TABLE = String.raw`(?:\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?|\bPOLICY\s+${ID}\s+ON\s+)(${QN})(?![\s]*\.|[%\p{L}\p{N}_$"])`;
 const LFS_POINTER = "version https://git-lfs.github.com/spec/";
@@ -254,7 +284,7 @@ export function readMigrations(files: { path: string; text: string | null }[]): 
     for (const st of statements) {
       const ev = { file: f.path, line: st.line };
       const s = st.sql;
-      const inner = [...st.bodies, ...st.strings].join("\n");
+      const inner = withoutComments([...st.bodies, ...st.strings].join("\n"));
       let m: RegExpExecArray | null;
       if ((m = CREATE_ROUTINE.exec(s))) {
         const [schema, name] = qualified(m[1]!);
@@ -267,7 +297,7 @@ export function readMigrations(files: { path: string; text: string | null }[]): 
         if (rlsRoutines.has(name.toLowerCase())) eventTrigger = `An event trigger in ${f.path} changes RLS on tables as they are created.`;
         continue;
       }
-      const called = callsRoutine(`${s}\n${inner}`);
+      const called = NOT_A_CALL.test(s) ? null : callsRoutine(`${s}\n${inner}`);
       if (called) {
         everyTable(`${f.path} calls ${called}(), which changes RLS or policies in a way gitviz can't follow.`, ev);
         continue;

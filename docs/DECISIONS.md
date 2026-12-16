@@ -101,3 +101,17 @@ and the map's box geometry as numbers in `src/report/map.ts`. The owner chose:
 The AGENTS.md rule stays as written. Every raw size and font name moves into `primitives.css`; `meaning.css` only
 points at primitives. The map's geometry (box sizes, gaps, radii) comes from tokens too, not from numbers in the
 renderer.
+
+## D-10 · The repositories for phase 5 (2026-12-16)
+
+Asked which of the owner's repositories phase 5 scans. The owner chose:
+
+> "Steerly,Costing-model,Agorium"
+
+and added, in a later message:
+
+> "+precon intelligance"
+
+So four: Steerly, Costing-model, Agorium and PreCon-Intelligence. They are private, and this repository is public: their
+reports stay on the machine that made them, and nothing from them (paths, table names, findings) is committed here.
+Only what gitviz itself got wrong, described generically, goes into this repository's notes and tests.
