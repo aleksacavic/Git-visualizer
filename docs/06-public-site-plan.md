@@ -110,7 +110,7 @@ The privacy notice and the terms will be drafted plainly. A lawyer should check 
 ## 6. Owner portal (`/admin/`)
 
 - **Access requests:** approve or decline. Approving records the person as approved, then updates the sign-in list.
-- **Who can log in:** list, add, remove (single emails only). Seats used out of the limit are shown.
+- **Who can log in:** list, add, remove (single emails only). UnderGit's seat allocation and the account's free seats are shown.
 - **Usage:** scans per person and per day, files scanned, how long scans took, failures.
 - **Cloudflare cost:** requests and compute time from Cloudflare's analytics API, beside the usage. With the analysis in
   the browser this should stay close to zero. The portal shows the numbers rather than assuming it.

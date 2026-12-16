@@ -1,6 +1,6 @@
 # UnderGit architecture: the command line and the website (phase 6)
 
-Status: draft for Codex's approval (D-18), revised after rounds 1 to 6 of review 3 (§15 to §20). Once approved, phase 6 is built as written here. A change of direction
+Status: draft for Codex's approval (D-18), revised after rounds 1 to 7 of review 3 (§15 to §21). Once approved, phase 6 is built as written here. A change of direction
 while building is recorded here, in the same commit as the code.
 
 What the website is and why: `docs/06-public-site-plan.md` (D-16, D-17, D-18). This document says how it is built.
@@ -559,25 +559,50 @@ Why a filter at all (AR-23):
   other applications.
 - Its include list is always written whole, from D1: the owner plus every `active` grant. It is never edited
   entry by entry.
-- It is rewritten after every approval or removal, and again by the hourly Worker.
+- It is rewritten after every approval or removal, and again by the hourly Worker, which always rebuilds it from
+  D1's full state, whether or not anything changed.
+- Each rewrite reads the policy back afterwards. If what it reads differs from D1's current state (an older write
+  landed last), it rewrites again, up to three times; past that it leaves the repair to the hourly Worker.
+- The policy is addressed by its recorded identifier only. No other policy or application is ever written.
 - The two policies run in order:
   - Approval: D1 first, then the rewrite.
   - Removal: D1 first, which refuses the person at once; then the rewrite.
 - If a rewrite fails or is overtaken, nothing is unsafe:
-  - **Out-of-date in the stricter direction** (an approved person not yet listed): they can't sign in yet. The portal
-    shows "sign-in list: pending" until a rewrite succeeds. That costs availability, not security.
+  - **Out-of-date in the stricter direction** (an approved person not yet listed): they can't sign in yet. That costs
+    availability, not security.
   - **Out-of-date in the looser direction** (a removed person still listed): they can sign in, but D1 refuses
-    every request. At worst they hold a seat until the next rewrite.
-- So there are no leases, fences or "settled" states. Two writes racing don't matter: the last one is a full copy of
-  D1, and the hourly one repairs any loss.
+    every request.
+- An older write can land after a newer one, so the list is only **eventually** right: once older writes have
+  finished and a later rewrite succeeds.
+- **The portal never infers the list from past writes (AR-26).** It reads the policy when the page loads and shows
+  each person as "on the sign-in list", "not on it" or "unknown", with the time it was read. When that differs from
+  D1 it says "out of step; the next rewrite repairs it", with a button to rewrite now.
+- There are no leases, fences or "settled" states.
 
-**Seats are watched, not assumed.**
+**Seats are budgeted, not promised (AR-23).**
 
-- Step E reads the account's seat count and limit before the policy is switched on.
-- The portal shows seats used out of the limit.
-- An approval that would exceed the limit is refused, with a message. It is never let through to fail at sign-in.
-- UnderGit never removes users from the account. That would affect the owner's other applications. Freeing a seat
-  stays a manual step in Cloudflare's dashboard, and the portal names it.
+- **A seat outlives removal.** A person who has signed in keeps their seat after removal from UnderGit and from the
+  sign-in list. Only removing the user from the account frees it. That affects every application, so UnderGit never
+  does it. The portal lists "removed, still holding a seat" and names the manual step in Cloudflare's dashboard.
+- **Step E establishes the facts first:**
+  - what the seat data reports, and with which permission;
+  - the account's limit;
+  - what Cloudflare does at the limit.
+  These are recorded in this section before approvals are built.
+- **UnderGit has an allocation, not the account.** `UNDERGIT_SEATS` (set by the owner; 10 to start) is the most
+  people UnderGit may have approved, owner included. The account keeps headroom for the owner's other applications.
+- **An approval is allowed only if every check passes, in one D1 transaction:**
+  - **UnderGit's own count:** active grants plus this one stays within `UNDERGIT_SEATS`. This counts approvals that
+    haven't signed in yet as taken, so two approvals can't share one free place.
+  - **The account:** live seat data, read at approval time, shows at least one free seat beyond the people already
+    approved who don't hold a seat yet. A person who already holds a seat through another application needs none.
+- **Serialized.** Every approval updates one `counters` row (`approvals`) with a version check. So approvals for
+  different people can't both take the last place.
+- **No data, no approval.** If the seat data can't be read, the approval is refused with "can't check seats right
+  now". Removals never depend on it.
+- **What isn't promised:** the owner's other applications can still use up the account's seats after an approval.
+  An approved person can then meet Cloudflare's limit at sign-in. The portal warns when the account has fewer free
+  seats than UnderGit's outstanding approvals.
 
 **The owner is protected (AR-20).**
 
@@ -629,7 +654,7 @@ The Cloudflare numbers (AR-10):
 | `requests` | id, email, note, status, created, ip_hash; one pending row per email (a unique index) | 90 days |
 | `usage` | id, email, at, kind, files, bytes, ms, error_kind | 12 months |
 | `counters` | day, key, n; updated with one atomic upsert | 2 days |
-| `grants` | email (canonical, unique), state (`active` or `removed`), version, updated, listed_at (the last rewrite that included or dropped it) | while the person has access, or until 90 days after removal |
+| `grants` | email (canonical, unique), state (`active` or `removed`), version, updated | while the person has access, or until 90 days after removal |
 
 **Retention and the sign-in list:** a small scheduled Worker (`worker/`), bound to the same D1, runs every hour. It
 rewrites the sign-in list from D1 (above), and once a day deletes expired rows (the retention periods above). It runs
@@ -637,6 +662,7 @@ whether or not anyone uses the site.
 
 **Secrets:**
 
+- `UNDERGIT_SEATS`: UnderGit's seat allocation (not a secret).
 - `CF_API_TOKEN`, with only:
   - Access apps and policies edit, used only on the "UnderGit members" policy;
   - Access users read (for seats);
@@ -686,8 +712,14 @@ None are in the repository.
   - the response matrix: every row, for no grant, a removed grant, an approved non-owner and the owner; the next
     `/api` call from an open app after removal gets `not_approved`;
   - the sign-in list (with a mocked Access API): always the owner plus D1's `active` grants; a failed rewrite leaves
-    the approved person "pending" and a removed one still refused by D1; two racing rewrites and the hourly one
-    converge on D1; an approval past the seat limit is refused;
+    the approved person off the list and a removed one still refused by D1; an older full write landing after a newer
+    one (also after the newer one finished): the read-back retries, the portal shows "out of step" from its own read
+    of the policy, and the hourly rewrite repairs it; the hourly rewrite runs with nothing changed;
+  - seats (mocked): one free seat and two approvals in a row before either signs in (the second refused); two
+    approvals at once for different people for the last place (one refused); a removed person still holding a seat
+    after a successful rewrite (listed as such); a person already holding a seat through another application (needs
+    none); seat data unavailable (approval refused, removal works); another application using up the account (the
+    portal warns);
   - the owner: removal requests with other casings and spaces refused; a `removed` row for the owner ignored; the
     owner always in the list;
   - retention clean-up.
@@ -745,7 +777,7 @@ G is done**: the licence, the audit and the privacy notice come before anyone el
 | **B. GitHub source** | §5 in full, measured on the owner's real public and private repositories with a token, including the token cases of A0 (the owner is asked for one only here); a private repository's results stay in the session's scratch space, with only a generic outcome recorded (D-10) | Parity on all fixtures and archive cases; the measured answer recorded in §5 |
 | **C. The viewer** | §7, built under its real sandbox header, CSP and asset paths from the start | Playwright: the report and compare of every fixture; the isolation tests of §10 |
 | **D. The app** | §6 | Playwright: the full flow against the fake GitHub |
-| **E. The site and server** | Landing, privacy, terms, sample; middleware, `/api/me`, `/api/usage`, `/request-access`; D1; the hourly Worker; the seat count and limit read, then the "UnderGit members" policy created with the owner only; deploy to `undergit.pages.dev` behind Access, Functions failing closed, the owner the only person approved | §9's deployed matrix checks pass; a real scan on the deployed site |
+| **E. The site and server** | Landing, privacy, terms, sample; middleware, `/api/me`, `/api/usage`, `/request-access`; D1; the hourly Worker; Cloudflare's seat data, limit and behaviour at the limit established and recorded in §9, then the "UnderGit members" policy created with the owner only; deploy to `undergit.pages.dev` behind Access, Functions failing closed, the owner the only person approved | §9's deployed matrix checks pass; a real scan on the deployed site |
 | **F. The owner portal** | §9's admin APIs, the grant states and `/admin/`; the Cloudflare permissions and datasets checked first | §10's deployed removal test with a second identity; usage shown; Cloudflare numbers shown or marked unavailable |
 | **G. Audit, licence, open** | The phase 6 audit and fixes; `LICENSE` (AGPL-3.0) and the notices; README; `undergit.dev` connected once bought | Audit fixed; then the owner invites the first people |
 
@@ -863,4 +895,14 @@ authorization sound, and found no regression in the eighteen resolved earlier.
 | AR-23. Seats taken by strangers | §9: the Access policy is back, as an admission filter only, always rewritten whole from D1; D1 stays the only authority, so a stale entry never grants use. Seats read before step E switches the policy on, shown in the portal, approvals past the limit refused; UnderGit never removes account users. §10: a deployed check that an unapproved identity can't sign in and takes no seat |
 | AR-24. Refusals | §9: a response matrix, owner rule first, no content with a refusal, `not_approved` for API callers; §10 tests every row |
 | AR-25. Stale plan | `docs/06-public-site-plan.md` updated to the final arrangement and permissions |
+
+## 21. Response to Codex review 3, round 7
+
+The review: `docs/reviews/codex-3/review-7.md`. It marked AR-1, AR-24 and AR-25 resolved, judged the admission filter
+safe, and found no regression in the twenty-one resolved earlier.
+
+| Finding | Where it is answered |
+|---|---|
+| AR-23. Seat accounting | §9 "Seats are budgeted, not promised": seats outlive removal and are freed only by hand; step E records Cloudflare's actual seat data and limit behaviour; an UnderGit allocation counts approvals not yet signed in; one serialized counter; no seat data, no approval; no promise against other applications' use. §10 tests each case Codex listed |
+| AR-26. The sign-in list's status | §9: no `listed_at`; the portal reads the policy and shows what it read and when, or "unknown" / "out of step"; each rewrite reads back and retries; convergence stated as eventual. §10: the late older write test |
 
