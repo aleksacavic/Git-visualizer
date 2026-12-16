@@ -246,7 +246,11 @@ Each fix has a test that failed before it, unless the line says otherwise. Tests
 | Suspected: package names | Left as is (not a spec breach). | — |
 
 Also changed on the owner's request during the fixes: the coloured rule on a finding's left edge is gone (the status
-badge already says fail or warning, in words).
+badge already says fail or warning, in words). After the fixes, also on the owner's request ("fix the map, it looks
+messy"): the map's arrows are routed at right angles through lanes and corridors, two-way links share one line,
+boxes are ordered to keep links short, and arrowheads are 8 px. `test/map-layout.test.ts` checks fixtures 03, 05, 06
+and a crowded map for runs through boxes, runs on top of each other, and counts covering boxes or counts (it failed
+on the old curves); it also found that no safety test rendered a page with a map, which it now does.
 
 Untested here: `open` actually launching a browser (the tests use `--print`), and Windows (`explorer.exe`, CRLF
 checkouts are covered only through the reader).

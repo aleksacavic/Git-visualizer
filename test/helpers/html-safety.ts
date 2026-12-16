@@ -21,7 +21,7 @@ export function expectSafe(page: string) {
   // Attribute names of every tag (quoted values, which hold escaped text, set aside): no event handler, no URL.
   for (const tag of rest.matchAll(/<[a-zA-Z][^>]*>/g)) {
     const names = [...tag[0].replace(/"[^"]*"/g, '""').matchAll(/\s([^\s=>]+)=/g)].map((m) => m[1]!.toLowerCase());
-    for (const n of names) expect(n, `attribute ${n} in ${tag[0].slice(0, 80)}`).toMatch(/^(lang|charset|http-equiv|content|name|class|id|href|role|aria-[a-z]+|type|data-theme-choice|viewbox|preserveaspectratio|x|y|width|height|rx|d|marker-end|text-anchor|refx|refy|markerwidth|markerheight|orient)$/);
+    for (const n of names) expect(n, `attribute ${n} in ${tag[0].slice(0, 80)}`).toMatch(/^(lang|charset|http-equiv|content|name|class|id|href|role|aria-[a-z]+|type|data-theme-choice|viewbox|preserveaspectratio|x|y|width|height|rx|d|marker-start|marker-end|markerunits|text-anchor|refx|refy|markerwidth|markerheight|orient)$/);
   }
   for (const m of rest.matchAll(/\shref="([^"]*)"/g)) expect(m[1]).toMatch(/^#[a-z]+$/);
   for (const m of rest.matchAll(/url\(([^)]*)\)/g)) expect(m[1]).toMatch(/^#gv-arrow-[a-z]+$/);

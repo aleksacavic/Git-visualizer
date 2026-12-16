@@ -16,6 +16,7 @@ import { buildAssets, resolveTokens } from "../src/report/page.ts";
 import { main } from "../src/cli.ts";
 import type { Fact, Snapshot } from "../src/schema.ts";
 import { FIXTURES, makeRepo, readTree, tempDir } from "./helpers/repo.ts";
+import { mapProblems } from "./helpers/map-geometry.ts";
 
 const run = (...args: string[]) => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -140,14 +141,10 @@ describe("phase 4 audit", () => {
     const m = buildMap(s);
     const tierOf = (id: string) => m.nodes.find((n) => n.id === id)!.tier;
     expect(m.edges.filter((e) => tierOf(e.from) === tierOf(e.to))).toEqual([]);
-    // The browser → table arrow crosses the edge-function column: its straight run must sit in a gap between boxes.
+    // The browser → table arrow crosses the edge-function column: no run of it may pass through a box.
     const svg = renderMap(m).text;
-    const boxes = [...svg.matchAll(/<g class="map-node map-node-edge"><title>[^<]*<\/title><rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/g)].map((x) => x.slice(1).map(Number));
-    const path = /<g class="map-edge map-edge-data">.*?<path class="map-line" d="([^"]+)"/.exec(svg)![1]!;
-    const run = /L(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/.exec(path);
-    expect(run, path).not.toBeNull();
-    const y = Number(run![2]);
-    for (const [, by, , bh] of boxes) expect(y < by! || y > by! + bh!, `run at y=${y} crosses a box`).toBe(true);
+    expect(svg).toContain('class="map-edge map-edge-data"');
+    expect(mapProblems(svg)).toEqual([]);
   });
 
   it("P4-8: inlined scripts are hashed as the browser sees them (CRLF becomes LF)", () => {
