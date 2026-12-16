@@ -230,3 +230,27 @@ third-party sites report them) or the free `undergit.pages.dev`, the owner said:
 
 So the site's address is `undergit.dev`, bought by the owner in their Cloudflare account (the session's Cloudflare
 access does not cover domain purchases). Until then the site is built on `undergit.pages.dev`.
+
+## D-18 · Go with the recommendations; an architecture, approved by Codex, then build (2026-12-16)
+
+After Codex review 2 (`docs/reviews/codex-2/review.md`) and the plan's open choices, the owner said:
+
+> "Yeah, yeah, do whatever you suggested, but read what Codex said as well. And see what you think of it. Do you want
+> to do another round with it? And then after you converge, I want you to prepare architecture.md, and then ask Codex
+> to or some kind of architecture that will as well have a plan and then I want you to be sending it to Codex for
+> approval, as you've done already, and when it gets you, it go ahead, you keep building, leave me out of it as much
+> as possible, ask me only when needed, and I want you to build everything as per that architecture that you will
+> converge to before."
+
+So:
+
+- The recommendations stand:
+  - the web app's report uses **tabs** with collapsible sections;
+  - **"Remember on this device" is off by default**;
+  - the licence is **AGPL-3.0**, added before the site opens to anyone but the owner;
+  - the **build order** follows Codex review 2: scan and compare first, the owner portal and the Cloudflare numbers
+    after, both still in phase 6, because the owner asked for them (D-16).
+- No separate strategy round with Codex. The response to its review is part of `docs/architecture.md`, which Codex
+  reviews for approval through the pull request, as in D-12.
+- Once Codex approves, Claude builds phase 6 as the architecture says and asks the owner only when something is
+  theirs to decide or do (payments, accounts, secrets, merging).

@@ -54,14 +54,14 @@ The same pattern as the owner's PreCon Intelligence app, which they asked to cop
 - We recommend a fine-grained GitHub token: read-only ("Contents: read"), limited to the chosen repositories, with
   an expiry date. The page explains how to make one.
 - The token is kept **only in the visitor's browser**. It is never sent to UnderGit's servers.
-- **Does it survive the next visit?** Yes, if "Remember on this device" is ticked (the default). It stays in that
+- **Does it survive the next visit?** Only if "Remember on this device" is ticked. The box is off by default (D-18).
+  Unticked, the token is kept in the page's memory only and is gone when the tab closes. Ticked, it stays in that
   browser on that device, after closing the tab or the browser. It is gone when:
   - the visitor clicks **Forget token**;
   - the visitor clears the site's data in their browser;
   - (When the token expires on GitHub's side it stops working, but the stored copy stays until one of the above.)
   
-  On another device or another browser, they enter it again. With the box unticked, the token lasts until the tab is
-  closed.
+  On another device or another browser, they enter it again.
 - The token is filed under the signed-in email. That only keeps apart two people who share a browser; it is no
   protection against a script running on the page (Codex review 2, point 4).
 - What anything kept in a browser risks: a script running on the page can read it. That's why the site loads no
@@ -179,16 +179,14 @@ so:
 - **History:** a few numbers per scan over time (TypeScript share, findings, files).
 - **Works on a phone;** light and dark as today.
 
-## 9. Still for the owner to decide
+## 9. Settled since
 
-(The address is settled: `undergit.dev`, D-17. Until it is bought and connected, the site is built on
-`undergit.pages.dev`.)
+- The address: `undergit.dev` (D-17). Until it is bought and connected, the site is built on `undergit.pages.dev`.
+- "Remember on this device" is off by default.
+- The first version is built in Codex review 2's order, without cutting what the owner asked for.
+- The licence is AGPL-3.0.
+- The report has tabs (all D-18).
 
+How it is built: `docs/architecture.md`, which replaces this plan's §7 and §8 where they differ.
 
-- **"Remember on this device" ticked by default?** The plan said yes; Codex review 2 says off. Recommended now: off,
-  with the box one click away.
-- **What the first version holds.** The plan as written, or Codex's smaller first version: scan and compare only,
-  invitations handled by hand in Cloudflare, with the owner portal and the compute numbers coming second.
-- **The licence,** before the site opens to others: AGPL-3.0 (recommended by both), MIT, or closed.
-- **One page or tabs** for the web app's report (§8, recommended: tabs).
-- **Size limits:** proposed at most 5,000 files and 50 MB per scan, to start with.
+Still open: size limits per scan, proposed at most 5,000 files and 50 MB to start with.
