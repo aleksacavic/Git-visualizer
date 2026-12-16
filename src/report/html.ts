@@ -13,9 +13,14 @@ export function isHtml(v: unknown): v is Html {
   return typeof v === "object" && v !== null && (v as { [BRAND]?: true })[BRAND] === true;
 }
 
-/** Escapes text for element content and for double- or single-quoted attribute values. */
+/**
+ * Escapes text for element content and for double- or single-quoted attribute values. Direction controls (U+202E
+ * and the like) are shown as their code, so a file name can't be displayed reversed (`a\u202Esj.ts` reading "ast.js").
+ */
 export function escapeText(s: string): string {
-  return s.replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
+  return s
+    .replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`)
+    .replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, (c) => `[U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
 }
 
 export type Value = Html | string | number | boolean | null | undefined | readonly Value[];

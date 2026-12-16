@@ -50,9 +50,6 @@
   --flag-warn-label: var(--warn);
   --flag-fail-background: var(--danger-quiet);
   --flag-fail-label: var(--danger);
-  --finding-rule-fail: var(--danger);
-  --finding-rule-warn: var(--warn);
-  --finding-rule-neutral: var(--hairline);
   --finding-badge-width: var(--layout-finding-badge);
   --banner-warn-background: var(--warn-quiet);
   --banner-fail-background: var(--danger-quiet);
@@ -82,6 +79,19 @@
   --map-edge-data: var(--data-series-2);
   --map-edge-invokes: var(--data-series-3);
   --map-hit-width: var(--target-min);
+  --map-line-width-hover: var(--line-width-strong);
+  /* The map's geometry, read by src/report/map.ts (D-9): its SVG is laid out in these sizes */
+  --map-column-width: var(--layout-map-column);
+  --map-column-gap: var(--layout-map-gap-x);
+  --map-row-height: var(--layout-map-node);
+  --map-row-gap: var(--layout-map-gap-y);
+  --map-head-height: var(--layout-map-head);
+  --map-line-height: var(--layout-map-line);
+  --map-pad: var(--space-2);
+  --map-node-inset: var(--space-3);
+  --map-node-radius: var(--radius-inner);
+  --map-count-pad: var(--space-2-5);
+  --map-arrow-size: var(--space-2);
 
   /* The layer registry: every part that stacks takes its layer here, and only here */
   --z-top-bar: var(--layer-bar);

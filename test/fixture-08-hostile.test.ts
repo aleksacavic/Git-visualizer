@@ -4,6 +4,10 @@ import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from 
 import { join, relative } from "node:path";
 import { scan } from "../src/analyse/scan.ts";
 import { computeMetrics } from "../src/analyse/metrics.ts";
+import { compareSnapshots } from "../src/compare/compare.ts";
+import { renderReport } from "../src/report/report.ts";
+import { renderCompare } from "../src/report/compare-page.ts";
+import { expectSafe } from "./helpers/html-safety.ts";
 import type { Snapshot } from "../src/schema.ts";
 import { FIXTURES, makeRepo, tempDir, type Repo } from "./helpers/repo.ts";
 
@@ -119,6 +123,16 @@ describe("fixture 08: hostile repository", () => {
     for (const s of [commitSnap, treeSnap]) {
       expect(s.inventory.map((f) => f.path)).not.toContain("vendor-sub");
       expect(s.limitations.find((l) => l.kind === "excluded")?.examples).toEqual(["vendor-sub"]);
+    }
+  });
+
+  it("renders both snapshots, and their comparison, as safe pages (audit P4-11)", () => {
+    const pages = [renderReport(commitSnap), renderReport(treeSnap), renderCompare(compareSnapshots(commitSnap, treeSnap))];
+    for (const page of pages) {
+      expectSafe(page);
+      expect(page).not.toContain("<img");
+      expect(page).not.toContain(MARKUP_NAME);
+      expect(page).not.toContain(outside);
     }
   });
 });

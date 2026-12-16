@@ -1,12 +1,14 @@
 // The layered map (spec §7): a fixed tier grid, Browser UI → shared code → server/API → edge functions → Supabase,
 // at folder level, with counts on the arrows. Drawn here as a static SVG (no script), plus the same edges as a table.
 import type { Context, Fact, Snapshot } from "../schema.ts";
+import { isConversionEligible } from "../analyse/metrics.ts";
 import { html, join, type Html } from "./html.ts";
 import { num, plural, rlsLabel } from "./labels.ts";
+import { resolveTokens, tokenPx } from "./page.ts";
 
 export const TIERS = [
   { key: "browser", name: "Browser UI", note: "runs in the visitor's browser" },
-  { key: "shared", name: "Shared code", note: "reached from both sides" },
+  { key: "shared", name: "Shared code", note: "hooks, lib: used by both sides" },
   { key: "server", name: "Server & API", note: "runs on your server" },
   { key: "edge", name: "Edge functions", note: "run on Supabase" },
   { key: "supabase", name: "Supabase", note: "tables, buckets, RPC" },
@@ -26,7 +28,6 @@ type Node = { id: string; tier: TierKey; label: string; detail: string; title: s
 type Edge = { from: string; to: string; kind: EdgeKind; count: number };
 
 const MAX_PER_TIER = 9;
-const CODE = new Set(["ts", "tsx", "js", "jsx"]);
 
 /** The folder a file is drawn in: two levels deep, or the function's own folder under supabase/functions/. */
 export function folderOf(path: string): string {
@@ -49,7 +50,7 @@ export function buildMap(s: Snapshot): MapModel {
   const nodes = new Map<string, Node>();
   let offMap = 0;
   for (const f of s.inventory) {
-    if (f.category !== "source" || !CODE.has(f.language)) continue;
+    if (!isConversionEligible(f)) continue; // application code (spec §4), the same files the metrics count
     const tier = f.context ? TIER_OF[f.context] : undefined;
     if (!tier) {
       offMap++;
@@ -106,7 +107,7 @@ export function buildMap(s: Snapshot): MapModel {
     }
     if (!to || to === from) continue;
     const kind: EdgeKind = r.kind === "imports" ? "imports" : r.kind === "invokes-function" ? "invokes" : "data";
-    if (kind === "imports" && nodes.get(to)!.tier === nodes.get(from)!.tier) continue; // inside one tier: not drawn
+    if (nodes.get(to)!.tier === nodes.get(from)!.tier) continue; // inside one tier: not drawn (spec §7)
     const key = `${from}\u0000${to}\u0000${kind}`;
     const e = edges.get(key) ?? { from, to, kind, count: 0 };
     e.count++;
@@ -151,14 +152,33 @@ function fold(m: MapModel): MapModel {
   return { nodes: out, edges: [...edges.values()].sort((a, b) => (order(a) < order(b) ? -1 : 1)), offMap: m.offMap };
 }
 
-// Geometry, in the SVG's own units (it scales to the width of its card).
-const COL_W = 164, GAP_X = 96, NODE_H = 46, GAP_Y = 14, HEAD = 54, PAD = 8;
+// Geometry, in the SVG's own units (it scales to the width of its card), from the design tokens (D-9).
+export type MapGeometry = {
+  column: number; gapX: number; node: number; gapY: number; head: number; line: number;
+  pad: number; inset: number; radius: number; countPad: number; arrow: number;
+};
+export function mapGeometry(tokens: Map<string, string> = resolveTokens()): MapGeometry {
+  const px = (name: string) => tokenPx(tokens, `--map-${name}`);
+  return {
+    column: px("column-width"), gapX: px("column-gap"), node: px("row-height"), gapY: px("row-gap"), head: px("head-height"),
+    line: px("line-height"), pad: px("pad"), inset: px("node-inset"), radius: px("node-radius"), countPad: px("count-pad"),
+    arrow: px("arrow-size"),
+  };
+}
+let geometry: MapGeometry | null = null;
+// A digit's width in the count's font (--type-chart-marker), to size the pill behind it: an estimate of how wide text
+// renders, not a design value.
+const DIGIT_WIDTH = 7;
 
+/** Cuts a label to `max` characters (code points, so a character outside the BMP is never split). */
 function clip(s: string, max: number): string {
-  return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
+  const chars = Array.from(s);
+  return chars.length <= max ? s : `${chars.slice(0, max - 1).join("")}…`;
 }
 
-export function renderMap(m: MapModel): Html {
+export function renderMap(m: MapModel, g: MapGeometry = (geometry ??= mapGeometry())): Html {
+  const { column: COL_W, gapX: GAP_X, node: NODE_H, gapY: GAP_Y, head: HEAD, pad: PAD, line: LINE } = g;
+  const arrowGap = (g.arrow * 3) / 4; // the arrow's head stops this short of the box
   if (m.nodes.length === 0) return html`<p class="note">Nothing to draw: gitviz found no application code whose context (browser, server or edge) it could tell, and no Supabase table, bucket or function.</p>`;
   const pos = new Map<string, { x: number; y: number }>();
   let height = HEAD;
@@ -172,11 +192,11 @@ export function renderMap(m: MapModel): Html {
   const heads = TIERS.map((t, i) => {
     const x = PAD + i * (COL_W + GAP_X);
     const none = m.nodes.some((n) => n.tier === t.key) ? "" : " · none found";
-    return html`<text class="map-tier" x="${x}" y="18">${t.name}</text><text class="map-tier-note" x="${x}" y="36">${t.note}${none}</text>`;
+    return html`<text class="map-tier" x="${x}" y="${LINE}">${t.name}</text><text class="map-tier-note" x="${x}" y="${2 * LINE}">${t.note}${none}</text>`;
   });
   // Count labels sit near the arrow's head; one that would overlap a label already placed slides back along its curve.
   const placed: { x: number; y: number }[] = [];
-  const free = (x: number, y: number) => placed.every((p) => Math.abs(p.x - x) > 26 || Math.abs(p.y - y) > 20);
+  const free = (x: number, y: number) => placed.every((p) => Math.abs(p.x - x) > LINE + PAD || Math.abs(p.y - y) > LINE + PAD / 4);
   const isForward = (e: Edge) => TIER_INDEX.get(byId.get(e.from)!.tier)! < TIER_INDEX.get(byId.get(e.to)!.tier)!;
   // Each arrow leaves and enters a box at its own point along the side, ordered by where its other end is, so arrows
   // that share a box (or a row) don't run on top of each other.
@@ -192,39 +212,64 @@ export function renderMap(m: MapModel): Html {
   for (const [key, list] of sides) {
     const node = pos.get(key.split("\u0000")[0]!)!;
     list.sort((p, q) => p.other.y - q.other.y || p.other.x - q.other.x);
-    list.forEach((p, k) => portY.set(`${p.edge}:${p.end}`, node.y + 8 + ((k + 1) * (NODE_H - 16)) / (list.length + 1)));
+    list.forEach((p, k) => portY.set(`${p.edge}:${p.end}`, node.y + PAD + ((k + 1) * (NODE_H - 2 * PAD)) / (list.length + 1)));
   }
+  // An arrow between neighbouring tiers is one curve. One that skips a tier leaves its box, runs along the gap between
+  // two rows (a corridor) past the tiers it skips, and curves into its target, so it never passes under a box.
+  const rows = Math.max(1, ...TIERS.map((t) => m.nodes.filter((n) => n.tier === t.key).length));
+  const corridors = Array.from({ length: rows + 1 }, (_, j) => HEAD - GAP_Y / 2 + j * (NODE_H + GAP_Y));
+  const corridorUse = new Map<number, number>();
+  const curve = (x1: number, y1: number, x2: number, y2: number) => {
+    const dx = (x2 - x1) / 2;
+    return {
+      d: `C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}`,
+      at: (t: number) => {
+        const u = 1 - t;
+        return { x: u * u * u * x1 + 3 * u * u * t * (x1 + dx) + 3 * u * t * t * (x2 - dx) + t * t * t * x2, y: u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y2 };
+      },
+    };
+  };
   const edges = m.edges.map((e, i) => {
     const a = pos.get(e.from)!, b = pos.get(e.to)!;
     const forward = isForward(e);
-    const x1 = forward ? a.x + COL_W : a.x, x2 = forward ? b.x - 6 : b.x + COL_W + 6;
+    const dir = forward ? 1 : -1;
+    const span = Math.abs(TIER_INDEX.get(byId.get(e.from)!.tier)! - TIER_INDEX.get(byId.get(e.to)!.tier)!);
+    const x1 = forward ? a.x + COL_W : a.x, x2 = forward ? b.x - arrowGap : b.x + COL_W + arrowGap;
     const y1 = Math.round(portY.get(`${i}:from`)!), y2 = Math.round(portY.get(`${i}:to`)!);
-    const dx = (x2 - x1) / 2;
-    const d = `M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}`;
-    const at = (t: number) => {
-      const u = 1 - t;
-      return { x: u * u * u * x1 + 3 * u * u * t * (x1 + dx) + 3 * u * t * t * (x2 - dx) + t * t * t * x2, y: u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y2 };
-    };
-    const start = 1 - 18 / Math.max(Math.abs(x2 - x1), 36);
-    let spot = at(start);
-    for (let t = start; t > 0.1; t -= 0.06) {
-      spot = at(t);
-      if (free(spot.x, spot.y)) break;
+    // Where the count label may go, nearest the arrow's head first.
+    const spots: { x: number; y: number }[] = [];
+    let d: string;
+    if (span <= 1) {
+      const c = curve(x1, y1, x2, y2);
+      d = `M${x1} ${y1} ${c.d}`;
+      for (let t = 1 - LINE / Math.max(Math.abs(x2 - x1), 2 * LINE); t > 0.1; t -= 0.06) spots.push(c.at(t));
+    } else {
+      const mid = (y1 + y2) / 2;
+      const j = corridors.reduce((best, y, k) => (Math.abs(y - mid) < Math.abs(corridors[best]! - mid) ? k : best), 0);
+      const used = corridorUse.get(j) ?? 0;
+      corridorUse.set(j, used + 1);
+      const yc = Math.round(corridors[j]! + ((used % 3) - 1) * (PAD / 2));
+      const xa = x1 + (dir * GAP_X) / 2, xb = x2 - dir * (GAP_X / 2 - arrowGap);
+      const first = curve(x1, y1, xa, yc), last = curve(xb, yc, x2, y2);
+      d = `M${x1} ${y1} ${first.d} L${xb} ${yc} ${last.d}`;
+      for (let t = 0.6; t > 0.1; t -= 0.1) spots.push(last.at(t));
+      for (let x = xb; dir * (xa - x) < 0; x -= dir * (GAP_X / 4)) spots.push({ x, y: yc });
     }
+    const spot = spots.find((p) => free(p.x, p.y)) ?? spots[0] ?? { x: x2, y: y2 };
     placed.push(spot);
     const lx = Math.round(spot.x), ly = Math.round(spot.y);
     const word = EDGE_WORD[e.kind][e.count === 1 ? 0 : 1];
     const title = `${byId.get(e.from)!.label} → ${byId.get(e.to)!.label}: ${num(e.count)} ${word}`;
     const label = num(e.count);
-    const w = 10 + label.length * 7;
-    return html`<g class="map-edge map-edge-${e.kind}"><title>${title}</title><path class="map-hit" d="${d}"/><path class="map-line" d="${d}" marker-end="url(#gv-arrow-${e.kind})"/><rect class="map-count-bg" x="${lx - w / 2}" y="${ly - 9}" width="${w}" height="18" rx="9"/><text class="map-count" x="${lx}" y="${ly + 4}" text-anchor="middle">${label}</text></g>`;
+    const w = g.countPad + label.length * DIGIT_WIDTH;
+    return html`<g class="map-edge map-edge-${e.kind}"><title>${title}</title><path class="map-hit" d="${d}"/><path class="map-line" d="${d}" marker-end="url(#gv-arrow-${e.kind})"/><rect class="map-count-bg" x="${lx - w / 2}" y="${ly - LINE / 2}" width="${w}" height="${LINE}" rx="${LINE / 2}"/><text class="map-count" x="${lx}" y="${ly + PAD / 2}" text-anchor="middle">${label}</text></g>`;
   });
   const nodes = m.nodes.map((n) => {
     const p = pos.get(n.id)!;
-    return html`<g class="map-node map-node-${n.tier}"><title>${n.title}</title><rect x="${p.x}" y="${p.y}" width="${COL_W}" height="${NODE_H}" rx="8"/><text class="map-node-label" x="${p.x + 12}" y="${p.y + 19}">${clip(n.label, 22)}</text><text class="map-node-detail" x="${p.x + 12}" y="${p.y + 36}">${clip(n.detail, 26)}</text></g>`;
+    return html`<g class="map-node map-node-${n.tier}"><title>${n.title}</title><rect x="${p.x}" y="${p.y}" width="${COL_W}" height="${NODE_H}" rx="${g.radius}"/><text class="map-node-label" x="${p.x + g.inset}" y="${p.y + LINE + 1}">${clip(n.label, 22)}</text><text class="map-node-detail" x="${p.x + g.inset}" y="${p.y + 2 * LINE}">${clip(n.detail, 26)}</text></g>`;
   });
   const markers = (["imports", "data", "invokes"] as const).map((k) =>
-    html`<marker id="gv-arrow-${k}" class="map-arrow-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z"/></marker>`);
+    html`<marker id="gv-arrow-${k}" class="map-arrow-${k}" viewBox="0 0 ${g.arrow} ${g.arrow}" refX="${g.arrow - 1}" refY="${g.arrow / 2}" markerWidth="${g.arrow}" markerHeight="${g.arrow}" orient="auto-start-reverse"><path d="M0 0 L${g.arrow} ${g.arrow / 2} L0 ${g.arrow} z"/></marker>`);
   return html`<svg class="map-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Layered map of the code, from browser to Supabase. The same connections are listed in the table below."><defs>${markers}</defs>${heads}${edges}${nodes}</svg>`;
 }
 

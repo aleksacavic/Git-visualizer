@@ -8,16 +8,21 @@ plain-CSS build of **Agorium's** design system (theme Courtyard, palette Brand B
 
 | Layer | File | Holds | Read by |
 |---|---|---|---|
-| Primitives | `primitives.css` | Raw values only: the Brand Board palette (`--bb-*`, light; dark under `data-scheme="dark"`), accent candidates (`--swatch-*`), chart hues (`--viz-*`), fonts | `meaning.css` only |
-| Meaning | `meaning.css` | What a value is for: colour roles (`--page`, `--text`, `--accent`…), type, space, radius, controls, elevation, motion, layers | components and screens |
-| Component | `component.css` | What each part uses (`--button-*`, `--field-*`, `--chart-*`…), each defined by one meaning token | screens |
+| Primitives | `primitives.css` | Raw values only, and every raw value (D-9): the Brand Board palette roles the report uses (`--bb-*`, light; dark under `data-scheme="dark"`), the one accent (`--swatch-steel`), chart hues (`--viz-1…3`), sizes (`--size-*`, named by their px value), line heights (`--leading-*`), weights (`--weight-*`), letter spacing (`--em-*`), the font stacks (`--family-*`) and the four fonts | `meaning.css` only |
+| Meaning | `meaning.css` | What a value is for, only as `var()` of a primitive: colour roles (`--page`, `--text`, `--accent-text`, `--focus-ring`, `--success`…), type (`--type-*`, `--font-*`), space, radius, line widths, controls, elevation, layout sizes (`--layout-*`), layers | `component.css` only |
+| Component | `component.css` | What each part of the report uses (`--page-*`, `--panel-*`, `--tile-*`, `--segmented-*`, `--status-*`, `--flag-*`, `--finding-*`, `--chip-*`, `--table-*`, `--banner-*`, `--chart-*`, `--map-*`…), each defined by one meaning token | `src/report/report.css` |
 
 Rules carried over from Costing-model (`docs/UI-SYSTEM.md` §13 there), checked by `test/ui-tokens.test.ts` (ported from
 Costing-model's test of the same name):
 
-- The report's stylesheet (`src/report/report.css`) never uses a raw colour, size, timing, easing or font, and never
-  reads a primitive. Raw colours live in `primitives.css` only.
-- A component token is defined by exactly one meaning token, and the report uses every one.
+- The report's stylesheet (`src/report/report.css`) never uses a raw colour (hex, a colour function or a named colour
+  such as `white`), size (any unit: px, rem, em, vw, ch…), timing, easing, font or font weight, not even as a `var()`
+  fallback, and never reads a primitive. Raw colours live in `primitives.css` only.
+- `meaning.css` and `component.css` hold no raw value (D-9): no size, number or font name, only `var()` and zero
+  (the stacking index `--layer-*` aside).
+- A component token is defined by exactly one meaning token, and the report uses every one: the stylesheet, or for
+  the map's geometry (`--map-column-width`, `--map-row-height`…) `src/report/map.ts`, which lays out the SVG in those
+  sizes (it resolves them through `resolveTokens` in `src/report/page.ts`).
 - Every token that is defined is used, and every token that is read is defined; every class the stylesheet styles is
   drawn by the renderer.
 - Every pair of colours the report draws meets WCAG contrast (4.5:1 text, 3:1 marks and the focus ring), light and dark.

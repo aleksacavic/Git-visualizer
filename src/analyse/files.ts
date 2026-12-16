@@ -1,6 +1,6 @@
 // Gathers the files a scan looks at, from a commit (git's objects, nothing checked out) or from the working tree
 // (the disk, never following a symlink out of the repository). Spec §2 and AGENTS.md P0.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, readlinkSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { checkAttrs, configValue, listIndex, listTree, listUntracked, objectSizes, readBlobs, type GitPath } from "../git.ts";
@@ -47,6 +47,16 @@ const O_NONBLOCK = constants.O_NONBLOCK ?? 0;
 
 function excluded(path: string, opts: GatherOptions): boolean {
   return opts.excludePrefixes.some((p) => path.startsWith(p));
+}
+
+/** Whether the working tree still holds the symlink the index records (same target text), without following it. */
+function sameLink(abs: string, oid: string | null, skipWorktree: boolean): boolean {
+  if (skipWorktree) return true; // sparse: the index entry is the content
+  try {
+    return lstatSync(abs).isSymbolicLink() && blobId(readlinkSync(abs, { encoding: "buffer" })) === oid;
+  } catch {
+    return false;
+  }
 }
 
 export function inScope(path: string, opts: GatherOptions): boolean {
@@ -129,10 +139,14 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
   const skipped: Skipped[] = [];
   const realRoot = realpathSync(root);
   const headTree = new Map<string, string>();
-  for (const e of listTree(root, head)) if (e.ok && e.type === "blob" && e.mode !== "120000" && inScope(e.path, opts)) headTree.set(e.path, e.oid);
+  const headLinks = new Map<string, string>(); // symlinks committed in HEAD: path → blob id of the link's target text
+  for (const e of listTree(root, head)) {
+    if (!e.ok || e.type !== "blob" || !inScope(e.path, opts)) continue;
+    (e.mode === "120000" ? headLinks : headTree).set(e.path, e.oid);
+  }
 
   let dirty = false;
-  type Candidate = { path: string; tracked: boolean; indexOid: string | null; skipWorktree: boolean };
+  type Candidate = { path: string; tracked: boolean; indexOid: string | null; skipWorktree: boolean; link: boolean };
   const candidates: Candidate[] = [];
   const indexed = new Set<string>();
   const outsidePaths = new Set<string>();
@@ -151,7 +165,7 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
       skipped.push({ kind: "excluded", path: e.path }); // submodule
       continue;
     }
-    candidates.push({ path: e.path, tracked: true, indexOid: e.oid, skipWorktree: e.skipWorktree });
+    candidates.push({ path: e.path, tracked: true, indexOid: e.oid, skipWorktree: e.skipWorktree, link: e.mode === "120000" });
   }
   if ([...headTree.keys()].some((p) => !indexed.has(p))) dirty = true; // deleted from the index
   if (includeUntracked) {
@@ -159,7 +173,7 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
       if (!inScope(p.path, opts)) continue;
       if (unusable(p)) skipped.push({ kind: "excluded", path: example(p.path) });
       else if (p.path.endsWith("/")) skipped.push({ kind: "excluded", path: p.path.slice(0, -1) }); // a nested repository
-      else candidates.push({ path: p.path, tracked: false, indexOid: null, skipWorktree: false });
+      else candidates.push({ path: p.path, tracked: false, indexOid: null, skipWorktree: false, link: false });
     }
   }
 
@@ -167,6 +181,13 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
   const wanted: Wanted[] = [];
   const fromIndex: Wanted[] = []; // sparse checkout: the index holds what git considers the content
   for (const c of candidates) {
+    if (c.link) {
+      // A symlink tracked as a symlink is never read (spec §2), but it is only a change when it differs from HEAD's:
+      // staged differently, or now pointing somewhere else, or no longer a symlink.
+      if (c.indexOid !== headLinks.get(c.path) || !sameLink(join(root, c.path), c.indexOid, c.skipWorktree)) dirty = true;
+      skipped.push({ kind: "symlink-skipped", path: c.path });
+      continue;
+    }
     if (c.tracked && !headTree.has(c.path)) dirty = true; // added to the index (or changed from a symlink in HEAD)
     if (c.skipWorktree && c.indexOid) {
       fromIndex.push({ ...c, size: 0 });

@@ -4,7 +4,7 @@ import type { Fact } from "../schema.ts";
 import type { Comparison } from "../compare/compare.ts";
 import { html, join, type Html } from "./html.ts";
 import { CONTEXT_WORD, STATUS_TONE, STATUS_WORD, byUrgency, describeSource, num, pct, plural, rlsLabel } from "./labels.ts";
-import { badge, findingCard, footer, more, pathList, section, table, tile, topBar } from "./parts.ts";
+import { badge, capped, findingCard, footer, more, pathList, section, table, tile, topBar } from "./parts.ts";
 import { page } from "./page.ts";
 
 const BANNER = {
@@ -27,7 +27,8 @@ export function factLine(f: Fact): Html {
     case "supabase.client": return html`Client in <code>${f.data.file}</code>, key ${f.data.keyKind.replace("_", " ")}`;
     case "supabase.table": {
       const l = rlsLabel(f.data.rls);
-      return html`Table <code>${f.data.schema}.${f.data.name}</code> ${badge(l.text, l.tone)}`;
+      const policies = f.data.rls.policyCount === null ? "" : ` · ${plural(f.data.rls.policyCount, "policy", "policies")}`;
+      return html`Table <code>${f.data.schema}.${f.data.name}</code> ${badge(l.text, l.tone)}${policies}`;
     }
     case "supabase.bucket": return html`Bucket <code>${f.data.name}</code>`;
     case "supabase.edge-function": return html`Edge function <strong>${f.data.name}</strong> <code class="muted">${f.data.path}</code>`;
@@ -35,6 +36,19 @@ export function factLine(f: Fact): Html {
     case "supabase.table-access": return html`<span class="ctx ctx-${f.data.context}">${CONTEXT_WORD[f.data.context]}</span> ${f.data.operation} on <code>${f.data.table}</code> <span class="muted">in <code>${f.evidence[0]?.file ?? ""}</code></span>`;
     case "supabase.bucket-access": return html`<span class="ctx ctx-${f.data.context}">${CONTEXT_WORD[f.data.context]}</span> ${f.data.operation} on bucket <code>${f.data.bucket}</code> <span class="muted">in <code>${f.evidence[0]?.file ?? ""}</code></span>`;
   }
+}
+
+const FIELD_WORD: Record<string, string> = {
+  "rls.enabled": "RLS", "rls.policyCount": "policies", keyKind: "key", keyEvidence: "key told by", type: "kind", runner: "runner",
+  declaredIn: "declared in", version: "version", dev: "development only", operation: "operation", context: "runs in", provider: "provider",
+};
+
+/** Every field of a fact's data that differs, in words, so a changed line always says what changed (spec §5). */
+export function dataChanges(before: Fact, after: Fact): string[] {
+  const flat = (o: unknown, at = ""): [string, string][] =>
+    o !== null && typeof o === "object" ? Object.entries(o).flatMap(([k, v]) => flat(v, at ? `${at}.${k}` : k)) : [[at, o === null ? "none" : String(o)]];
+  const a = new Map(flat(before.data)), b = flat(after.data);
+  return b.filter(([k, v]) => a.get(k) !== v).map(([k, v]) => `${FIELD_WORD[k] ?? k}: ${a.get(k) ?? "none"} → ${v}`);
 }
 
 const GROUPS: { title: string; kinds: Fact["kind"][] }[] = [
@@ -53,7 +67,7 @@ function factChanges(c: Comparison, kinds: Fact["kind"][]): Html | null {
   return html`<div class="change-cols">
 ${added.length ? html`<div><h4>Added <span class="count">${num(added.length)}</span></h4>${list(added)}</div>` : ""}
 ${removed.length ? html`<div><h4>Removed <span class="count">${num(removed.length)}</span></h4>${list(removed)}</div>` : ""}
-${changed.length ? html`<div><h4>Changed <span class="count">${num(changed.length)}</span></h4><ul class="changes">${changed.map((x) => html`<li>${factLine(x.before)}<span class="arrow" aria-label="became">→</span>${factLine(x.after)}</li>`)}</ul></div>` : ""}
+${changed.length ? html`<div><h4>Changed <span class="count">${num(changed.length)}</span></h4><ul class="changes">${changed.map((x) => html`<li>${factLine(x.before)}<span class="arrow" aria-label="became">→</span>${factLine(x.after)}<div class="cell-note">${dataChanges(x.before, x.after).join("; ")}</div></li>`)}</ul></div>` : ""}
 </div>`;
 }
 
@@ -66,7 +80,7 @@ export function renderCompare(c: Comparison): string {
   const tiles = html`<div class="tiles">
 ${tile("New findings", num(g.new.length), g.new.length ? `${num(g.new.filter((x) => x.status === "fail").length)} fail` : "nothing new flagged")}
 ${tile("Resolved", num(g.resolved.length), g.noLongerDetected.length ? `+ ${num(g.noLongerDetected.length)} no longer detected` : "findings fixed in B")}
-${tile("Files changed", num(f.added.length + f.removed.length + f.modified.length + f.renamed.length), `${num(f.added.length)} added · ${num(f.removed.length)} removed · ${num(f.modified.length)} modified · ${num(f.renamed.length)} renamed`)}
+${tile("Files changed", num(f.added.length + f.removed.length + f.modified.length + f.renamed.length + f.converted.length), `${num(f.added.length)} added · ${num(f.removed.length)} removed · ${num(f.modified.length)} modified · ${num(f.renamed.length)} renamed · ${num(f.converted.length)} converted`)}
 ${tile("TypeScript share", `${pct(ma.tsShareOfLines)} → ${pct(mb.tsShareOfLines)}`, "of application code lines")}
 ${tile("JS files remaining", `${num(ma.jsFiles)} → ${num(mb.jsFiles)}`, f.converted.length ? `${plural(f.converted.length, "file")} converted to TypeScript` : "none converted")}
 </div>`;
@@ -82,7 +96,7 @@ ${tile("JS files remaining", `${num(ma.jsFiles)} → ${num(mb.jsFiles)}`, f.conv
     return body ? html`<h3>${gr.title}</h3>${body}` : "";
   });
   const fileList = (title: string, items: Html | null) => (items ? more(title, items) : "");
-  const pairs = (xs: { from: string; to: string }[]) => html`<ul class="paths">${xs.map((x) => html`<li><code>${x.from}</code> <span class="arrow" aria-label="became">→</span> <code>${x.to}</code></li>`)}</ul>`;
+  const pairs = (xs: { from: string; to: string }[]) => capped(xs, (x) => html`<li><code>${x.from}</code> <span class="arrow" aria-label="became">→</span> <code>${x.to}</code></li>`);
   const nav: [string, string][] = [["findings", "Findings"], ["changes", "Changes"], ["files", "Files"]];
   const body = html`${topBar(`${name}: compare`, nav)}
 <main class="main">

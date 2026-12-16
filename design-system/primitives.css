@@ -4,7 +4,7 @@
  * e383fe16, 2026-11-18), copied through Costing-model (design-system/ at 242529f): colours named by their use and
  * prefixed --bb-. Pruned to the roles the report uses (phase 4); the values are unchanged. The light palette is the
  * default; the dark one replaces it while <html data-scheme="dark"> (theme.js sets it from the person's choice or the
- * device). test/ui-tokens.test.ts keeps every colour literal of the report in this file.
+ * device). test/ui-tokens.test.ts keeps every colour, size and font literal of the report in this file (D-9).
  */
 
 /* Latin subsets of the fonts as WOFF2 (fonts/README.md); the report inlines them as data: URLs. */
@@ -30,6 +30,21 @@
      aqua), validated by the dataviz script on #FFFFFF (light) and #16232C (dark). Light aqua sits under 3:1 on white,
      so every mark of its carries a visible label (the map's counts). */
   --viz-1: #2a78d6; --viz-2: #eb6834; --viz-3: #1baf7a;
+
+  /* Sizes, in px (D-9): every length the report uses, named by its value */
+  --size-1: 1px; --size-2: 2px; --size-3: 3px; --size-4: 4px; --size-6: 6px; --size-8: 8px; --size-10: 10px; --size-11: 11px;
+  --size-11-5: 11.5px; --size-12: 12px; --size-13: 13px; --size-13-5: 13.5px; --size-14: 14px; --size-16: 16px; --size-18: 18px; --size-20: 20px;
+  --size-22: 22px; --size-24: 24px; --size-26: 26px; --size-28: 28px; --size-30: 30px; --size-32: 32px; --size-34: 34px; --size-44: 44px; --size-46: 46px;
+  --size-48: 48px; --size-56: 56px; --size-58: 58px; --size-92: 92px; --size-96: 96px; --size-164: 164px; --size-180: 180px; --size-260: 260px; --size-360: 360px; --size-720: 720px; --size-960: 960px;
+  --size-999: 999px; --size-1180: 1180px;
+  /* Line heights, weights and letter spacing of the type roles */
+  --leading-1: 1; --leading-1-05: 1.05; --leading-1-1: 1.1; --leading-1-12: 1.12; --leading-1-2: 1.2; --leading-1-25: 1.25; --leading-1-3: 1.3; --leading-1-4: 1.4; --leading-1-5: 1.5; --leading-1-6: 1.6;
+  --weight-400: 400; --weight-500: 500; --weight-600: 600; --weight-700: 700;
+  --em-0-04: 0.04em; --em-minus-0-015: -0.015em; --em-minus-0-02: -0.02em; --em-minus-0-025: -0.025em; --em-minus-0-03: -0.03em;
+  /* Font stacks: the four fonts above, then the system's */
+  --family-bricolage-grotesque: 'Bricolage Grotesque', 'Figtree', system-ui, sans-serif;
+  --family-figtree: 'Figtree', system-ui, sans-serif;
+  --family-jetbrains-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 :root[data-scheme="dark"] {

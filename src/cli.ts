@@ -2,12 +2,12 @@
 // The `gitviz` command (spec §2). Thin: parses arguments, calls scan/compare, writes files, prints a short summary.
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { scan, OUTPUT_DIR } from "./analyse/scan.ts";
 import { computeMetrics, type Metrics } from "./analyse/metrics.ts";
 import { compareSnapshots, type Comparison } from "./compare/compare.ts";
 import { findRoot, recentCommits } from "./git.ts";
-import { findPage, openInBrowser, refuseTracked } from "./open.ts";
+import { findPage, openInBrowser, refuseForeign } from "./open.ts";
 import { prepareOutputDir, readSnapshot, writeJson, writeText } from "./io.ts";
 import { renderReport } from "./report/report.ts";
 import { renderCompare } from "./report/compare-page.ts";
@@ -189,17 +189,20 @@ function cmdCommits(argv: string[]): void {
 function cmdOpen(argv: string[]): void {
   const a = parseArgs(argv, ["print"], []);
   if (a.positionals.length > 1) throw new UsageError("open takes at most one folder or page.");
-  let root: string | null;
-  try {
-    root = findRoot(resolve(a.positionals[0] ?? "."));
-  } catch {
-    root = null;
-  }
-  const target = a.positionals[0] !== undefined && (a.positionals[0].endsWith(".html") || !existsSync(join(resolve(a.positionals[0]), ".git")))
-    ? resolve(a.positionals[0])
-    : join(root ?? resolve("."), OUTPUT_DIR);
+  const given = a.positionals[0] === undefined ? null : resolve(a.positionals[0]);
+  const isPage = given !== null && given.endsWith(".html");
+  // The repository the page lives in, found from the page's own folder, so a tracked page can't pass as ours.
+  const rootOf = (dir: string) => {
+    try {
+      return findRoot(dir);
+    } catch {
+      return null;
+    }
+  };
+  const root = rootOf(given === null ? resolve(".") : isPage ? dirname(given) : given);
+  const target = given !== null && (isPage || !existsSync(join(given, ".git"))) ? given : join(root ?? resolve("."), OUTPUT_DIR);
   const page = findPage(target);
-  refuseTracked(page, root);
+  refuseForeign(page, isPage ? root : rootOf(dirname(page)) ?? root);
   if (a.flags.has("print")) return say(page);
   say(openInBrowser(page) ? `Opening ${page}` : `No browser opener was found. Open this file: ${page}`);
 }

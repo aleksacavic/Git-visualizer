@@ -1,11 +1,11 @@
 // report.html (spec §7): the overview of one snapshot. Reads only the snapshot; every number comes from the snapshot
 // or from computeMetrics, the one owner of the inventory's numbers.
 import type { Category, Context, Snapshot } from "../schema.ts";
-import { computeMetrics } from "../analyse/metrics.ts";
+import { computeMetrics, isConversionEligible } from "../analyse/metrics.ts";
 import { html, join, type Html } from "./html.ts";
 import { CONTEXT_WORD, LIMITATION_TEXT, byUrgency, describeSource, num, pct, plural, rlsLabel } from "./labels.ts";
 import { buildMap, renderMap, renderMapTable } from "./map.ts";
-import { badge, factsOf, findingCard, footer, more, pathList, section, shareBar, table, tile, topBar, where } from "./parts.ts";
+import { badge, capped, factsOf, findingCard, footer, more, pathList, section, shareBar, table, tile, topBar, where } from "./parts.ts";
 import { page } from "./page.ts";
 
 const CATEGORY_WORD: Record<Category, string> = {
@@ -17,8 +17,8 @@ export function renderReport(s: Snapshot): string {
   const findings = [...s.findings].sort(byUrgency);
   const attention = findings.filter((f) => f.status === "fail" || f.status === "warn" || f.status === "unknown");
   const tables = factsOf(s, "supabase.table");
-  const accesses = factsOf(s, "supabase.table-access");
-  const browserTables = new Set(accesses.filter((a) => a.data.context === "browser" || a.data.context === "shared").map((a) => a.data.table));
+  const byTable = accessesByTable(s);
+  const browserTables = tables.filter((t) => (byTable.get(t.id) ?? []).some((a) => a.data.context === "browser" || a.data.context === "shared"));
   const tests = factsOf(s, "test-file");
   const frameworks = factsOf(s, "framework");
   const c = m.conversion;
@@ -29,7 +29,7 @@ ${tile("Needs attention", num(attention.length), attention.length ? `${num(fails
 ${tile("TypeScript share", pct(c.tsShareOfLines), `of application code lines; ${pct(c.tsShareOfFiles)} of files`, shareBar(c.tsShareOfLines, `TypeScript is ${pct(c.tsShareOfLines)} of application code lines`))}
 ${tile("JS files remaining", num(c.jsFiles), c.jsFiles ? "application files still in JavaScript" : "none: all application code is TypeScript")}
 ${tile("Files", num(m.files), `${num(m.byCategory.source.files)} application · ${num(m.byCategory.test.files)} test · ${num(m.byCategory.config.files)} config`)}
-${tile("Supabase tables", num(tables.length), tables.length ? `${num(browserTables.size)} used from browser code` : "none found")}
+${tile("Supabase tables", num(tables.length), tables.length ? `${num(browserTables.length)} used from browser code` : "none found")}
 ${tile("Test files", num(tests.length), tests.length ? `${num(tests.filter((t) => t.data.type === "e2e").length)} end-to-end` : "none found")}
 </div>`;
 
@@ -67,6 +67,33 @@ function mapSection(s: Snapshot): Html {
     html`<div class="card map-card"><div class="map-legend"><span class="legend-item"><span class="swatch swatch-imports"></span>imports</span><span class="legend-item"><span class="swatch swatch-data"></span>Supabase calls (tables, buckets, RPC)</span><span class="legend-item"><span class="swatch swatch-invokes"></span>edge function calls</span></div><div class="map-scroll">${renderMap(model)}</div></div>${more("The map as a table", renderMapTable(model))}`);
 }
 
+type Access = Extract<Snapshot["facts"][number], { kind: "supabase.table-access" }>;
+
+/**
+ * Each table's accesses. An access names its table as schema.name; which project's table that is comes from the
+ * accesses-table relationship of the same file (one database per supabase/ folder, spec §4).
+ */
+function accessesByTable(s: Snapshot): Map<string, Access[]> {
+  const tableOf = new Map<string, string>();
+  const facts = new Map(s.facts.map((f) => [f.id, f]));
+  for (const r of s.relationships) {
+    if (r.kind !== "accesses-table" || r.from.type !== "file" || r.to?.type !== "fact") continue;
+    const t = facts.get(r.to.id);
+    if (t?.kind === "supabase.table") tableOf.set(`${r.from.path}\u0000${t.data.schema}.${t.data.name}`, t.id);
+  }
+  const out = new Map<string, Access[]>();
+  for (const a of factsOf(s, "supabase.table-access")) {
+    const id = tableOf.get(`${a.evidence[0]?.file ?? ""}\u0000${a.data.table}`);
+    if (id) out.set(id, [...(out.get(id) ?? []), a]);
+  }
+  return out;
+}
+
+/** The supabase/ folder a table belongs to, from its id (spec §3.2): `supabase` for the one at the top. */
+export function projectOf(tableId: string): string {
+  return /^supabase\.table:(.*\/supabase):/.exec(tableId)?.[1] ?? "supabase";
+}
+
 function contextsOf(accesses: { data: { context: Context; operation: string } }[]): Html {
   const by = new Map<Context, Set<string>>();
   for (const a of accesses) by.set(a.data.context, (by.get(a.data.context) ?? new Set()).add(a.data.operation));
@@ -83,13 +110,12 @@ function supabaseSection(s: Snapshot): Html {
   const buckets = factsOf(s, "supabase.bucket");
   if (!tables.length && !clients.length && !fns.length && !rpcs.length && !buckets.length)
     return section("supabase", "Supabase", "", html`<p class="empty">gitviz found no Supabase client, table or function here.</p>`);
-  const access = factsOf(s, "supabase.table-access");
-  // An access belongs to the table its file's relationship points at (one table per Supabase project, spec §4).
-  const callers = (tableId: string) => new Set(s.relationships.filter((r) => r.kind === "accesses-table" && r.to?.type === "fact" && r.to.id === tableId && r.from.type === "file").map((r) => (r.from as { path: string }).path));
+  const byTable = accessesByTable(s);
+  const projects = new Set(tables.map((t) => projectOf(t.id)));
   const tableRows = tables.map((t) => {
     const l = rlsLabel(t.data.rls);
     const key = `${t.data.schema}.${t.data.name}`;
-    return html`<tr><td><code>${key}</code></td><td>${badge(l.text, l.tone)}<div class="cell-note">${l.note}</div></td><td class="num">${t.data.rls.policyCount === null ? "?" : num(t.data.rls.policyCount)}</td><td>${contextsOf(access.filter((a) => a.data.table === key && callers(t.id).has(a.evidence[0]?.file ?? "")))}</td></tr>`;
+    return html`<tr><td><code>${key}</code>${projects.size > 1 ? html`<div class="cell-note">in <code>${projectOf(t.id)}</code></div>` : ""}</td><td>${badge(l.text, l.tone)}<div class="cell-note">${l.note}</div></td><td class="num">${t.data.rls.policyCount === null ? "?" : num(t.data.rls.policyCount)}</td><td>${contextsOf(byTable.get(t.id) ?? [])}</td></tr>`;
   });
   const KEY_WORD = { publishable: "Publishable", anon: "Anon (public)", secret: "Secret", service_role: "Service role", unknown: "Unknown" } as const;
   const KEY_TONE = { publishable: "ok", anon: "ok", secret: "warn", service_role: "warn", unknown: "neutral" } as const;
@@ -109,7 +135,7 @@ function codeSection(s: Snapshot, m: ReturnType<typeof computeMetrics>): Html {
   const cats = (Object.keys(m.byCategory) as Category[]).filter((k) => m.byCategory[k].files > 0);
   const rows = cats.map((k) => html`<tr><td>${CATEGORY_WORD[k]}</td><td class="num">${num(m.byCategory[k].files)}</td><td class="num">${num(m.byCategory[k].lines)}</td></tr>`);
   const contexts = new Map<Context, number>();
-  for (const f of s.inventory) if (f.category === "source" && f.context) contexts.set(f.context, (contexts.get(f.context) ?? 0) + 1);
+  for (const f of s.inventory) if (isConversionEligible(f) && f.context) contexts.set(f.context, (contexts.get(f.context) ?? 0) + 1);
   const ctxRows = (["browser", "shared", "server", "edge", "unknown"] as Context[]).filter((k) => contexts.has(k)).map((k) => html`<tr><td><span class="ctx ctx-${k}">${CONTEXT_WORD[k]}</span></td><td class="num">${num(contexts.get(k)!)}</td></tr>`);
   const c = m.conversion;
   const large = s.findings.filter((f) => f.ruleId === "LARGE-FILE").length;
@@ -157,13 +183,23 @@ function deploySection(s: Snapshot): Html {
 
 function unseenSection(s: Snapshot): Html {
   const rows = s.limitations.map((l) => html`<tr><td>${LIMITATION_TEXT[l.kind]}</td><td class="num">${num(l.count)}</td><td>${l.examples.length ? html`<ul class="paths">${l.examples.map((e) => html`<li><code>${e}</code></li>`)}</ul>` : ""}</td></tr>`);
-  const unresolved = s.relationships.filter((r) => r.certainty === "unresolved").length;
-  const unknownCtx = s.inventory.filter((f) => f.category === "source" && f.context === "unknown").length;
+  const unresolved = s.relationships.filter((r) => r.certainty === "unresolved" && r.from.type === "file");
+  const unknownCtx = s.inventory.filter((f) => isConversionEligible(f) && f.context === "unknown").map((f) => f.path);
+  const KIND = { imports: "import", "invokes-function": "edge function call", "accesses-table": "table call", "accesses-bucket": "bucket call", "calls-rpc": "RPC call" } as const;
+  // An unresolved relationship's id ends with what couldn't be followed: the specifier, or <dynamic> (spec §4).
+  const what = (r: Snapshot["relationships"][number]) => {
+    const from = r.from.type === "file" ? r.from.path : "";
+    const i = r.id.indexOf(`:${from}:`);
+    return i === -1 ? r.id : r.id.slice(i + from.length + 2);
+  };
+  const unresolvedRows = unresolved.map((r) => html`<li>${KIND[r.kind]} <code>${what(r)}</code> <span class="muted">in <code>${r.evidence[0] ? where(r.evidence[0]) : (r.from as { path: string }).path}</code></span></li>`);
   return section("unseen", "What the analyser couldn't see", "Everything above is only as complete as what gitviz could read. These are the gaps it knows about.", html`
 ${rows.length ? table(["Files that", "Count", "Examples"], rows, [1]) : html`<p class="note">Every file was read.</p>`}
 <ul class="plain gaps">
-<li>${plural(unresolved, "import or call", "imports and calls")} gitviz couldn't follow to a file or a table.</li>
-<li>${plural(unknownCtx, "application file")} whose context (browser, server or edge) couldn't be told.</li>
+<li>${plural(unresolved.length, "import or call", "imports and calls")} gitviz couldn't follow to a file or a table.</li>
+<li>${plural(unknownCtx.length, "application file")} whose context (browser, server or edge) couldn't be told.</li>
 <li>RLS set in the Supabase dashboard, environment values, and anything that happens only at run time are never visible to a scan.</li>
-</ul>`);
+</ul>
+${unresolved.length ? more("The imports and calls gitviz couldn't follow", capped(unresolvedRows, (x) => x)) : ""}
+${unknownCtx.length ? more("The application files of unknown context", pathList(unknownCtx)) : ""}`);
 }

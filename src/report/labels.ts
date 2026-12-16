@@ -7,7 +7,8 @@ type Table = Extract<Fact, { kind: "supabase.table" }>;
 export function rlsLabel(rls: Table["data"]["rls"]): { text: string; tone: "ok" | "info" | "warn" | "fail" | "neutral"; note: string } {
   switch (rls.enabled) {
     case "yes":
-      if (rls.policyCount === null) return { text: "Enabled, policies unknown", tone: "neutral", note: "RLS is on; a migration changed policies in a way gitviz can't follow." };
+      // Spec §3.3 has five display states; on with an unknown policy count is "Unknown", and the note says RLS is on.
+      if (rls.policyCount === null) return { text: "Unknown", tone: "neutral", note: "RLS is on, but a migration changes policies in a way gitviz can't follow, so which policies apply is unknown." };
       return rls.policyCount > 0
         ? { text: "Protected by policies", tone: "ok", note: `RLS is on, with ${rls.policyCount} ${rls.policyCount === 1 ? "policy" : "policies"}. A policy being there doesn't mean it is right.` }
         : { text: "Enabled, no policies (deny all)", tone: "info", note: "RLS is on with no policy, so only server keys can read it. This may be intentional." };
@@ -60,7 +61,7 @@ export const CONTEXT_WORD: Record<Context, string> = {
 };
 
 export const LIMITATION_TEXT: Record<Limitation["kind"], string> = {
-  excluded: "Left out on purpose (vendored code, unusual paths, nested repositories)",
+  excluded: "Couldn't be listed or read: a path gitviz can't record, a submodule or nested repository, something that isn't a file, or past the 100,000-file limit",
   unparsed: "Couldn't be parsed, so their imports and calls are unknown",
   "dynamic-import": "Import a module whose name is computed at run time",
   "unresolved-call": "Call Supabase with a name computed at run time",

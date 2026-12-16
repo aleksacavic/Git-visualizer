@@ -89,3 +89,15 @@ its policy count becomes unknown.
 2. Each `supabase/` folder in a repository is its own project, with its own database.
 3. Files marked `'use server'` or importing `server-only` are exempt from `SB-KEY-BROWSER`, even when imported into
    browser code.
+
+## D-9 · Where raw sizes live, from the phase 4 audit (2026-12-16)
+
+Asked after the phase 4 audit (`docs/audits/phase-4.md`, P4-15): AGENTS.md P2 forbids a raw colour, size or font
+outside `design-system/primitives.css`, but phase 4 left sizes and font names in `meaning.css` (as Costing-model does)
+and the map's box geometry as numbers in `src/report/map.ts`. The owner chose:
+
+> "Move sizes to primitives"
+
+The AGENTS.md rule stays as written. Every raw size and font name moves into `primitives.css`; `meaning.css` only
+points at primitives. The map's geometry (box sizes, gaps, radii) comes from tokens too, not from numbers in the
+renderer.

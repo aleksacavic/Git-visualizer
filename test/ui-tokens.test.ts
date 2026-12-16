@@ -24,8 +24,28 @@ function block(css: string, selector: string): Map<string, string> {
   return out;
 }
 const declared = (css: string) => new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]!));
-const used = (text: string) => new Set([...text.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]!));
-const COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/;
+// A token is read by var(--x), with or without a fallback (as Costing-model's test reads it).
+const used = (text: string) => new Set([...text.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
+const COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix)\(/;
+// Keywords allowed where a colour could go: everything else that is a word there is a named colour (red, white…).
+const COLOUR_WORDS = new Set(["transparent", "none", "inherit", "currentcolor", "solid", "dashed", "inset", "initial", "unset"]);
+
+/** Every raw value in a stylesheet's declarations: colours (named too), sizes in any unit, timings, easings, fonts. */
+export function rawValues(css: string): string[] {
+  const hits: string[] = [];
+  const body = css.replace(/@media[^{]*\{/g, "@media {");
+  for (const m of body.matchAll(/([a-z-]+)\s*:\s*([^;{}]+)/g)) {
+    const [, prop, value] = m as unknown as [string, string, string];
+    const bare = value.replace(/var\(--[a-z0-9-]+/g, " ").replace(/"[^"]*"/g, " ");
+    if (COLOUR.test(bare)) hits.push(`${prop}: ${value}`);
+    if (/color|background|fill|stroke|border|outline|shadow/.test(prop) && !/^(stroke-width|stroke-dasharray|border-collapse|outline-offset)$/.test(prop))
+      for (const w of bare.match(/[a-zA-Z][a-zA-Z-]*/g) ?? []) if (!COLOUR_WORDS.has(w.toLowerCase())) hits.push(`${prop}: ${w}`);
+    if (/\b\d*\.?\d+(px|rem|em|pt|vw|vh|vmin|vmax|ch|ex|cm|mm|in)\b/.test(bare)) hits.push(`${prop}: ${value}`);
+    if (/\b(?!0m?s\b)\d*\.?\d+m?s\b/.test(bare) || /cubic-bezier\(/.test(bare)) hits.push(`${prop}: ${value}`);
+    if (/'[A-Z][^']*'/.test(value) || (/^font(-weight)?$/.test(prop) && /\b[1-9]00\b/.test(bare))) hits.push(`${prop}: ${value}`);
+  }
+  return hits;
+}
 
 describe("design tokens", () => {
   it("raw colours live only in primitives.css", () => {
@@ -33,10 +53,16 @@ describe("design tokens", () => {
       expect(text.match(COLOUR)?.[0], `${name} has a raw colour`).toBeUndefined();
   });
 
-  it("the report's stylesheet uses no raw size, timing, easing or font: tokens only", () => {
-    const css = SCREEN.replace(/@media[^{]*\{/g, "@media {");
-    for (const [what, re] of [["size", /\b\d*\.?\d+(px|rem|em|pt)\b/], ["timing", /\b(?!0m?s\b)\d*\.?\d+m?s\b/], ["easing", /cubic-bezier\(/], ["font family", /'[A-Z][^']*'/]] as const)
-      expect(css.match(re)?.[0], `report.css has a raw ${what}`).toBeUndefined();
+  it("the report's stylesheet uses no raw colour, size, timing, easing or font: tokens only", () => {
+    expect(rawValues(SCREEN)).toEqual([]);
+  });
+
+  it("the raw-value check catches what it should (audit P4-10)", () => {
+    expect(rawValues(".a { color: red; background: white; }")).toHaveLength(2);
+    expect(rawValues(".a { width: 50vw; max-width: 30ch; font-weight: 800; }")).toHaveLength(3);
+    expect(rawValues(".a { margin: var(--x, 3px); transition: opacity 200ms ease; }")).toHaveLength(2);
+    expect(rawValues(".a { color: var(--text); stroke: transparent; border: var(--line-width) solid var(--hairline); width: 100%; }")).toEqual([]);
+    expect([...used(".a { margin: var(--no-such-token, 0); }")]).toEqual(["--no-such-token"]);
   });
 
   it("the report changes layout only at its two widths", () => {
@@ -50,6 +76,9 @@ describe("design tokens", () => {
   });
 
   it("component tokens are defined only by one meaning token each, and the report uses every one", () => {
+    // The map's geometry is read by its renderer, which lays out the SVG itself (D-9).
+    const mapSource = readFileSync(new URL("../src/report/map.ts", import.meta.url), "utf8");
+    const geometry = new Set([...mapSource.matchAll(/px\("([a-z-]+)"\)/g)].map((m) => `--map-${m[1]}`));
     const meaning = declared(MEANING);
     const comps = block(COMPONENT, ":root");
     expect(comps.size).toBeGreaterThan(40);
@@ -58,7 +87,7 @@ describe("design tokens", () => {
       const m = /^var\((--[a-z0-9-]+)\)$/.exec(value);
       expect(m, `${name} is not a single meaning token: ${value}`).not.toBeNull();
       expect(meaning.has(m![1]!), `${name} points at ${m![1]}, not a meaning token`).toBe(true);
-      expect(screen.has(name), `${name} is never used by report.css`).toBe(true);
+      expect(screen.has(name) || geometry.has(name), `${name} is never used by report.css or the map`).toBe(true);
     }
   });
 

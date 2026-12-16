@@ -39,12 +39,16 @@ export function where(e: Evidence): string {
 
 const MAX_LIST = 50;
 
-/** A list of repository paths, cut at 50 with a count of the rest. */
+/** A list, cut at 50 items with a count of the rest: every long list on both pages goes through here. */
+export function capped<T>(items: readonly T[], item: (x: T) => Html, cls = "paths"): Html {
+  const more = items.length > MAX_LIST ? html`<li class="muted">and ${num(items.length - MAX_LIST)} more (all of them are in the snapshot)</li>` : "";
+  return html`<ul class="${cls}">${items.slice(0, MAX_LIST).map(item)}${more}</ul>`;
+}
+
+/** A list of repository paths. */
 export function pathList(items: string[], empty = "None."): Html {
   if (items.length === 0) return html`<p class="note">${empty}</p>`;
-  const shown = items.slice(0, MAX_LIST).map((p) => html`<li><code>${p}</code></li>`);
-  const more = items.length > MAX_LIST ? html`<li class="muted">and ${num(items.length - MAX_LIST)} more (all of them are in the snapshot)</li>` : "";
-  return html`<ul class="paths">${shown}${more}</ul>`;
+  return capped(items, (p) => html`<li><code>${p}</code></li>`);
 }
 
 function refText(r: Ref): string {
@@ -55,13 +59,13 @@ function refText(r: Ref): string {
 export function findingCard(f: Finding, extra: Value = ""): Html {
   const rule = RULE_TEXT[f.ruleId];
   const evidence = f.evidence.length
-    ? html`<h4>Evidence</h4><ul class="paths">${f.evidence.slice(0, MAX_LIST).map((e) => html`<li><code>${where(e)}</code></li>`)}</ul>`
+    ? html`<h4>Evidence</h4>${capped(f.evidence, (e) => html`<li><code>${where(e)}</code></li>`)}`
     : "";
-  const unknowns = f.unknowns.length ? html`<h4>What gitviz couldn't tell</h4><ul class="plain">${f.unknowns.map((u) => html`<li>${u}</li>`)}</ul>` : "";
+  const unknowns = f.unknowns.length ? html`<h4>What gitviz couldn't tell</h4>${capped(f.unknowns, (u) => html`<li>${u}</li>`, "plain")}` : "";
   const evidenceFiles = new Set(f.evidence.map((e) => e.file));
   const refs = f.refs.filter((r) => r.type !== "file" || !evidenceFiles.has(r.path));
-  const related = refs.length ? html`<h4>Also involved</h4><ul class="paths">${refs.slice(0, MAX_LIST).map((r) => html`<li><code>${refText(r)}</code></li>`)}</ul>` : "";
-  return html`<details class="finding finding-${f.status}"><summary><span class="finding-badge">${badge(STATUS_WORD[f.status], STATUS_TONE[f.status])}</span><span class="finding-main"><span class="finding-rule">${rule?.name ?? f.ruleId}</span><span class="finding-title">${f.title}</span></span><span class="finding-meta">${f.confidence} confidence</span></summary><div class="finding-body">${extra}${rule ? html`<p>${rule.why}</p>` : ""}${evidence}${unknowns}${related}<p class="finding-id">Rule <code>${f.ruleId}</code> · id <code>${f.id}</code></p></div></details>`;
+  const related = refs.length ? html`<h4>Also involved</h4>${capped(refs, (r) => html`<li><code>${refText(r)}</code></li>`)}` : "";
+  return html`<details class="finding"><summary><span class="finding-badge">${badge(STATUS_WORD[f.status], STATUS_TONE[f.status])}</span><span class="finding-main"><span class="finding-rule">${rule?.name ?? f.ruleId}</span><span class="finding-title">${f.title}</span></span><span class="finding-meta">${f.confidence} confidence</span></summary><div class="finding-body">${extra}${rule ? html`<p>${rule.why}</p>` : ""}${evidence}${unknowns}${related}<p class="finding-id">Rule <code>${f.ruleId}</code> · id <code>${f.id}</code></p></div></details>`;
 }
 
 export function footer(s: Snapshot["analyser"], scannedAt: string): Html {

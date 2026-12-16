@@ -69,9 +69,7 @@ a { color: var(--link); text-underline-offset: var(--space-0-5); }
 
 /* Findings */
 .findings { display: flex; flex-direction: column; gap: var(--space-2); }
-.finding { background: var(--panel-background); box-shadow: var(--panel-shadow); border-radius: var(--panel-radius); border-left: var(--line-width-rule) solid var(--finding-rule-neutral); }
-.finding-fail { border-left-color: var(--finding-rule-fail); }
-.finding-warn { border-left-color: var(--finding-rule-warn); }
+.finding { background: var(--panel-background); box-shadow: var(--panel-shadow); border-radius: var(--panel-radius); }
 .finding summary { display: grid; grid-template-columns: var(--finding-badge-width) 1fr auto; align-items: start; gap: var(--space-3); padding: var(--space-3) var(--space-4); cursor: pointer; list-style: none; border-radius: var(--panel-radius); }
 .finding summary::-webkit-details-marker { display: none; }
 .finding summary:hover { box-shadow: var(--state-layer-hover); }
@@ -139,7 +137,7 @@ table.data { width: 100%; border-collapse: collapse; font: var(--type-cell); }
 .map-arrow-invokes path { fill: var(--map-edge-invokes); }
 .map-count-bg { fill: var(--map-count-background); stroke-width: var(--line-width); }
 .map-count { font: var(--type-chart-marker); fill: var(--chart-label-strong); font-variant-numeric: tabular-nums; }
-.map-edge:hover .map-line { stroke-width: var(--line-width-rule); }
+.map-edge:hover .map-line { stroke-width: var(--map-line-width-hover); }
 .map-node:hover rect { stroke: var(--map-node-border-hover); }
 
 /* Compare */

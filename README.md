@@ -7,9 +7,10 @@ The tool scans a repository on your machine. It never executes the code and neve
 `snapshot.json` of facts and an offline HTML report. Compare two snapshots, for example from before and after an agent
 session, to see what changed.
 
-> Status: phases 1 (inventory, compare), 2 (project facts, contexts, import graph) and 3 (Supabase: clients, keys,
-> table/bucket access, RLS from migrations) are built and independently audited; phase 4 (report.html, compare.html,
-> `gitviz open`) is built and awaits its audit. See `docs/04-v0.1-spec.md`.
+> Status: phases 1 (inventory, compare), 2 (project facts, contexts, import graph), 3 (Supabase: clients, keys,
+> table/bucket access, RLS from migrations) and 4 (report.html, compare.html, `gitviz open`) are built and
+> independently audited, with every finding fixed (`docs/audits/`). Phase 5 (three real repositories) is next. See
+> `docs/04-v0.1-spec.md`.
 
 ```bash
 npm ci
