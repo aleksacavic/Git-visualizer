@@ -131,11 +131,39 @@ The privacy notice and the terms will be drafted plainly. A lawyer should check 
 
 About 5–6 days in all.
 
-**Added by the owner (2026-12-16): a better interface.** On the site, the report becomes part of a web app rather than
-a static file, so it can do more. To be sized once the owner's list is in. Known so far:
+**Added by the owner (2026-12-16): a better interface.** On the site, the page is drawn in the browser from the
+scan's `snapshot.json`, not from a finished HTML file, so it can react to the visitor. To be sized once the list is
+agreed.
 
-- the summary line still reads like raw package names; it should say what the app is in plain words;
-- the map's boxes could open on click, showing the files, tables and calls behind each one.
+The owner asked for:
+
+- **A large-file slider.** The visitor sets how many lines make a file "large", and the report updates at once. The
+  snapshot already holds every file's line count, so nothing is scanned again. A comparison applies the same value to
+  both sides.
+- **A map you can work with.** Click a box to open what's behind it: its files, tables and calls. Pan and zoom. Hover
+  to light up one box's lines. Dragging boxes comes second, with a "tidy up" button to put them back.
+- **Collapsible sections**, and a choice between one long page and tabs.
+
+Proposed answer on the layout: **tabs** (Overview, Map, Supabase, Code, Files), each with its own address, so a link
+opens the right one. The sections inside them are collapsible, each header shows its count, and long tables start
+closed. The offline `report.html` stays one page, because a single file is easier to print and to send.
+
+Proposed from first principles. The visitor's question is "what is in my app, what changed, and is anything risky?",
+so:
+
+- **Overview answers it first:** what the app is, in plain words; the few things worth a look, the most serious first;
+  what changed since the last scan.
+- **"Since last time" by default** whenever an earlier scan of the same repository is in the browser.
+- **Each finding says why it matters and what to do,** with a **"Copy as a prompt"** button: a ready instruction to
+  paste into the visitor's AI coding agent to fix it.
+- **One search box** across files, tables, functions and findings.
+- **A page per thing:**
+  - a file: what it imports, what imports it, where it runs, what it touches;
+  - a table: RLS, who reads it, who writes it, from the browser or the server;
+  - an edge function or API route: who calls it, what it touches, which secrets it reads by name.
+- **Outside services** the app depends on (email, payments, AI, hosting), as their own section.
+- **History:** a few numbers per scan over time (TypeScript share, findings, files).
+- **Works on a phone;** light and dark as today.
 
 ## 9. Still for the owner to decide
 
