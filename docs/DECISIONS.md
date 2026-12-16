@@ -219,3 +219,14 @@ So, replacing D-13 and D-14:
 - The privacy notice says only what the code makes true.
 
 The command line stays local and offline. Plan: `docs/06-public-site-plan.md`.
+
+## D-17 · The site's address: undergit.dev (2026-12-16)
+
+`undergit.com` was registered by someone else on 2026-11-20. `undergit.dev`, `.app`, `.io`, `.net`, `.ai` and
+`getundergit.com` showed no registration. Offered `undergit.dev` (about $12 a year at Cloudflare's at-cost prices, as
+third-party sites report them) or the free `undergit.pages.dev`, the owner said:
+
+> "Get undergit.dev"
+
+So the site's address is `undergit.dev`, bought by the owner in their Cloudflare account (the session's Cloudflare
+access does not cover domain purchases). Until then the site is built on `undergit.pages.dev`.

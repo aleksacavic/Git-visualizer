@@ -133,6 +133,9 @@ About 5–6 days in all.
 
 ## 9. Still for the owner to decide
 
-- **The address:** `undergit.pages.dev` if it is free, or a domain of the owner's.
+(The address is settled: `undergit.dev`, D-17. Until it is bought and connected, the site is built on
+`undergit.pages.dev`.)
+
+
 - **"Remember on this device" ticked by default?** The plan says yes.
 - **Size limits:** proposed at most 5,000 files and 50 MB per scan, to start with.
