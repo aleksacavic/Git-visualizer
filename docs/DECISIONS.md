@@ -181,3 +181,41 @@ the Git interface "ungit". The owner said:
 So the product is **UnderGit**, the command `undergit`, the output folder `.undergit/`. Records written before this
 (the audits, reviews, the earlier decisions and briefs) keep the old name as they were written. The repository is still
 called Git-visualizer; renaming it on GitHub is the owner's to do.
+
+## D-16 · UnderGit as a public website, open only to people the owner approves (2026-12-16)
+
+The owner, in the session chat:
+
+> "I want to have like a Cloudflare page that is a very similar to under to GitWiz, basically where a user like, you
+> can make a fancy web page, landing page as well, and then user will do the same. They will basically put in their
+> own GitHub repo what you call it link, and then it will fetch it from there. And if it's private, they will put their
+> own API key."
+
+> "check how we secure the access for my other repos, such as I'll tell you which one. Check the Preco Intelligence.
+> There is basically login, and it's hidden behind the OTP for Cloudflare. And if that works, then only people who are
+> and build me a small owners portal as well, like I have there. And then only people who I approve can actually see
+> the site and use it. Does that make sense? And this should be hidden behind the landing page. Landing page should be
+> in front."
+
+> "And as well in the owner's portal, please involve the compute that I spent, so pull this from Cloudflare and all
+> this other stuff. Show me the the data of what people are using, uh, can we, I mean, we need some privacy in terms
+> and conditions as well. Can we clearly state in privacy in terms of conditions that we do not look or hold their
+> data? Is that going to be a factual statement?"
+
+Asked "Write the plan for the public site this way, without logging repo names?", with the analysis in the visitor's
+browser and the visitor's token kept only in their browser, the owner said:
+
+> "Yeah, do it."
+
+So, replacing D-13 and D-14:
+
+- UnderGit gets a public site on Cloudflare. A landing page is in front.
+- The app and an owner portal sit behind Cloudflare Access (an email one-time code), open only to people the owner
+  approves, as in the owner's PreCon Intelligence app.
+- The analysis runs in the visitor's browser.
+- The visitor's GitHub token stays in their browser.
+- The usage log never holds repository names or code.
+- The portal shows requests, who can log in, usage and Cloudflare's compute.
+- The privacy notice says only what the code makes true.
+
+The command line stays local and offline. Plan: `docs/06-public-site-plan.md`.

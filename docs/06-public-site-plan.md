@@ -1,0 +1,138 @@
+# UnderGit on the web: plan (phase 6)
+
+Status: plan, approved for writing on 2026-12-16 (D-16). Nothing in it is built yet.
+
+## 1. What it is
+
+A public website on Cloudflare. Anyone can see the landing page. Only people the owner approves can use the app.
+An approved person pastes a GitHub link and gets the same report the command line makes. If the repository is private,
+they also give a GitHub token. They can pick two commits and compare them.
+
+The analysis runs in the visitor's browser. Their code and their token are not kept on UnderGit's servers (§5 says
+exactly what is and isn't true).
+
+The command line stays as it is: local, offline, no network.
+
+## 2. Pages
+
+| Address | What | Who |
+|---|---|---|
+| `/` | Landing page: what UnderGit shows, a sample report, **Request access**, **Sign in** | everyone |
+| `/sample/` | A report of a small public example repository, view only | everyone |
+| `/privacy/`, `/terms/` | Privacy notice and terms | everyone |
+| `POST /request-access` | Stores a request (email, an optional note) and tells the owner. Grants nothing | everyone (write only) |
+| `/app/` | Paste a link, token, pick commits, report, compare | approved people |
+| `/admin/` | Owner portal | the owner only |
+| `/api/*` | The app's and the portal's small APIs | approved people; owner-only ones answer 404 to others |
+
+## 3. Who gets in
+
+The same pattern as the owner's PreCon Intelligence app, which they asked to copy.
+
+- **Cloudflare Access** guards `/app`, `/admin`, `/api` and every preview address. People sign in with a one-time
+  code sent to their email. Only emails on the allowlist get in. Cloudflare Access is free for up to 50 users.
+- **A second lock in the site's own code.** A middleware checks the Access login token on those same paths: its
+  signature, issuer, audience and expiry. It fails closed. It also refuses odd path spellings (`%`, `;`, `\`, `//`),
+  which some setups read differently from Access.
+- **Requests.** "Request access" stores the request and notifies the owner. Limits: a size cap, a honeypot field,
+  one pending request per email, and a few per IP address per day. The IP address is kept only as a salted hash.
+- **The owner** is one email, set as a secret. Owner-only APIs answer 404 to everyone else. Owner write APIs also
+  require the same origin, JSON, and a custom header that another site's page can't send.
+- **Browser defences on every response:** no framing, `nosniff`, a strict referrer policy, HSTS, and `noindex` on
+  the gated paths. The CSP allows scripts from the site only: no third-party scripts (§4 says why this matters).
+
+## 4. The app
+
+1. **Paste a link** (`https://github.com/<owner>/<repo>`). For a private repository, the visitor also gives a token.
+2. **Pick what to scan:** a branch, or a commit from the list of recent commits.
+3. **Scan.** The browser downloads that commit's files from GitHub and runs UnderGit on them. It shows the report.
+4. **Compare.** The visitor picks a second commit. Both are scanned and the compare page is shown. Scans are kept in
+   the visitor's browser, so a later visit can compare against an earlier one without scanning it again.
+
+**The token**
+
+- We recommend a fine-grained GitHub token: read-only ("Contents: read"), limited to the chosen repositories, with
+  an expiry date. The page explains how to make one.
+- The token is kept **only in the visitor's browser**. It is never sent to UnderGit's servers.
+- **Does it survive the next visit?** Yes, if "Remember on this device" is ticked (the default). It stays in that
+  browser on that device, after closing the tab or the browser. It is gone when:
+  - the visitor clicks **Forget token**;
+  - the visitor clears the site's data in their browser;
+  - the token expires on GitHub's side.
+  
+  On another device or another browser, they enter it again. With the box unticked, the token lasts until the tab is
+  closed.
+- The token is filed under the signed-in email, so two people sharing a browser don't see each other's token.
+- What anything kept in a browser risks: a script running on the page can read it. That's why the site loads no
+  third-party scripts, keeps the CSP strict, and escapes all repository text, as the report already does.
+
+## 5. Privacy: what we can truthfully say
+
+The owner asked whether "we do not look at or hold your data" can be stated.
+
+**True, if step 6a confirms the browser can fetch straight from GitHub:**
+
+- "Your code is downloaded from GitHub straight into your browser and analysed there. It never reaches our servers."
+- "Your GitHub token stays in your browser. It is never sent to us."
+- "Your reports and saved scans stay in your browser."
+
+**If GitHub forces a relay** (a small Cloudflare function between the browser and GitHub), the code and the token
+would pass through it. It would keep nothing and log nothing, but then only "we don't store it" is true, not "we don't
+see it". The privacy notice will say which of the two applies.
+
+**What we do hold, and the notice must say so:**
+
+- The visitor's email: for signing in and for approving access.
+- Access requests: the email and the note, kept 90 days.
+- A usage log:
+  - who scanned and when;
+  - how many files, how long it took, and whether it worked.
+  
+  The log never holds a repository name, a link, a file path, code or a token. Even a repository name can be private.
+- Cloudflare's own sign-in records (email, time, country, allowed or refused), and Cloudflare's normal request logs.
+
+The privacy notice and the terms will be drafted plainly. A lawyer should check them before strangers sign up.
+
+## 6. Owner portal (`/admin/`)
+
+- **Access requests:** approve or decline. Approving adds the email to the Cloudflare Access allowlist.
+- **Who can log in:** list, add, remove (emails or whole email domains).
+- **Usage:** scans per person and per day, files scanned, how long scans took, failures.
+- **Cloudflare cost:** requests and compute time from Cloudflare's analytics API, beside the usage. With the analysis in
+  the browser this should stay close to zero. The portal shows the numbers rather than assuming it.
+- **Sign-ins:** Cloudflare Access records for this app, refused attempts included.
+- Every stored value is shown as text, never as HTML.
+- Needs one Cloudflare API token kept as a site secret, with three permissions: Access policy edit, Access audit log
+  read, analytics read.
+
+## 7. What has to change in UnderGit
+
+- **A file source.** Today the scanner reads files through `git` (`src/git.ts`): it lists the tree, reads blobs,
+  checks `.gitattributes` and lists recent commits. A small interface will provide those four things. The command line
+  keeps using git. The site uses GitHub. `.gitattributes` will be read by UnderGit itself, because there is no `git`
+  in a browser.
+- **A browser build.** The analysis and the report must run without Node's file system and processes. The TypeScript
+  parser is large (several MB), so it is loaded only when a scan starts.
+- **The report and compare pages** already work as single offline HTML files. The site shows the same pages.
+- **The no-network rule** (AGENTS.md) stays true for the command line. For the site, the one network call is the
+  visitor's browser fetching from GitHub. AGENTS.md will say so in the commit that builds it.
+
+## 8. Steps
+
+| Step | What | Done when | Time |
+|---|---|---|---|
+| **6a** | Test fetching from GitHub in a browser: public and private, the tree, the files, the commit list, the rate limits | A written answer: direct, or a relay is needed; §5's wording follows from it | ½ day |
+| **6b** | The file-source interface and the browser build | A fixture scanned in Chromium gives the same snapshot as the command line | 1 day |
+| **6c** | The site: landing page, sample report, request access, Cloudflare Access, the second lock | A signed-out visitor sees only the public pages; odd path spellings are refused | 1 day |
+| **6d** | The app: link, token, commits, scan, compare, scans kept in the browser | A private test repository scanned and compared in Chromium | 1 day |
+| **6e** | The owner portal | Approve and remove someone; usage and Cloudflare numbers shown | 1 day |
+| **6f** | Privacy notice and terms; limits (repository size, files per scan) | The texts match what the code does | ½ day |
+| **Audit** | An independent audit of phase 6, every finding fixed | As for every phase (D-6) | ½ day |
+
+About 5–6 days in all.
+
+## 9. Still for the owner to decide
+
+- **The address:** `undergit.pages.dev` if it is free, or a domain of the owner's.
+- **"Remember on this device" ticked by default?** The plan says yes.
+- **Size limits:** proposed at most 5,000 files and 50 MB per scan, to start with.

@@ -11,6 +11,8 @@ session, to see what changed.
 > table/bucket access, RLS from migrations) and 4 (report.html, compare.html, `undergit open`) are built and
 > independently audited, with every finding fixed (`docs/audits/`). Phase 5 (the owner's own repositories) has run:
 > what it showed UnderGit getting wrong is fixed and audited (`docs/audits/phase-5.md`); the owner's validation is next.
+> Phase 6, a public website with the analysis in the visitor's browser, is planned in `docs/06-public-site-plan.md`
+> (D-16); not built yet.
 > See `docs/04-v0.1-spec.md`.
 
 ```bash

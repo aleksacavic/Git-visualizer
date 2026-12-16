@@ -1,9 +1,7 @@
 # Open questions
 
-- **Cloudflare site (raised 2026-12-16).** The owner asked about a Cloudflare website. Recommendation: after phase 4, a
-  Worker serving static assets only. It would hold (a) a demo report of a sample repo and (b) a drop-in viewer that
-  renders a `snapshot.json` in the browser without uploading it. Scanning stays local: no code ever goes to a server.
-  The owner's private repos work because the CLI reads the local clone.
+- **Cloudflare site.** Settled by D-16: a public site, the app open only to people the owner approves, the analysis
+  in the visitor's browser. Plan: `docs/06-public-site-plan.md`; its §9 lists what is still the owner's to decide.
 - **Name.** Settled: the product is UnderGit and the command `undergit` (D-15).
 - **Open source.** Decide after phase 5 (validation).
 - **AI on the results (raised 2026-12-16).** The owner asked:
