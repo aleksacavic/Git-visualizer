@@ -101,7 +101,7 @@ describe("phase 4 audit", () => {
   });
 
   it("P4-4: application files of unknown context are counted one way everywhere (.d.ts left out)", () => {
-    const page = renderReport(scanOf({ "package.json": VITE, "src/a.ts": "export {};\n", "src/types.d.ts": "export {};\n", "src/env.d.ts": "export {};\n", "scripts/tool.ts": "export {};\n" }));
+    const page = renderReport(scanOf({ "package.json": VITE, "src/a.ts": "export {};\n", "src/types.d.ts": "export {};\n", "src/env.d.ts": "export {};\n", "bin/tool.ts": "export {};\n" }));
     expect(page).toContain("1 application file whose context gitviz couldn't tell is not drawn");
     expect(page).toContain("1 application file whose context (browser, server or edge) couldn't be told");
     expect(page).toMatch(/<span class="ctx ctx-unknown">Unknown<\/span><\/td><td class="num">1<\/td>/);
@@ -163,9 +163,9 @@ describe("phase 4 audit", () => {
   it("P4-12: wording matches what the snapshot means, and the gaps are listed, not only counted", () => {
     expect(LIMITATION_TEXT.excluded).not.toMatch(/vendored|on purpose/i);
     expect(rlsLabel({ enabled: "yes", policyCount: null, source: "migrations" }).text).toBe("Unknown");
-    const page = renderReport(scanOf({ "package.json": VITE, "src/a.ts": `import "./missing";\nexport {};\n`, "scripts/tool.ts": "export {};\n" }));
+    const page = renderReport(scanOf({ "package.json": VITE, "src/a.ts": `import "./missing";\nexport {};\n`, "bin/tool.ts": "export {};\n" }));
     expect(page).toContain("./missing");
-    expect(page).toContain("scripts/tool.ts");
+    expect(page).toContain("bin/tool.ts");
   });
 
   it("P4-16: a clean tree with a committed symlink is not dirty; a changed link is", () => {

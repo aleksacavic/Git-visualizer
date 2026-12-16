@@ -26,7 +26,7 @@ export const Ref = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("file"), path: RelPath }),
 ]);
 
-export const Category = z.enum(["source", "test", "generated", "config", "asset", "vendored", "other"]);
+export const Category = z.enum(["source", "test", "generated", "config", "asset", "vendored", "tooling", "other"]);
 export const Language = z.enum(["ts", "tsx", "js", "jsx", "dts", "sql", "json", "css", "html", "md", "other"]);
 export const Context = z.enum(["browser", "server", "edge", "shared", "unknown"]);
 // ok: read and counted. binary: read, not text. too-large: over the size cap, not read for analysis.

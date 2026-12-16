@@ -115,3 +115,19 @@ and added, in a later message:
 So four: Steerly, Costing-model, Agorium and PreCon-Intelligence. They are private, and this repository is public: their
 reports stay on the machine that made them, and nothing from them (paths, table names, findings) is committed here.
 Only what gitviz itself got wrong, described generically, goes into this repository's notes and tests.
+
+## D-11 · Mobile app code, and tooling scripts, from phase 5 (2026-12-16)
+
+Asked after scanning the phase 5 repositories (D-10). The owner chose:
+
+> Mobile code: "Yes, treat as client (Recommended)"
+
+Expo / React Native app code is client code: it ships to users' phones as browser code ships to their browsers. It is
+placed in the map's first column, named "App UI" (browser or phone), and the key and RLS rules apply to it.
+
+> Scripts: "Count them separately (Recommended)"
+
+Code files under `scripts/`, `tools/` and `docs/` (at the root of the repository or of a workspace) are a `tooling`
+category: listed in the inventory, but left out of the TypeScript share, the count of JavaScript files remaining and
+`LARGE-FILE`. Being outside the application, they are also left out of the import graph, the map and the Supabase
+calls. A `tools/` folder inside `src/` stays application code.

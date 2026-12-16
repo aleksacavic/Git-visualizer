@@ -10,6 +10,9 @@ const GENERATED_DIRS = new Set([
 // Only generated when they sit at the root of the repo or of a workspace (apps/x/build), since src/build/ may be code.
 const GENERATED_ROOT_DIRS = new Set(["build", "out"]);
 const WORKSPACE_DIRS = new Set(["apps", "packages", "services", "libs"]);
+// Code here runs on a developer's machine (build and review scripts, code generators, doc helpers), not in the
+// application (D-11). Only at the root of the repo or of a workspace: src/tools/ is the application's own code.
+const TOOLING_ROOT_DIRS = new Set(["scripts", "tools", "docs"]);
 const TEST_DIRS = new Set(["test", "tests", "__tests__", "__mocks__", "__fixtures__", "e2e", "cypress"]);
 // Inside a test folder, these hold test data (sample repos, inputs), not the project's own tests.
 const TEST_DATA_DIRS = new Set(["fixtures", "__fixtures__", "testdata", "test-data"]);
@@ -119,10 +122,12 @@ export function categoryOf(path: string, head: Buffer | null): Category {
   if (GENERATED_NAME.some((r) => r.test(name))) return "generated";
   if (head && HEADER_LANGS.has(language) && GENERATED_HEADER.test(leadingComments(head.subarray(0, 2048).toString("latin1"))))
     return "generated";
+  const e = ext(name);
+  if (SOURCE_EXT.has(e) && dirs.some((d, i) => TOOLING_ROOT_DIRS.has(d) && (i === 0 || (i === 2 && WORKSPACE_DIRS.has(dirs[0] ?? "")))))
+    return "tooling";
   if (dirs.some((d) => TEST_DIRS.has(d)) || TEST_NAME.some((r) => r.test(name))) return "test";
   if (dirs.some((d) => CONFIG_DIRS.has(d)) || CONFIG_NAMES.has(name) || CONFIG_PATTERNS.some((r) => r.test(name)))
     return "config";
-  const e = ext(name);
   if (ASSET_EXT.has(e)) return "asset";
   if (SOURCE_EXT.has(e)) return "source";
   return "other";

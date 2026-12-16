@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { readMigrations } from "../src/analyse/sql.ts";
 import { scan } from "../src/analyse/scan.ts";
 import { makeRepo } from "./helpers/repo.ts";
+import { TIERS } from "../src/report/map.ts";
+import { computeMetrics } from "../src/analyse/metrics.ts";
 
 const table = (sql: string, name = "public.t") => readMigrations([{ path: "supabase/migrations/1_base.sql", text: sql }]).tables.get(name);
 
@@ -88,4 +90,52 @@ describe("phase 5: the total read cap is spent on what gitviz analyses first", (
       expect([status("docs/shots/a.png"), status("docs/shots/b.png")]).toContain("too-large");
       expect(s.facts.find((f) => f.kind === "supabase.table")?.data).toMatchObject({ rls: { enabled: "yes" } });
     });
+});
+
+describe("D-11: Expo / React Native app code is client code", () => {
+  const expo = {
+    "package.json": JSON.stringify({ name: "m", dependencies: { expo: "54.0.0", "react-native": "0.81.0", "@supabase/supabase-js": "2.50.0" } }),
+    "app/index.tsx": `import { db } from "../src/db";\nexport default function Home() { return db; }\n`,
+    "app/hello+api.ts": `export function GET() { return new Response("hi"); }\n`,
+    "src/db.ts": `import { createClient } from "@supabase/supabase-js";\nexport const db = createClient("https://x.supabase.co", process.env.EXPO_PUBLIC_SUPABASE_SERVICE_ROLE_KEY!);\nexport const rows = () => db.from("notes").select();\n`,
+  };
+
+  it("is placed as client code, an Expo Router +api file as server code, and the key rule applies", () => {
+    const repo = makeRepo(expo);
+    const s = scan({ dir: repo.dir, commit: repo.commit("x") });
+    const ctx = (p: string) => s.inventory.find((f) => f.path === p)?.context;
+    expect(ctx("app/index.tsx")).toBe("browser");
+    expect(ctx("src/db.ts")).toBe("browser");
+    expect(ctx("app/hello+api.ts")).toBe("server");
+    expect(s.findings.find((f) => f.ruleId === "SB-KEY-BROWSER")).toMatchObject({ status: "fail" });
+  });
+
+  it("the map's first column is the app's UI, in a browser or on a phone", () => {
+    expect(TIERS[0]).toMatchObject({ key: "browser", name: "App UI" });
+    expect(TIERS[0].note).toMatch(/browser or on a phone/);
+  });
+});
+
+describe("D-11: scripts, tools and docs are tooling, not application code", () => {
+  const long = Array.from({ length: 450 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n";
+  const files = {
+    "package.json": JSON.stringify({ name: "w", workspaces: ["apps/*"], devDependencies: { vite: "7.0.0" } }),
+    "scripts/build.mjs": long,
+    "tools/gen.js": "export {};\n",
+    "docs/reviews/shots.mjs": long,
+    "apps/web/package.json": JSON.stringify({ name: "web", dependencies: { vite: "7.0.0" } }),
+    "apps/web/scripts/seed.js": "export {};\n",
+    "apps/web/src/tools/picker.js": "export const pick = 1;\n",
+    "apps/web/src/main.ts": `import { pick } from "./tools/picker.js";\nexport const m = pick;\n`,
+  };
+
+  it("is listed as tooling, left out of the TypeScript share and of LARGE-FILE", () => {
+    const repo = makeRepo(files);
+    const s = scan({ dir: repo.dir, commit: repo.commit("x") });
+    const cat = (p: string) => s.inventory.find((f) => f.path === p)?.category;
+    for (const p of ["scripts/build.mjs", "tools/gen.js", "docs/reviews/shots.mjs", "apps/web/scripts/seed.js"]) expect(cat(p), p).toBe("tooling");
+    expect(cat("apps/web/src/tools/picker.js")).toBe("source"); // a "tools" folder inside the app is the app's own code
+    expect(computeMetrics(s.inventory).conversion.jsRemaining).toEqual(["apps/web/src/tools/picker.js"]);
+    expect(s.findings.filter((f) => f.ruleId === "LARGE-FILE")).toEqual([]);
+  });
 });

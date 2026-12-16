@@ -9,7 +9,7 @@ import { badge, capped, factsOf, findingCard, footer, more, pathList, section, s
 import { page } from "./page.ts";
 
 const CATEGORY_WORD: Record<Category, string> = {
-  source: "Application code", test: "Tests", generated: "Generated", config: "Config", asset: "Assets", vendored: "Vendored", other: "Other",
+  source: "Application code", test: "Tests", generated: "Generated", config: "Config", asset: "Assets", vendored: "Vendored", tooling: "Tooling (scripts, tools, docs)", other: "Other",
 };
 
 export function renderReport(s: Snapshot): string {

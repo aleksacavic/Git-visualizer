@@ -261,7 +261,7 @@ export default function Orders() { return null; }\n`,
 
   it("P3-21: a legacy JWT key's value never reaches the snapshot", () => {
     const jwt = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role: "service_role" })).toString("base64url")}.QVVESVQwMDAwSldU`;
-    const s = scanCommit({ "package.json": VITE, "scripts/seed.ts": `${CLIENT}export const c = createClient("u", "${jwt}");\n` });
+    const s = scanCommit({ "package.json": VITE, "bin/seed.ts": `${CLIENT}export const c = createClient("u", "${jwt}");\n` });
     expect(s.facts.find((f) => f.kind === "supabase.client")?.data).toMatchObject({ keyKind: "service_role" });
     const text = JSON.stringify(s);
     for (const part of jwt.split(".")) expect(text).not.toContain(part);

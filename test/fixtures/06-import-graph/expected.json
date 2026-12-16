@@ -1,7 +1,7 @@
 {
   "relationships": {
     "resolved": [
-      "imports:scripts/build.ts:src/lib/index.ts",
+      "imports:bin/build.ts:src/lib/index.ts",
       "imports:src/App.test.ts:src/a.ts",
       "imports:src/a.ts:src/b.ts",
       "imports:src/b.ts:src/a.ts",
@@ -88,7 +88,7 @@
   "contexts": {
     "src/main.ts": "browser",
     "src/lib/index.ts": "browser",
-    "scripts/build.ts": "unknown",
+    "bin/build.ts": "unknown",
     "src/App.test.ts": "unknown",
     "src/styles.css": null
   },

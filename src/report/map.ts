@@ -1,4 +1,4 @@
-// The layered map (spec §7): a fixed tier grid, Browser UI → shared code → server/API → edge functions → Supabase,
+// The layered map (spec §7): a fixed tier grid, App UI (browser or phone) → shared code → server/API → edge functions → Supabase,
 // at folder level, with counts on the arrows. Drawn here as a static SVG (no script), plus the same edges as a table.
 import type { Context, Fact, Snapshot } from "../schema.ts";
 import { isConversionEligible } from "../analyse/metrics.ts";
@@ -7,7 +7,7 @@ import { num, plural, rlsLabel } from "./labels.ts";
 import { resolveTokens, tokenPx } from "./page.ts";
 
 export const TIERS = [
-  { key: "browser", name: "Browser UI", note: "runs in the visitor's browser" },
+  { key: "browser", name: "App UI", note: "runs in the browser or on a phone" },
   { key: "shared", name: "Shared code", note: "hooks, lib: used by both sides" },
   { key: "server", name: "Server & API", note: "runs on your server" },
   { key: "edge", name: "Edge functions", note: "run on Supabase" },
