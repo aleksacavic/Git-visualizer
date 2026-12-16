@@ -1,6 +1,6 @@
 # UnderGit architecture: the command line and the website (phase 6)
 
-Status: draft for Codex's approval (D-18), revised after rounds 1 to 5 of review 3 (§15 to §19). Once approved, phase 6 is built as written here. A change of direction
+Status: draft for Codex's approval (D-18), revised after rounds 1 to 6 of review 3 (§15 to §20). Once approved, phase 6 is built as written here. A change of direction
 while building is recorded here, in the same commit as the code.
 
 What the website is and why: `docs/06-public-site-plan.md` (D-16, D-17, D-18). This document says how it is built.
@@ -492,8 +492,8 @@ Every response gets these headers:
   - the audience includes `ACCESS_AUD`;
   - it hasn't expired, and `nbf` / `iat` are checked when present;
   - it has an `email` claim. Service tokens and other identities without an email are refused.
-- Then the D1 approval check (below): an `active` grant, or the owner.
-- On `/admin` (the page and its assets, not only `/api/admin`), the owner check as well: anyone else gets 404.
+- On `/admin` and `/api/admin` (the pages, assets and APIs): the owner check first; anyone else gets 404.
+- Elsewhere: the D1 approval check (below), with the response matrix's refusals.
 - **Emails are compared in one canonical form:** trimmed and lower-cased. That form is used in JWT checks, the owner
   check and D1's keys.
 - Then the headers of §8. CSP per area:
@@ -523,41 +523,88 @@ Every response gets these headers:
 - Stored, and shown in the portal as text.
 - An email goes to the owner too, through Cloudflare's `send_email`, once the owner has verified their address.
 
-**Who can log in: Access signs people in, D1 decides who is approved (AR-7, round 5).**
+**Who can log in: D1 decides; Access only admits the approved to sign-in (AR-7, round 5; AR-23, round 6).**
 
-Earlier drafts kept the approved emails in the Access policy and synced it from D1. Four review rounds showed that a
-policy rewritten by an API with no conditional writes can't be made exactly consistent. So the policy no longer holds
-the list.
+Two jobs are kept apart:
 
-- **Cloudflare Access does sign-in only.** UnderGit's Access application has one policy of its own: anyone who proves
-  an email address with Cloudflare's one-time code gets a signed token. Nothing in it changes when people are approved
-  or removed, so UnderGit never writes it.
-- **D1 decides who is in.** The middleware lets a request through to `/app`, `/admin` or `/api` only if the token's
-  email has a `grants` row in state `active` (the owner always, below). Anyone else who signs in sees one page: "You
-  haven't been approved yet", with the request-access form.
-- **Approving and removing** are each one version-checked D1 transaction. They take effect on that person's next
-  request: removal at once, approval at once. Nothing is pending, settling or out of step, so the portal's status is
-  simply the row's state.
+- **D1 is the only authority** on who may use UnderGit. The middleware checks it on every request (below). Nothing in
+  Access can grant use of UnderGit by itself.
+- **The Access policy is an admission filter.** It exists so that only approved people can complete sign-in and take
+  up a Zero Trust seat. It has no security role.
+
+Why a filter at all (AR-23):
+
+- Every identity that signs in to an Access application takes one of the account's Zero Trust seats.
+- The owner's account is shared with their other applications. On the Free plan it has 50 seats, and 17 were in use
+  on 2026-12-16.
+- Unrestricted sign-in would let any stranger take a seat.
+
+**D1 decides.**
+
+- The middleware lets a request through to `/app` or `/api` only if one of these holds:
+  - the token's email has a `grants` row in state `active`;
+  - the email is the owner's (below).
+- What anyone else gets is set by the response matrix (below).
+- Approving and removing are each one version-checked D1 transaction. They take effect on that person's next
+  request.
 - **The read is current and fails closed:**
   - it reads D1's primary database (no cache, and D1's read replication stays off; if it is ever turned on, the read
     uses the `first-primary` session option);
   - a D1 error means the request is refused.
 - **Emails only, no whole domains,** compared in their canonical form.
-- **The owner is protected (AR-20).**
-  - The canonical `OWNER_EMAIL` is let in by the middleware without a D1 lookup, so no row can lock the owner out.
-  - The portal and API refuse any change to it, whatever the casing or spaces, before touching D1.
-  - Changing the owner is an infrastructure change (the secret), not a portal action.
-- **No account-wide revocation** and no policy edits, so the owner's other Access applications are never touched.
-- **What this gives up, and why it's acceptable:**
-  - Access no longer stops unapproved people at Cloudflare's edge. The middleware does, on every gated path, with
-    Pages failing closed and every path routed through it (above).
-  - Anyone can ask Cloudflare to email them a sign-in code. Cloudflare limits how often.
-  - In exchange, approval and removal are exact and immediate, with no external state to drift.
-- **What removal controls, plainly stated in the portal:** it stops the person's access to UnderGit's server: pages,
-  APIs, the app's code. It can't:
-  - delete scans already saved in their browser;
-  - stop work in an app page they already have open. That page can still scan with a GitHub token they hold, because
-    GitHub is reached directly.
+
+**The admission filter follows D1, never the other way.**
+
+- UnderGit's Access application has one policy of its own, "UnderGit members". It is never shared with the owner's
+  other applications.
+- Its include list is always written whole, from D1: the owner plus every `active` grant. It is never edited
+  entry by entry.
+- It is rewritten after every approval or removal, and again by the hourly Worker.
+- The two policies run in order:
+  - Approval: D1 first, then the rewrite.
+  - Removal: D1 first, which refuses the person at once; then the rewrite.
+- If a rewrite fails or is overtaken, nothing is unsafe:
+  - **Out-of-date in the stricter direction** (an approved person not yet listed): they can't sign in yet. The portal
+    shows "sign-in list: pending" until a rewrite succeeds. That costs availability, not security.
+  - **Out-of-date in the looser direction** (a removed person still listed): they can sign in, but D1 refuses
+    every request. At worst they hold a seat until the next rewrite.
+- So there are no leases, fences or "settled" states. Two writes racing don't matter: the last one is a full copy of
+  D1, and the hourly one repairs any loss.
+
+**Seats are watched, not assumed.**
+
+- Step E reads the account's seat count and limit before the policy is switched on.
+- The portal shows seats used out of the limit.
+- An approval that would exceed the limit is refused, with a message. It is never let through to fail at sign-in.
+- UnderGit never removes users from the account. That would affect the owner's other applications. Freeing a seat
+  stays a manual step in Cloudflare's dashboard, and the portal names it.
+
+**The owner is protected (AR-20).**
+
+- The canonical `OWNER_EMAIL` is let in by the middleware without a D1 lookup, so no row can lock the owner out.
+- The owner is always in the include list.
+- The portal and API refuse any change to the owner, whatever the casing or spaces, before touching D1.
+- Changing the owner is an infrastructure change (the secret), not a portal action.
+
+**What removal controls, plainly stated in the portal.**
+
+- It stops the person's access to UnderGit's server: pages, APIs, the app's code.
+- It can't delete scans already saved in their browser.
+- It can't stop work in an app page they already have open. That page can still scan with a GitHub token they hold,
+  because GitHub is reached directly.
+
+**Response matrix (AR-24).** The owner-only rule is checked before the approval rule. A refusal never carries
+application content.
+
+| Request | Signed in, no grant or removed | Approved, not the owner | Owner |
+|---|---|---|---|
+| `/app/` page navigation | 403: "not approved yet" page, with a link to the public request form | allowed | allowed |
+| `/app/` scripts, assets, worker | 403, empty body | allowed | allowed |
+| `/api/me`, `/api/usage` | 403, `{"error":"not_approved"}` | allowed | allowed |
+| `/admin/` and its assets | 404 | 404 | allowed |
+| `/api/admin/*` | 404 | 404 | allowed |
+
+- An open app that gets `not_approved` from `/api/*` stops, and says "Your access was removed".
 
 **`/api/admin/*`** (owner only):
 
@@ -582,15 +629,20 @@ The Cloudflare numbers (AR-10):
 | `requests` | id, email, note, status, created, ip_hash; one pending row per email (a unique index) | 90 days |
 | `usage` | id, email, at, kind, files, bytes, ms, error_kind | 12 months |
 | `counters` | day, key, n; updated with one atomic upsert | 2 days |
-| `grants` | email (canonical, unique), state (`active` or `removed`), version, updated | while the person has access, or until 90 days after removal |
+| `grants` | email (canonical, unique), state (`active` or `removed`), version, updated, listed_at (the last rewrite that included or dropped it) | while the person has access, or until 90 days after removal |
 
-**Retention:** a small scheduled Worker (`worker/`), bound to the same D1, runs daily and deletes expired rows (the
-retention periods above). It runs whether or not anyone uses the site.
+**Retention and the sign-in list:** a small scheduled Worker (`worker/`), bound to the same D1, runs every hour. It
+rewrites the sign-in list from D1 (above), and once a day deletes expired rows (the retention periods above). It runs
+whether or not anyone uses the site.
 
 **Secrets:**
 
-- `CF_API_TOKEN`, with only: Access audit logs read and Account analytics read (UnderGit never edits Access). Each
-  permission is checked against the owner's account in step F before anything relies on it.
+- `CF_API_TOKEN`, with only:
+  - Access apps and policies edit, used only on the "UnderGit members" policy;
+  - Access users read (for seats);
+  - Access audit logs read;
+  - Account analytics read.
+  Each permission is checked against the owner's account in step E or F, before anything relies on it.
 - `OWNER_EMAIL`, `ACCESS_TEAM`, `ACCESS_AUD`, `ALLOWED_HOSTS`;
 - `IP_SALT`.
 
@@ -630,8 +682,14 @@ None are in the repository.
   - request-access limits under concurrent submissions;
   - usage: malicious values in otherwise valid fields, a body with no `Content-Length`;
   - approval and removal: concurrent changes to the same person (the version check lets one win, the other is told to
-    reload); an unapproved person who signs in gets only the "not approved yet" page and the request form;
-  - the owner: removal requests with other casings and spaces refused; a `removed` row for the owner ignored;
+    reload);
+  - the response matrix: every row, for no grant, a removed grant, an approved non-owner and the owner; the next
+    `/api` call from an open app after removal gets `not_approved`;
+  - the sign-in list (with a mocked Access API): always the owner plus D1's `active` grants; a failed rewrite leaves
+    the approved person "pending" and a removed one still refused by D1; two racing rewrites and the hourly one
+    converge on D1; an approval past the seat limit is refused;
+  - the owner: removal requests with other casings and spaces refused; a `removed` row for the owner ignored; the
+    owner always in the list;
   - retention clean-up.
 - **Browser (Playwright, Chromium):** the built site, with Access faked by a test signing key and GitHub served from
   fixtures.
@@ -639,7 +697,8 @@ None are in the repository.
     download and load.
   - The viewer:
     - opened directly (still sandboxed);
-    - replaced before the handshake, during it, and after the first snapshot: the replacement never gets a port or data;
+    - a trusted copy of the viewer that interrupts the first navigation and completes the first valid hello may
+      receive the snapshot, as §7 intends;
     - the hello before the first `load`, and after it (the order forced both ways in the test): both work;
     - an untrusted document can't be loaded into the frame at all: under production-equivalent headers, any address
       other than the viewer's is blocked by `frame-src`, and nothing else is served under `/viewer/`;
@@ -654,11 +713,12 @@ None are in the repository.
   - "Forget token" across two tabs; the token gone after closing the tab when unticked.
   - Light, dark and a phone width.
 - **On the deployed site (step E):** the matrix checks of §9 against each hostname.
-- **On the deployed site, before anyone else is let in (step F, AR-7):** a second test identity of the owner's:
-  - signs in before approval: sees only the "not approved yet" page;
-  - is approved, and gets in on its next request;
-  - is removed, and its open session is refused on its next request;
-  - the owner's other Access applications are unaffected (UnderGit made no Access changes).
+- **On the deployed site, before anyone else is let in (step F, AR-7, AR-23):** a second test identity of the
+  owner's:
+  - before approval, can't complete sign-in, and the account's seat count is unchanged;
+  - is approved, signs in, and gets in;
+  - is removed, and its open session is refused on its next request (D1), then is dropped from the sign-in list;
+  - the owner's other Access applications and their policies are unchanged.
 - **By hand before opening to anyone:** one real private repository of the owner's, scanned on the deployed site, and
   its snapshot compared with the command line's. The result is noted without naming the repository (D-10).
 
@@ -685,7 +745,7 @@ G is done**: the licence, the audit and the privacy notice come before anyone el
 | **B. GitHub source** | §5 in full, measured on the owner's real public and private repositories with a token, including the token cases of A0 (the owner is asked for one only here); a private repository's results stay in the session's scratch space, with only a generic outcome recorded (D-10) | Parity on all fixtures and archive cases; the measured answer recorded in §5 |
 | **C. The viewer** | §7, built under its real sandbox header, CSP and asset paths from the start | Playwright: the report and compare of every fixture; the isolation tests of §10 |
 | **D. The app** | §6 | Playwright: the full flow against the fake GitHub |
-| **E. The site and server** | Landing, privacy, terms, sample; middleware, `/api/me`, `/api/usage`, `/request-access`; D1; the retention Worker; deploy to `undergit.pages.dev` behind Access, Functions failing closed, the owner the only person approved | §9's deployed matrix checks pass; a real scan on the deployed site |
+| **E. The site and server** | Landing, privacy, terms, sample; middleware, `/api/me`, `/api/usage`, `/request-access`; D1; the hourly Worker; the seat count and limit read, then the "UnderGit members" policy created with the owner only; deploy to `undergit.pages.dev` behind Access, Functions failing closed, the owner the only person approved | §9's deployed matrix checks pass; a real scan on the deployed site |
 | **F. The owner portal** | §9's admin APIs, the grant states and `/admin/`; the Cloudflare permissions and datasets checked first | §10's deployed removal test with a second identity; usage shown; Cloudflare numbers shown or marked unavailable |
 | **G. Audit, licence, open** | The phase 6 audit and fixes; `LICENSE` (AGPL-3.0) and the notices; README; `undergit.dev` connected once bought | Audit fixed; then the owner invites the first people |
 
@@ -791,4 +851,16 @@ earlier.
 | AR-7. Late external writes | §9: removed at the root. The Access policy no longer holds the member list: Access only signs people in, and D1 alone decides who is approved. UnderGit never writes to Access, so there are no external writes to order |
 | AR-21. Settling across leases | Gone with AR-7's change: approval and removal are single D1 transactions, with nothing pending |
 | AR-22. Fences and expiry | Gone with AR-7's change: no leases or fences remain |
+
+## 20. Response to Codex review 3, round 6
+
+The review: `docs/reviews/codex-3/review-6.md`. It marked AR-7, AR-21 and AR-22 resolved, judged D1-only
+authorization sound, and found no regression in the eighteen resolved earlier.
+
+| Finding | Where it is answered |
+|---|---|
+| AR-1. The leftover replacement test | §10: the blanket test is deleted; a trusted replacement that completes the first hello may receive the snapshot; the untrusted-document, after-initialisation, extra-load and duplicate-hello tests stay |
+| AR-23. Seats taken by strangers | §9: the Access policy is back, as an admission filter only, always rewritten whole from D1; D1 stays the only authority, so a stale entry never grants use. Seats read before step E switches the policy on, shown in the portal, approvals past the limit refused; UnderGit never removes account users. §10: a deployed check that an unapproved identity can't sign in and takes no seat |
+| AR-24. Refusals | §9: a response matrix, owner rule first, no content with a refusal, `not_approved` for API callers; §10 tests every row |
+| AR-25. Stale plan | `docs/06-public-site-plan.md` updated to the final arrangement and permissions |
 

@@ -30,9 +30,11 @@ The command line stays as it is: local, offline, no network.
 The same pattern as the owner's PreCon Intelligence app, which they asked to copy.
 
 - **Cloudflare Access** guards `/app`, `/admin`, `/api` and every preview address. People sign in with a one-time
-  code sent to their email. Only emails on the allowlist get in. Cloudflare Access is free for up to 50 users.
-- **A second lock in the site's own code.** A middleware checks the Access login token on those same paths: its
-  signature, issuer, audience and expiry. It fails closed. It also refuses odd path spellings (`%`, `;`, `\`, `//`),
+  code sent to their email. Its sign-in list holds only approved emails, so strangers can't take one of the account's
+  50 free seats. The list is rewritten from the site's own database, which alone decides who is approved
+  (architecture §9).
+- **The real lock is in the site's own code.** A middleware checks the Access login token on those same paths (its
+  signature, issuer, audience and expiry), then that the email is approved in the site's database. It fails closed. It also refuses odd path spellings (`%`, `;`, `\`, `//`),
   which some setups read differently from Access.
 - **Requests.** "Request access" stores the request and notifies the owner. Limits: a size cap, a honeypot field,
   one pending request per email, and a few per IP address per day. The IP address is kept only as a salted hash.
@@ -107,15 +109,14 @@ The privacy notice and the terms will be drafted plainly. A lawyer should check 
 
 ## 6. Owner portal (`/admin/`)
 
-- **Access requests:** approve or decline. Approving adds the email to the Cloudflare Access allowlist.
-- **Who can log in:** list, add, remove (emails or whole email domains).
+- **Access requests:** approve or decline. Approving records the person as approved, then updates the sign-in list.
+- **Who can log in:** list, add, remove (single emails only). Seats used out of the limit are shown.
 - **Usage:** scans per person and per day, files scanned, how long scans took, failures.
 - **Cloudflare cost:** requests and compute time from Cloudflare's analytics API, beside the usage. With the analysis in
   the browser this should stay close to zero. The portal shows the numbers rather than assuming it.
 - **Sign-ins:** Cloudflare Access records for this app, refused attempts included.
 - Every stored value is shown as text, never as HTML.
-- Needs one Cloudflare API token kept as a site secret, with three permissions: Access policy edit, Access audit log
-  read, analytics read.
+- Needs one Cloudflare API token kept as a site secret, with the permissions listed in architecture §9.
 
 ## 7. What has to change in UnderGit
 
