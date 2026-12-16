@@ -2,7 +2,7 @@
 
 Same rules as `handoff.md`: do not edit, create or delete any file, do not commit. Your final message is the review.
 
-Your earlier reviews are `docs/reviews/codex-3/review-1.md` and `review-2.md`. `docs/architecture.md` has been revised; its §17 says
+Your earlier reviews are `docs/reviews/codex-3/review-1.md`, `review-2.md` and `review-3.md`. `docs/architecture.md` has been revised; its §17 says
 where each finding still open after round 3 (AR-1, 7, 16, 17, 18, 19) was answered.
 
 1. For each finding, say whether the revision resolves it: `resolved`, `partly` (what is still missing) or
