@@ -1,5 +1,5 @@
 // The words the report uses for what the snapshot stores: one owner for each label, shared by both pages.
-import type { Context, Fact, Finding, Limitation, Snapshot } from "../schema.ts";
+import type { Context, Fact, Finding, Limitation, Snapshot } from "../core/schema.ts";
 
 type Table = Extract<Fact, { kind: "supabase.table" }>;
 

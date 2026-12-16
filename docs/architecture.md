@@ -128,6 +128,31 @@ Rules:
 - **Working-tree scans stay command-line only.** They need `git check-attr`, the index and untracked files. The
   website scans commits only, so it needs no `.gitattributes` handling. It does need the archive checks of §5.
 
+**As built in step A2, where it differs from the above:**
+
+- **The report renderers stay in `src/report/`, not `src/core/report/`.** The unchanged design-token tests read the
+  renderer's source there (every class the stylesheet styles must be drawn by it; the map's tokens must be read in
+  `src/report/map.ts`), and old callers call `renderReport(snapshot)` with no assets. So the platform-free renderers
+  are `src/report/draw-report.ts`, `draw-compare.ts`, `draw-map.ts`, `shell.ts` (the page), `html.ts`, `labels.ts`
+  and `parts.ts`, part of the core; `report.ts`, `compare-page.ts`, `map.ts` and `page.ts` there are the command
+  line's, with the assets read from disk (`src/node/render.ts`, `src/node/assets.ts`). The map's geometry is read from
+  the tokens by `mapGeometry` in `src/report/map.ts` and passed to the renderer. `report.css` and `page.js` stay there.
+- **`src/version.ts` stays where it is,** shared by every entry: a test reads its note. The core reaches it.
+- The no-`node:*` test (`test/core-boundary.test.ts`) checks every module the core reaches, not only `src/core/`.
+- **The gathered contract** is `src/core/analyse/gather.ts` (with the scope, path and read-budget rules every gatherer
+  applies), and the analysis is `analyse(gathered, source)` in `src/core/analyse/analyse.ts`; the core's entry for
+  bundles is `src/core/index.ts`. The outside-the-scope files are a synchronous `read(path)`, as before: the website's
+  gatherer must have their bytes before the analysis starts (`outsideFrom` builds one from bytes already read). Which
+  outside files to fetch is step B's.
+- **The parser:** ts-morph's bundled TypeScript (6.0.2) loads in a module worker in Chromium, so no separate
+  `typescript` is pinned for the browser. `src/core/ts.ts` imports it from `ts-morph`, so the bundle carries ts-morph's
+  wrapper too (about 12 MB unminified); slimming it is step D's.
+- **Hashing speed:** the TypeScript SHA-1 hashes about 130 MB/s against node:crypto's 1 GB/s. Commit scans take blob
+  ids from git; a working-tree scan of the full 512 MB read budget would take a few seconds longer.
+- `test/audit-phase-5-sparse.test.ts` mocks `src/git.ts`, which the command line no longer imports (it uses
+  `src/node/git.ts`), so it now passes without seeing a read. `test/core-split-sparse.test.ts` is the same check
+  through `src/node/git.ts`.
+
 **Two baselines, so a shared mistake can't hide (AR-3).**
 
 1. **Before any refactoring,** the current command line records golden outputs:

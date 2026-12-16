@@ -1,5 +1,5 @@
 // Small pieces both pages are made of: the top bar, a section, a stat tile, a badge, evidence lists.
-import type { Evidence, Fact, Finding, Ref, Snapshot } from "../schema.ts";
+import type { Evidence, Fact, Finding, Ref, Snapshot } from "../core/schema.ts";
 import { ANALYSER_VERSION } from "../version.ts";
 import { html, join, type Html, type Value } from "./html.ts";
 import { RULE_TEXT, STATUS_TONE, STATUS_WORD, num } from "./labels.ts";

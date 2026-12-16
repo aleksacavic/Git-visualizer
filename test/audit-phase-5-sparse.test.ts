@@ -5,8 +5,8 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 const sizesRead: number[] = [];
-vi.mock("../src/git.ts", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../src/git.ts")>();
+vi.mock("../src/node/git.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/node/git.ts")>();
   return {
     ...real,
     readBlobs: (root: string, blobs: { oid: string; size: number }[]) => {
@@ -30,6 +30,7 @@ describe("phase 5 audit: sparse entries", () => {
     const s = scan({ dir: repo.dir, maxFileBytes: 10_000 });
     expect(s.inventory.find((f) => f.path === "big.txt")?.status).toBe("too-large");
     expect(s.inventory.find((f) => f.path === "small.ts")?.status).toBe("ok");
+    expect(sizesRead.length).toBeGreaterThan(0); // the spy must see the reads, or the next line proves nothing
     expect(sizesRead.filter((n) => n > 10_000)).toEqual([]);
   });
 });

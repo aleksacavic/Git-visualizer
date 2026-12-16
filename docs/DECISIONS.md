@@ -254,3 +254,17 @@ So:
   reviews for approval through the pull request, as in D-12.
 - Once Codex approves, Claude builds phase 6 as the architecture says and asks the owner only when something is
   theirs to decide or do (payments, accounts, secrets, merging).
+
+## D-19 · Vite for the browser builds (2026-12-16)
+
+Under D-18 (build as `docs/architecture.md` says), step A2 needed a bundler to prove the core runs in a browser, and
+§4 names Vite for the website's builds. Pinned, with a release at least two weeks old on 2026-12-16 (D-5's rule):
+
+- Development only:
+  - `vite` 8.4.1 (released 2026-12-02): bundles the core (`src/core/index.ts`) for the browser, in
+    `test/core-worker.test.ts` now and for `src/web/*` and `site/` later. It was already installed for `vitest`, at
+    8.4.4 (released 2026-12-15, too new); pinning 8.4.1 moves `vitest` onto it too. Its bundler, `rolldown`, resolves
+    to 1.3.4 (released 2026-11-26).
+
+No separate `typescript` for the browser: ts-morph's bundled TypeScript (6.0.2) loads in a module worker in Chromium,
+so the command line and the browser use the same parser (§4).

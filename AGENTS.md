@@ -47,8 +47,9 @@ from GitHub, with the app behind Cloudflare Access. The command line stays as it
   namespaces and no parameter properties, and write imports with `.ts` extensions.
 - **Dependencies:** few, exact versions pinned, each with a release at least two weeks old, and the reason recorded in `docs/DECISIONS.md`.
 - **Analysis is deterministic.** Sort every array in the snapshot by a stable key, and never use the clock or random values except for `scannedAt`.
-- Keep analysis (`src/analyse/`), comparison (`src/compare/`) and rendering (`src/report/`) apart. Rendering reads
-  only snapshots.
+- Keep analysis (`src/core/analyse/`), comparison (`src/core/compare/`) and rendering (`src/report/`) apart. Rendering
+  reads only snapshots (and the assets it is given). The core (`src/core/` and the renderers it reaches) imports no
+  `node:*` and touches no DOM (`test/core-boundary.test.ts`).
 - Fixtures under `test/fixtures/` each have an `expected.json`, including what must **not** be reported.
 
 ## Checks

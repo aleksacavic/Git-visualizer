@@ -21,8 +21,9 @@ Costing-model's test of the same name):
 - `meaning.css` and `component.css` hold no raw value (D-9): no size, number or font name, only `var()` and zero
   (the stacking index `--layer-*` aside).
 - A component token is defined by exactly one meaning token, and the report uses every one: the stylesheet, or for
-  the map's geometry (`--map-column-width`, `--map-row-height`…) `src/report/map.ts`, which lays out the SVG in those
-  sizes (it resolves them through `resolveTokens` in `src/report/page.ts`).
+  the map's geometry (`--map-column-width`, `--map-row-height`…) `mapGeometry` in `src/report/map.ts`, which reads
+  them through `resolveTokens` (`src/node/assets.ts`); the map's renderer (`src/report/draw-map.ts`) lays out the SVG
+  in those sizes.
 - Every token that is defined is used, and every token that is read is defined; every class the stylesheet styles is
   drawn by the renderer.
 - Every pair of colours the report draws meets WCAG contrast (4.5:1 text, 3:1 marks and the focus ring), light and dark.
@@ -47,7 +48,7 @@ in the same layers (marked `[gv]` in `meaning.css`):
 
 `fonts/`: Bricolage Grotesque 700 (display), Figtree 400 and 600 (text), JetBrains Mono 500 (code), as Latin-subset
 WOFF2 files, all under the SIL OFL 1.1 (licences beside them). `primitives.css` names them as `url('fonts/…')`, and the
-report inlines them as `data:` URLs (`src/report/page.ts`). How they were made: `fonts/README.md`.
+report inlines them as `data:` URLs (`src/node/assets.ts`). How they were made: `fonts/README.md`.
 
 ## Keeping in step with Agorium
 
