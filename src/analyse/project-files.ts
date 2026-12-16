@@ -1,6 +1,6 @@
 // Facts that come from which files exist: test files, Docker, compose, CI, env examples (spec §3.3, §4).
 import type { Fact, FileEntry } from "../schema.ts";
-import { CODE_LANGS } from "./classify.ts";
+import { CODE_LANGS, isTestData } from "./classify.ts";
 
 const TEST_FILE = /\.(test|spec|e2e|cy)\.[cm]?[jt]sx?$/;
 const E2E_DIRS = new Set(["e2e", "cypress", "playwright"]);
@@ -14,7 +14,7 @@ const RUNNERS: [RegExp, string][] = [
 
 /** A test file is a test-category code file named like a test, or inside a __tests__ folder. Helpers are not. */
 export function isTestFile(f: FileEntry): boolean {
-  if (f.category !== "test" || !CODE_LANGS.has(f.language) || f.language === "dts") return false;
+  if (f.category !== "test" || !CODE_LANGS.has(f.language) || f.language === "dts" || isTestData(f.path)) return false;
   const name = f.path.slice(f.path.lastIndexOf("/") + 1);
   return TEST_FILE.test(name) || f.path.split("/").includes("__tests__");
 }

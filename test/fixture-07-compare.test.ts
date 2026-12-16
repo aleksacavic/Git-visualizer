@@ -47,6 +47,12 @@ describe("fixture 07: two versions", () => {
     expect({ ...again, source: { ...again.source, scannedAt: "" } }).toEqual({ ...b, source: { ...b.source, scannedAt: "" } });
   });
 
+  it("reports the dependency change (react 18.3.1 → 19.2.0) as a changed fact", () => {
+    const c = compareSnapshots(a, b);
+    const changed = c.facts.changed.map((x) => [x.before.id, (x.before.data as { version: string }).version, (x.after.data as { version: string }).version]);
+    expect(changed).toEqual(expected.factsChanged);
+  });
+
   it("compares a snapshot with itself as no change", () => {
     const c = compareSnapshots(b, b);
     expect(c.files).toEqual({ added: [], removed: [], modified: [], renamed: [], converted: [] });

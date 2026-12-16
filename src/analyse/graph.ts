@@ -1,7 +1,7 @@
 // The local import graph (spec §4): one `imports` relationship per (file, target), with every line as evidence.
 // Resolved targets are file refs; a local import that resolves to nothing is `unresolved` with `to: null`; an
 // import() or require() whose argument isn't a string literal is one `unresolved` relationship per file, plus a
-// `dynamic-import` limitation. Bare package names are external: they show up as dependency facts, not here.
+// `dynamic-import` limitation. Declared packages and builtins are external: they show up as dependency facts.
 import type { Evidence, Relationship } from "../schema.ts";
 import { extractImports, Resolver } from "./imports.ts";
 import type { Parsed } from "./parse.ts";
@@ -26,17 +26,27 @@ export function buildGraph(parsed: Map<string, Parsed>, resolver: Resolver): Gra
     if (!s) m.set(a, (s = new Set()));
     s.add(b);
   };
+  const lines = new Map<string, Set<number>>(); // per relationship, the lines already in its evidence
   const addRel = (id: string, base: Omit<Relationship, "id" | "evidence">, ev: Evidence) => {
     const r = rels.get(id);
-    if (r) {
-      if (!r.evidence.some((e) => e.line === ev.line)) r.evidence.push(ev);
-    } else rels.set(id, { id, ...base, evidence: [ev] });
+    const seen = lines.get(id);
+    if (r && seen) {
+      if (!seen.has(ev.line ?? 0)) {
+        seen.add(ev.line ?? 0);
+        r.evidence.push(ev);
+      }
+    } else {
+      rels.set(id, { id, ...base, evidence: [ev] });
+      lines.set(id, new Set([ev.line ?? 0]));
+    }
   };
 
   for (const [path, p] of [...parsed].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (p.unparsed) continue; // what the parser could not read is a limitation, not a guess
+    if (p.unparsed || !p.sf) continue; // what the parser could not read is a limitation, not a guess
     let hasDynamic = false;
+    const keepInline = resolver.keepsInlineTypeImports(path);
     for (const imp of extractImports(p.sf)) {
+      if (imp.inlineTypeOnly && !keepInline) continue; // erased at compile time, like `import type`
       const ev = { file: path, line: imp.line };
       if (imp.specifier === null) {
         hasDynamic = true;
@@ -44,15 +54,16 @@ export function buildGraph(parsed: Map<string, Parsed>, resolver: Resolver): Gra
         continue;
       }
       const res = resolver.resolve(path, imp.specifier);
-      if (res.kind === "external") continue;
+      if (res.kind === "external" || res.kind === "outside") continue; // packages; files the scope leaves out
       if (res.kind === "missing") {
         addRel(`imports:${path}:${imp.specifier}`, { kind: "imports", from: { type: "file", path }, to: null, certainty: "unresolved" }, ev);
         continue;
       }
       if (res.kind === "asset") continue; // stylesheets, images and JSON are not part of the code graph
       addRel(`imports:${path}:${res.path}`, { kind: "imports", from: { type: "file", path }, to: { type: "file", path: res.path }, certainty: "resolved" }, ev);
+      if (/\.d\.[cm]?ts$/.test(res.path)) continue; // declarations only: nothing of them runs
       push(runtime, path, res.path);
-      if (!imp.dynamic) push(eager, path, res.path);
+      if (!imp.lazy) push(eager, path, res.path);
     }
     if (hasDynamic) dynamic.push(path);
   }

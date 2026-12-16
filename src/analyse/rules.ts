@@ -3,11 +3,16 @@ import type { Finding, FileEntry, Relationship } from "../schema.ts";
 
 export const DEFAULT_LARGE_FILE_LINES = 400;
 
-/** One finding per group of files caught in import loops. Its id is the sorted member list, so it is stable. */
-export function cycleFindings(cycles: string[][], relationships: Relationship[]): Finding[] {
+/**
+ * One finding per group of files caught in import loops. Its id is the sorted member list, so it is stable. Only the
+ * eager imports between members are the loop's evidence: a lazy import() between them is not part of it.
+ */
+export function cycleFindings(cycles: string[][], relationships: Relationship[], eager: Map<string, string[]>): Finding[] {
   return cycles.map((members) => {
     const inside = new Set(members);
-    const rels = relationships.filter((r) => r.from.type === "file" && inside.has(r.from.path) && r.to?.type === "file" && inside.has(r.to.path));
+    const rels = relationships.filter(
+      (r) => r.from.type === "file" && inside.has(r.from.path) && r.to?.type === "file" && inside.has(r.to.path) && (eager.get(r.from.path) ?? []).includes(r.to.path),
+    );
     return {
       id: `CYCLE:${members.join(",")}`,
       ruleId: "CYCLE",

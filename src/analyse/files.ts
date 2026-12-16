@@ -15,7 +15,16 @@ export type RawFile = {
 
 export type Skipped = { kind: "excluded" | "symlink-skipped" | "too-large"; path: string };
 
-export type Gathered = { files: RawFile[]; skipped: Skipped[]; dirty: boolean };
+/**
+ * Regular files of the repository outside the scope. A scoped scan doesn't list or count them, but may read a few
+ * (the tsconfig and package.json files above the scope) to resolve imports and contexts the way a full scan would.
+ * Reads go through the same rules: no symlinks, nothing outside the repository, nothing over the size cap.
+ */
+export type Outside = { paths: ReadonlySet<string>; read: (path: string) => Buffer | null };
+
+export type Gathered = { files: RawFile[]; skipped: Skipped[]; dirty: boolean; outside: Outside };
+
+const NO_OUTSIDE: Outside = { paths: new Set(), read: () => null };
 
 export type GatherOptions = {
   scope: string; // "." or a repo-relative directory
@@ -26,8 +35,12 @@ export type GatherOptions = {
 
 const HASH_CAP = 256 * 1024 * 1024; // larger files get no content hash
 
+function excluded(path: string, opts: GatherOptions): boolean {
+  return opts.excludePrefixes.some((p) => path.startsWith(p));
+}
+
 export function inScope(path: string, opts: GatherOptions): boolean {
-  if (opts.excludePrefixes.some((p) => path.startsWith(p))) return false;
+  if (excluded(path, opts)) return false;
   return opts.scope === "." || path.startsWith(opts.scope + "/");
 }
 
@@ -35,8 +48,12 @@ export function inScope(path: string, opts: GatherOptions): boolean {
 export function gatherCommit(root: string, commit: string, opts: GatherOptions): Gathered {
   const skipped: Skipped[] = [];
   const wanted: { path: string; oid: string; size: number }[] = [];
+  const outsideBlobs = new Map<string, { oid: string; size: number }>();
   for (const e of listTree(root, commit)) {
-    if (!inScope(e.path, opts)) continue;
+    if (!inScope(e.path, opts)) {
+      if (e.type === "blob" && e.mode !== "120000" && e.mode !== "160000" && !excluded(e.path, opts)) outsideBlobs.set(e.path, { oid: e.oid, size: e.size ?? 0 });
+      continue;
+    }
     if (e.mode === "160000") skipped.push({ kind: "excluded", path: e.path }); // submodule
     else if (e.mode === "120000") skipped.push({ kind: "symlink-skipped", path: e.path });
     else if (e.type === "blob") wanted.push({ path: e.path, oid: e.oid, size: e.size ?? 0 });
@@ -51,7 +68,15 @@ export function gatherCommit(root: string, commit: string, opts: GatherOptions):
     }
     return { path: w.path, bytes: w.size, content: blobs.get(w.oid) ?? Buffer.alloc(0), contentHash: w.oid };
   });
-  return { files, skipped, dirty: false };
+  const outside: Outside = outsideBlobs.size === 0 ? NO_OUTSIDE : {
+    paths: new Set(outsideBlobs.keys()),
+    read: (path) => {
+      const b = outsideBlobs.get(path);
+      if (!b || b.size > opts.maxFileBytes) return null;
+      return readBlobs(root, [b.oid]).get(b.oid) ?? null;
+    },
+  };
+  return { files, skipped, dirty: false, outside };
 }
 
 /**
@@ -67,8 +92,12 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
   let dirty = false;
   const candidates: { path: string; tracked: boolean }[] = [];
   const indexed = new Set<string>();
+  const outsidePaths = new Set<string>();
   for (const e of listIndex(root)) {
-    if (!inScope(e.path, opts)) continue;
+    if (!inScope(e.path, opts)) {
+      if (e.mode !== "160000" && e.mode !== "120000" && !excluded(e.path, opts)) outsidePaths.add(e.path);
+      continue;
+    }
     if (e.mode === "160000") {
       skipped.push({ kind: "excluded", path: e.path }); // submodule
       continue;
@@ -116,7 +145,21 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
     if (w.tracked && file.contentHash !== headTree.get(w.path)) dirty = true;
     files.push(file);
   }
-  return { files, skipped, dirty };
+  const outside: Outside = outsidePaths.size === 0 ? NO_OUTSIDE : {
+    paths: outsidePaths,
+    read: (path) => {
+      if (!outsidePaths.has(path)) return null;
+      const abs = join(root, path);
+      try {
+        const st = lstatSync(abs);
+        if (!st.isFile() || st.size > opts.maxFileBytes || !isInside(realRoot, abs)) return null;
+        return readFileSync(abs);
+      } catch {
+        return null;
+      }
+    },
+  };
+  return { files, skipped, dirty, outside };
 }
 
 function limit<T extends { path: string }>(items: T[], opts: GatherOptions, skipped: Skipped[]): T[] {

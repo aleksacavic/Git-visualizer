@@ -1,7 +1,7 @@
 // Fixture 08: a repository that tries to make the scanner read outside it, run its code or choke (AGENTS.md P0).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chmodSync, existsSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { scan } from "../src/analyse/scan.ts";
 import { computeMetrics } from "../src/analyse/metrics.ts";
 import type { Snapshot } from "../src/schema.ts";
@@ -29,11 +29,16 @@ describe("fixture 08: hostile repository", () => {
       "vite.config.js": `require("fs").writeFileSync(${JSON.stringify(marker)}, "x");\n`,
       "src/broken.ts": "export const = ;{{\n",
       "src/escape.ts": `import "../../../../../../etc/passwd";\nimport x from "@out/secret";\nexport default x;\n`,
-      "tsconfig.json": JSON.stringify({ extends: "../../../../outside.json", compilerOptions: { paths: { "@out/*": ["../../../../*"] } } }),
+      "tsconfig.json": "{}", // replaced below, once the outside folder's relative path is known
       [MARKUP_NAME]: "export {};\n",
       "big.js": Buffer.alloc(1_500_000, "a"),
       ".gitattributes": "* filter=evil\n",
     });
+    // A config that extends, and aliases into, a real folder outside the repository.
+    const out = relative(repo.dir, outside);
+    writeFileSync(join(outside, "base.json"), JSON.stringify({ compilerOptions: { paths: { "@out/*": [`${out}/*`] } } }));
+    writeFileSync(join(outside, "secret.ts"), "export default 'TOP SECRET';\n");
+    repo.write({ "tsconfig.json": JSON.stringify({ extends: `./${out}/base.json`, compilerOptions: { paths: { "@out/*": [`${out}/*`] } } }) });
     symlinkSync(join(outside, "secret.txt"), join(repo.dir, "secret-link.txt"));
     symlinkSync(outside, join(repo.dir, "outside-dir"));
     const sha = repo.commit("hostile");
@@ -80,6 +85,7 @@ describe("fixture 08: hostile repository", () => {
   it("marks malformed TypeScript unparsed and never resolves an import outside the repository", () => {
     for (const s of [commitSnap, treeSnap]) {
       expect(s.inventory.find((f) => f.path === "src/broken.ts")?.status).toBe("unparsed");
+      expect(s.inventory.find((f) => f.path === "tsconfig.json")?.status).toBe("unparsed"); // its extends is out of reach
       expect(s.limitations.find((l) => l.kind === "unparsed")?.examples).toContain("src/broken.ts");
       const fromEscape = s.relationships.filter((r) => r.from.type === "file" && r.from.path === "src/escape.ts");
       expect(fromEscape.map((r) => [r.id, r.certainty, r.to])).toEqual([

@@ -3,6 +3,7 @@
 //     `'use server'`, `import "server-only"` or a `*.server.*` name → server; `supabase/functions/**` → edge.
 //     Otherwise, by framework and folder: in a Next.js workspace `app/api/**` and `pages/api/**` → server, other files
 //     under `app/` → server (server components), `pages/**` → browser; in a Vite workspace `src/**` → browser.
+//     Declaration files (.d.ts) get no context: nothing in them runs.
 //  2. Spread. A context flows along runtime imports to the files imported, except into files with their own marker.
 //     Tests are neither seeds nor carriers: a test importing a module says nothing about where the app runs it.
 //  3. Result. Browser together with server or edge → shared; server with edge → server; nothing reached → unknown.
@@ -33,6 +34,7 @@ export function assignContexts(input: ContextInput): Map<string, Context> {
 
   for (const f of input.inventory) {
     if (f.category !== "source" && f.category !== "generated") continue;
+    if (f.language === "dts") continue; // declarations don't run anywhere
     const p = input.parsed.get(f.path);
     if (!p) continue;
     const own = markerOf(f.path, p);
@@ -70,6 +72,8 @@ export function assignContexts(input: ContextInput): Map<string, Context> {
 
 function markerOf(path: string, p: Parsed): Side | null {
   if (path.startsWith("supabase/functions/") || path.includes("/supabase/functions/")) return "edge";
+  if (/\.server\.[cm]?[jt]sx?$/.test(path)) return "server";
+  if (!p.sf) return null;
   const d = directivesOf(p.sf);
   if (d.has("use client")) return "browser";
   if (d.has("use server")) return "server";
@@ -78,7 +82,6 @@ function markerOf(path: string, p: Parsed): Side | null {
     if (st.moduleSpecifier.text === "server-only") return "server";
     if (st.moduleSpecifier.text === "client-only") return "browser";
   }
-  if (/\.server\.[cm]?[jt]sx?$/.test(path)) return "server";
   return null;
 }
 

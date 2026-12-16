@@ -10,7 +10,14 @@ const GENERATED_DIRS = new Set([
 // Only generated when they sit at the root of the repo or of a workspace (apps/x/build), since src/build/ may be code.
 const GENERATED_ROOT_DIRS = new Set(["build", "out"]);
 const WORKSPACE_DIRS = new Set(["apps", "packages", "services", "libs"]);
-const TEST_DIRS = new Set(["test", "tests", "__tests__", "__mocks__", "e2e", "cypress"]);
+const TEST_DIRS = new Set(["test", "tests", "__tests__", "__mocks__", "__fixtures__", "e2e", "cypress"]);
+// Inside a test folder, these hold test data (sample repos, inputs), not the project's own tests.
+const TEST_DATA_DIRS = new Set(["fixtures", "__fixtures__", "testdata", "test-data"]);
+
+/** Test data: files under a fixtures-style folder. They are listed and counted but not analysed as code. */
+export function isTestData(path: string): boolean {
+  return path.split("/").slice(0, -1).some((d) => TEST_DATA_DIRS.has(d));
+}
 const CONFIG_DIRS = new Set([".github", ".vscode", ".devcontainer", ".husky", ".circleci", ".changeset"]);
 const CONFIG_NAMES = new Set([
   "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml",
@@ -41,7 +48,7 @@ const SOURCE_EXT = new Set([
 ]);
 const GENERATED_NAME = [/^database\.types\.ts$/, /\.generated\.[^.]+$/, /\.gen\.[cm]?[jt]sx?$/];
 const VENDORED_NAME = [/\.min\.(js|css)$/];
-const TEST_NAME = [/\.(test|spec)\.[cm]?[jt]sx?$/];
+const TEST_NAME = [/\.(test|spec|e2e|cy)\.[cm]?[jt]sx?$/];
 const GENERATED_HEADER = /@generated|do not edit|auto-?generated/i;
 const HEADER_LANGS = new Set<Language>(["ts", "tsx", "js", "jsx", "dts", "sql", "css"]);
 

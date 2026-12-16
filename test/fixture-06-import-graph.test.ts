@@ -55,6 +55,8 @@ describe("fixture 06: import graph", () => {
   it("reads dependencies, frameworks, tests, deploy and env files", () => {
     const byId = new Map(snap.facts.map((f) => [f.id, f.data]));
     for (const [id, data] of Object.entries(expected.facts as Record<string, object>)) expect(byId.get(id)).toMatchObject(data);
+    // And nothing else: no fact may appear that the fixture doesn't call for.
+    expect(snap.facts.map((f) => f.id)).toEqual(expected.allFactIds);
   });
 
   it("assigns contexts: Vite src/** is browser, tests and stray scripts stay unknown", () => {

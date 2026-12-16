@@ -7,6 +7,7 @@ import { Snapshot, type Fact, type Finding, type Limitation } from "../schema.ts
 import { ANALYSER_VERSION, RULESET_VERSION, SCHEMA_VERSION } from "../version.ts";
 import { gatherCommit, gatherWorkingTree, type GatherOptions } from "./files.ts";
 import { buildInventory } from "./inventory.ts";
+import { categoryOf, CODE_LANGS } from "./classify.ts";
 import { assignContexts } from "./context.ts";
 import { buildGraph, findCycles } from "./graph.ts";
 import { Resolver } from "./imports.ts";
@@ -63,18 +64,39 @@ export function scan(opts: ScanOptions): Snapshot {
   const largeFileLines = opts.largeFileLines ?? DEFAULTS.largeFileLines;
   const inventory = buildInventory(gathered.files);
   const contents = new Map(gathered.files.map((f) => [f.path, f.content]));
-  const contentOf = (path: string) => contents.get(path) ?? null;
+  const outsideCache = new Map<string, Buffer | null>();
+  const contentOf = (path: string): Buffer | null => {
+    if (contents.has(path)) return contents.get(path) ?? null;
+    if (!gathered.outside.paths.has(path)) return null;
+    if (!outsideCache.has(path)) outsideCache.set(path, gathered.outside.read(path));
+    return outsideCache.get(path) ?? null;
+  };
+  const allPaths = new Set([...contents.keys(), ...gathered.outside.paths]);
   const limits: { kind: Limitation["kind"]; example: string }[] = gathered.skipped.map((s) => ({ kind: s.kind, example: s.path }));
 
-  // Project facts (phase 2).
-  const workspaces = findWorkspaces(inventory);
-  const pkg = packageFacts(workspaces, contentOf);
+  // Project facts (phase 2). A scoped scan also reads the manifests and tsconfig files in the folders above its scope,
+  // so it resolves imports and contexts as a full scan would; it lists and reports only what is inside the scope.
+  const above = [...gathered.outside.paths].filter((p) => isAboveScope(p, scope)).map((path) => ({ path, category: categoryOf(path, null) }));
+  const status = new Map(inventory.map((f) => [f.path, f.status]));
+  const workspaces = findWorkspaces([...inventory, ...above]);
+  const pkg = packageFacts(workspaces, contentOf, (p) => status.get(p), (w) => w.manifest !== null && status.has(w.manifest));
   const parsed = parseCodeFiles(inventory, contentOf);
-  const graph = buildGraph(parsed, new Resolver(inventory, contentOf));
+  const resolver = new Resolver({
+    scanned: inventory.map((f) => ({ path: f.path, code: CODE_LANGS.has(f.language) })),
+    allPaths,
+    contentOf,
+    configFiles: [...inventory, ...above].filter((f) => f.category === "config").map((f) => f.path),
+    isDeclared: (from, name) => {
+      if (from.startsWith("supabase/functions/") || from.includes("/supabase/functions/")) return null; // Deno import maps
+      const sets = workspaces.filter((w) => w.dir === "." || from.startsWith(w.dir + "/")).map((w) => pkg.declaredByWorkspace.get(w.dir)).filter((d) => d !== undefined);
+      return sets.length === 0 ? null : sets.some((d) => d.has(name));
+    },
+  });
+  const graph = buildGraph(parsed, resolver);
   const contexts = assignContexts({ inventory, parsed, workspaces, frameworksByWorkspace: pkg.frameworksByWorkspace, edges: graph.runtime });
-  const unparsed = new Set([...pkg.unparsed, ...[...parsed.values()].filter((p) => p.unparsed).map((p) => p.path)]);
+  const unparsed = new Set([...pkg.unparsed, ...resolver.unparsed, ...[...parsed.values()].filter((p) => p.unparsed).map((p) => p.path)]);
   for (const f of inventory) {
-    if (unparsed.has(f.path)) f.status = "unparsed";
+    if (unparsed.has(f.path) && f.status === "ok") f.status = "unparsed";
     const c = contexts.get(f.path);
     if (c && f.context !== null) f.context = c;
   }
@@ -82,7 +104,7 @@ export function scan(opts: ScanOptions): Snapshot {
   for (const path of graph.dynamic) limits.push({ kind: "dynamic-import", example: path });
 
   const facts: Fact[] = [...pkg.facts, ...projectFileFacts(inventory, contentOf)];
-  const findings: Finding[] = [...cycleFindings(findCycles(graph.eager), graph.relationships), ...largeFileFindings(inventory, largeFileLines)];
+  const findings: Finding[] = [...cycleFindings(findCycles(graph.eager), graph.relationships, graph.eager), ...largeFileFindings(inventory, largeFileLines)];
   const limitations = collectLimitations(limits);
 
   const snapshot = {
@@ -107,6 +129,13 @@ export function scan(opts: ScanOptions): Snapshot {
     limitations,
   };
   return Snapshot.parse(snapshot);
+}
+
+/** A file in a folder that contains the scope (the root included), so it may govern files inside the scope. */
+function isAboveScope(path: string, scope: string): boolean {
+  if (scope === ".") return false;
+  const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".";
+  return dir === "." || scope.startsWith(dir + "/");
 }
 
 function byId<T extends { id: string }>(items: T[]): T[] {

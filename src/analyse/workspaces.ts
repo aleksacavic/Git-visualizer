@@ -4,7 +4,7 @@ import type { FileEntry } from "../schema.ts";
 
 export type Workspace = { dir: string; manifest: string | null };
 
-export function findWorkspaces(inventory: FileEntry[]): Workspace[] {
+export function findWorkspaces(inventory: Pick<FileEntry, "path" | "category">[]): Workspace[] {
   const ws: Workspace[] = inventory
     .filter((f) => f.category === "config" && (f.path === "package.json" || f.path.endsWith("/package.json")))
     .map((f) => ({ dir: f.path === "package.json" ? "." : f.path.slice(0, -"/package.json".length), manifest: f.path }));

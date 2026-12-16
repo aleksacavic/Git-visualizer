@@ -1,11 +1,51 @@
 {
   "files": {
-    "added": ["src/added.ts", "src/empty2.ts"],
-    "removed": ["src/empty1.ts", "src/gone.ts"],
-    "modified": ["package.json", "src/keep.ts"],
-    "renamed": [{ "from": "src/old-name.ts", "to": "src/new-name.ts" }],
-    "converted": [{ "from": "src/a.js", "to": "src/a.ts" }]
+    "added": [
+      "src/added.ts",
+      "src/empty2.ts"
+    ],
+    "removed": [
+      "src/empty1.ts",
+      "src/gone.ts"
+    ],
+    "modified": [
+      "package.json",
+      "src/keep.ts"
+    ],
+    "renamed": [
+      {
+        "from": "src/old-name.ts",
+        "to": "src/new-name.ts"
+      }
+    ],
+    "converted": [
+      {
+        "from": "src/a.js",
+        "to": "src/a.ts"
+      }
+    ]
   },
-  "conversion": { "a": { "jsFiles": 1, "tsFiles": 5 }, "b": { "jsFiles": 0, "tsFiles": 6 } },
-  "compatibility": "green"
+  "conversion": {
+    "a": {
+      "jsFiles": 1,
+      "tsFiles": 5
+    },
+    "b": {
+      "jsFiles": 0,
+      "tsFiles": 6
+    }
+  },
+  "compatibility": "green",
+  "factsChanged": [
+    [
+      "dependency:.:react",
+      "18.3.1",
+      "19.2.0"
+    ],
+    [
+      "framework:.:react",
+      "18.3.1",
+      "19.2.0"
+    ]
+  ]
 }

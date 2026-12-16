@@ -2,9 +2,10 @@
 // resolved through node_modules or executed (AGENTS.md P0).
 import { ts } from "ts-morph";
 import type { FileEntry } from "../schema.ts";
-import { CODE_LANGS } from "./classify.ts";
+import { CODE_LANGS, isTestData } from "./classify.ts";
 
-export type Parsed = { path: string; sf: ts.SourceFile; unparsed: boolean };
+/** `sf` is null when the parser gave up altogether (for example, nesting deeper than the call stack). */
+export type Parsed = { path: string; sf: ts.SourceFile | null; unparsed: boolean };
 
 const KIND: Record<string, ts.ScriptKind> = { ts: ts.ScriptKind.TS, tsx: ts.ScriptKind.TSX, js: ts.ScriptKind.JS, jsx: ts.ScriptKind.JSX, dts: ts.ScriptKind.TS };
 
@@ -15,11 +16,19 @@ export function parseCodeFiles(inventory: FileEntry[], contentOf: (path: string)
   const out = new Map<string, Parsed>();
   for (const f of inventory) {
     if (!CODE_LANGS.has(f.language) || !GRAPH_CATEGORIES.has(f.category) || f.status !== "ok") continue;
+    if (f.category === "test" && isTestData(f.path)) continue; // sample code for tests, not the project's code
     const content = contentOf(f.path);
     if (!content) continue;
     // .js files may hold JSX in React projects: parse them as JSX so a component doesn't read as broken.
     const kind = f.language === "js" ? ts.ScriptKind.JSX : (KIND[f.language] ?? ts.ScriptKind.TS);
-    const sf = ts.createSourceFile(f.path, content.toString("utf8"), ts.ScriptTarget.Latest, true, kind);
+    let sf: ts.SourceFile;
+    try {
+      sf = ts.createSourceFile(f.path, content.toString("utf8"), ts.ScriptTarget.Latest, true, kind);
+    } catch (e) {
+      if (!(e instanceof RangeError)) throw e; // stack overflow on pathological nesting: the file can't be read
+      out.set(f.path, { path: f.path, sf: null, unparsed: true });
+      continue;
+    }
     const diags = (sf as unknown as { parseDiagnostics?: unknown[] }).parseDiagnostics ?? [];
     out.set(f.path, { path: f.path, sf, unparsed: diags.length > 0 });
   }

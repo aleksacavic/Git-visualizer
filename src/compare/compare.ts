@@ -124,19 +124,23 @@ function diffFacts(a: Fact[], b: Fact[]): Comparison["facts"] {
 
 /**
  * A finding that is gone counts as resolved only when every file it rests on was still analysed in the later
- * snapshot. Otherwise it is "no longer detected" (spec §5; AGENTS.md P1).
+ * snapshot. Otherwise it is "no longer detected" (spec §5; AGENTS.md P1). A code file rests on its own content and on
+ * the nearest tsconfig/jsconfig and package.json above it, which decide how its imports resolve and where it runs.
  */
 function diffFindings(a: Snapshot, b: Snapshot): Comparison["findings"] {
   const A = new Map(a.findings.map((f) => [f.id, f]));
   const B = new Map(b.findings.map((f) => [f.id, f]));
   const analysedInB = new Set(b.inventory.filter((f) => f.status === "ok").map((f) => f.path));
+  const inventoryB = new Map(b.inventory.map((f) => [f.path, f]));
   const factsA = new Map(a.facts.map((f) => [f.id, f]));
   const resolved: Finding[] = [];
   const noLongerDetected: Finding[] = [];
   for (const f of a.findings) {
     if (B.has(f.id)) continue;
     const files = filesOf(f, factsA);
-    (files.size > 0 && [...files].every((p) => analysedInB.has(p)) ? resolved : noLongerDetected).push(f);
+    const configs = [...files].flatMap((p) => governingConfigs(p, inventoryB));
+    const ok = files.size > 0 && [...files].every((p) => analysedInB.has(p)) && configs.every((c) => c.status === "ok");
+    (ok ? resolved : noLongerDetected).push(f);
   }
   return {
     new: b.findings.filter((f) => !A.has(f.id)),
@@ -146,6 +150,24 @@ function diffFindings(a: Snapshot, b: Snapshot): Comparison["findings"] {
       .filter((f) => A.has(f.id) && A.get(f.id)!.status !== f.status)
       .map((f) => ({ before: A.get(f.id)!, after: f })),
   };
+}
+
+/** The nearest tsconfig.json or jsconfig.json, and the nearest package.json, in a folder containing `path`. */
+function governingConfigs(path: string, inventory: Map<string, FileEntry>): FileEntry[] {
+  const out: FileEntry[] = [];
+  for (const names of [["tsconfig.json", "jsconfig.json"], ["package.json"]]) {
+    let dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+    for (;;) {
+      const hit = names.map((n) => inventory.get(dir ? `${dir}/${n}` : n)).find((f) => f !== undefined);
+      if (hit) {
+        out.push(hit);
+        break;
+      }
+      if (dir === "") break;
+      dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
+    }
+  }
+  return out;
 }
 
 function filesOf(f: Finding, facts: Map<string, Fact>): Set<string> {
