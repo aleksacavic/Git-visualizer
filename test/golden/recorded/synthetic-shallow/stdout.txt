@@ -11,7 +11,7 @@ $ undergit compare c7eab9abbb427a1a0782a5d819e13d396bdfb036 <out>/shallow/snapsh
 undergit compare · shallow
   A: commit c7eab9a
   B: commit f31e10a
-Compatibility: AMBER — A shallow clone can't see its first commit, so UnderGit can't confirm both sides are the same repository.
+Compatibility: AMBER — The first commit of one side couldn't be established (a shallow clone, or a history too long to check), so UnderGit can't confirm both sides are the same repository.
 Files: +1 added, −0 removed, 0 modified, 0 renamed, 0 converted JS→TS
 TypeScript share of lines: 100% → 100%; JS files remaining: 0 → 0
 Comparison: <out>/compare/compare.json

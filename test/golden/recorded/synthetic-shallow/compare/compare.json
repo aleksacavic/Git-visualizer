@@ -2,7 +2,7 @@
   "compatibility": {
     "level": "amber",
     "reasons": [
-      "A shallow clone can't see its first commit, so UnderGit can't confirm both sides are the same repository."
+      "The first commit of one side couldn't be established (a shallow clone, or a history too long to check), so UnderGit can't confirm both sides are the same repository."
     ]
   },
   "a": {

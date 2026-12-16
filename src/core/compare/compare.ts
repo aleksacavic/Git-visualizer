@@ -31,7 +31,7 @@ export function compatibilityOf(a: Snapshot, b: Snapshot): Compatibility {
     return { level: "red", reasons: ["The two snapshots come from different repositories (their first commits differ)."] };
   const reasons: string[] = [];
   if (a.source.repoId === null || b.source.repoId === null)
-    reasons.push("A shallow clone can't see its first commit, so UnderGit can't confirm both sides are the same repository.");
+    reasons.push("The first commit of one side couldn't be established (a shallow clone, or a history too long to check), so UnderGit can't confirm both sides are the same repository.");
   if (a.analyser.version !== b.analyser.version)
     reasons.push(`Made by different UnderGit versions (${a.analyser.version} vs ${b.analyser.version}).`);
   if (a.analyser.rulesetVersion !== b.analyser.rulesetVersion)
