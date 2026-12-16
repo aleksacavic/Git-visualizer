@@ -1,0 +1,43 @@
+{
+  "files": {
+    ".env.example": { "category": "config", "language": "other" },
+    ".github/workflows/ci.yml": { "category": "config", "language": "other" },
+    "Dockerfile": { "category": "config", "language": "other" },
+    "README.md": { "category": "other", "language": "md", "lines": 3 },
+    "apps/web/build/x.js": { "category": "generated", "language": "js" },
+    "apps/web/src/page.js": { "category": "source", "language": "js", "lines": 2, "context": "unknown" },
+    "build/out.js": { "category": "generated", "language": "js" },
+    "dist/bundle.js": { "category": "generated", "language": "js" },
+    "package.json": { "category": "config", "language": "json", "context": null },
+    "public/logo.svg": { "category": "asset", "language": "other" },
+    "src/App.test.tsx": { "category": "test", "language": "tsx" },
+    "src/App.tsx": { "category": "source", "language": "tsx", "lines": 8 },
+    "src/api/client.generated.ts": { "category": "generated", "language": "ts" },
+    "src/blank-lines.ts": { "category": "source", "language": "ts", "lines": 3 },
+    "src/build/tool.ts": { "category": "source", "language": "ts", "lines": 4 },
+    "src/empty.ts": { "category": "source", "language": "ts", "lines": 0, "bytes": 0 },
+    "src/global.d.ts": { "category": "source", "language": "dts", "lines": 2 },
+    "src/header-gen.ts": { "category": "generated", "language": "ts" },
+    "src/legacy/old.jsx": { "category": "source", "language": "jsx", "lines": 4 },
+    "src/lib/helper.mjs": { "category": "source", "language": "js", "lines": 3 },
+    "src/lib/mod.cts": { "category": "source", "language": "ts", "lines": 2 },
+    "src/main.ts": { "category": "source", "language": "ts", "lines": 10 },
+    "src/styles.css": { "category": "source", "language": "css", "lines": 3, "context": null },
+    "src/types/database.types.ts": { "category": "generated", "language": "ts", "lines": 6 },
+    "src/util.js": { "category": "source", "language": "js", "lines": 5 },
+    "test/main.test.ts": { "category": "test", "language": "ts" },
+    "tsconfig.json": { "category": "config", "language": "json" },
+    "vendor/lib.min.js": { "category": "vendored", "language": "js" },
+    "vite.config.js": { "category": "config", "language": "js" }
+  },
+  "conversion": {
+    "tsFiles": 6,
+    "jsFiles": 4,
+    "tsLines": 27,
+    "jsLines": 14,
+    "tsShareOfFiles": 60,
+    "tsShareOfLines": 65.9,
+    "uncountedFiles": 0,
+    "jsRemaining": ["apps/web/src/page.js", "src/legacy/old.jsx", "src/lib/helper.mjs", "src/util.js"]
+  }
+}

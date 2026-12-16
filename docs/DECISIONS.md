@@ -52,3 +52,13 @@ Pinned, each with a release at least two weeks old on 2026-12-16 (rule carried o
 > "ok just go execute run your own independed audit on each phase fix if anything and only handover to codex at phase 4 completion"
 
 No CI. No per-PR review rounds. One independent audit per phase (`docs/audits/`). Codex gets a single handover after phase 4.
+
+## D-7 · Compare any two commits (2026-12-16)
+
+> "will it have option to pick differnet commits and compare them? for the git hub connection flow?"
+
+> "i would like that"
+
+`gitviz compare <a> <b>` takes snapshot files or commits (hash, branch or tag), and `gitviz commits` lists recent
+commits to choose from. Connecting to GitHub by URL stays out of v0.1: the owner clones once, then everything is
+local.

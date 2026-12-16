@@ -1,0 +1,72 @@
+// Builds throwaway git repositories for tests, with fixed authors and dates so commits are reproducible.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+
+const ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: "Fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+  GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+  GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z",
+  GIT_CONFIG_NOSYSTEM: "1", HOME: tmpdir(),
+};
+
+export type Repo = {
+  dir: string;
+  git: (...args: string[]) => string;
+  write: (files: Record<string, string | Buffer>) => void;
+  commit: (message: string) => string;
+  /** Replaces the whole working tree (all tracked files) with `files`, then commits. */
+  replaceAndCommit: (files: Record<string, string | Buffer>, message: string) => string;
+  cleanup: () => void;
+};
+
+export function tempDir(prefix = "gitviz-test-"): string {
+  return mkdtempSync(join(tmpdir(), prefix));
+}
+
+export function makeRepo(files: Record<string, string | Buffer> = {}): Repo {
+  const dir = tempDir();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: ENV, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  const write = (fs: Record<string, string | Buffer>) => {
+    for (const [p, c] of Object.entries(fs)) {
+      mkdirSync(dirname(join(dir, p)), { recursive: true });
+      writeFileSync(join(dir, p), c);
+    }
+  };
+  const commit = (message: string) => {
+    git("add", "-A");
+    git("commit", "-q", "--allow-empty", "-m", message);
+    return git("rev-parse", "HEAD");
+  };
+  const repo: Repo = {
+    dir, git, write, commit,
+    replaceAndCommit: (fs, message) => {
+      const tracked = git("ls-files", "-z").split("\0").filter(Boolean);
+      for (const p of tracked) rmSync(join(dir, p), { force: true });
+      write(fs);
+      return commit(message);
+    },
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+  if (Object.keys(files).length) write(files);
+  return repo;
+}
+
+/** Reads a fixture folder into { relativePath: content }. */
+export function readTree(root: string): Record<string, Buffer> {
+  const out: Record<string, Buffer> = {};
+  const walk = (d: string) => {
+    for (const name of readdirSync(d)) {
+      const p = join(d, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else out[relative(root, p).split("\\").join("/")] = readFileSync(p);
+    }
+  };
+  walk(root);
+  return out;
+}
+
+export const FIXTURES = join(dirname(new URL(import.meta.url).pathname), "..", "fixtures");

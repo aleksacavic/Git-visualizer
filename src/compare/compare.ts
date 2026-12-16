@@ -1,0 +1,158 @@
+// `gitviz compare`: two snapshots in, one comparison out (spec §5). Reads only snapshots, never the repository.
+import type { Fact, FileEntry, Finding, Snapshot } from "../schema.ts";
+import { computeMetrics, type Metrics } from "../analyse/metrics.ts";
+
+export type Compatibility = { level: "green" | "amber" | "red"; reasons: string[] };
+
+export type Comparison = {
+  compatibility: Compatibility;
+  a: Snapshot["source"] & { analyser: Snapshot["analyser"] };
+  b: Snapshot["source"] & { analyser: Snapshot["analyser"] };
+  files: {
+    added: string[];
+    removed: string[];
+    modified: string[];
+    renamed: { from: string; to: string }[];
+    converted: { from: string; to: string }[];
+  };
+  metrics: { a: Metrics; b: Metrics };
+  facts: { added: Fact[]; removed: Fact[]; changed: { before: Fact; after: Fact }[] };
+  findings: {
+    new: Finding[];
+    resolved: Finding[];
+    noLongerDetected: Finding[];
+    changed: { before: Finding; after: Finding }[];
+  };
+};
+
+export function compatibilityOf(a: Snapshot, b: Snapshot): Compatibility {
+  if (a.source.repoId !== b.source.repoId)
+    return { level: "red", reasons: ["The two snapshots come from different repositories (their first commits differ)."] };
+  const reasons: string[] = [];
+  if (a.analyser.version !== b.analyser.version)
+    reasons.push(`Made by different gitviz versions (${a.analyser.version} vs ${b.analyser.version}).`);
+  if (a.analyser.rulesetVersion !== b.analyser.rulesetVersion)
+    reasons.push(`Made with different rulesets (${a.analyser.rulesetVersion} vs ${b.analyser.rulesetVersion}): a finding may change because a rule changed.`);
+  if (a.source.scope !== b.source.scope) reasons.push(`Different scopes ("${a.source.scope}" vs "${b.source.scope}").`);
+  else if (a.source.configHash !== b.source.configHash) reasons.push("Different scan options (size limits or untracked files).");
+  if (a.source.mode !== b.source.mode) reasons.push("One is a commit, the other the working tree.");
+  return { level: reasons.length ? "amber" : "green", reasons };
+}
+
+const JS_EXT = /\.(js|jsx|mjs|cjs)$/;
+const TS_EXT = /\.(ts|tsx|mts|cts)$/;
+const stem = (p: string) => p.replace(/\.[^./]+$/, "");
+const byPath = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+export function compareSnapshots(a: Snapshot, b: Snapshot): Comparison {
+  const A = new Map(a.inventory.map((f) => [f.path, f]));
+  const B = new Map(b.inventory.map((f) => [f.path, f]));
+  let removed = a.inventory.filter((f) => !B.has(f.path)).map((f) => f.path);
+  let added = b.inventory.filter((f) => !A.has(f.path)).map((f) => f.path);
+  const modified = b.inventory.filter((f) => A.has(f.path) && changed(A.get(f.path)!, f)).map((f) => f.path);
+
+  // JS → TS conversions: the same path, a JS extension before and a TS one after (content may differ).
+  const converted: { from: string; to: string }[] = [];
+  const addedByStem = new Map<string, string[]>();
+  for (const p of added) if (TS_EXT.test(p) && !/\.d\.[cm]?ts$/.test(p)) addedByStem.set(stem(p), [...(addedByStem.get(stem(p)) ?? []), p]);
+  for (const p of removed) {
+    if (!JS_EXT.test(p)) continue;
+    const to = addedByStem.get(stem(p))?.shift();
+    if (to) converted.push({ from: p, to });
+  }
+  const convFrom = new Set(converted.map((c) => c.from));
+  const convTo = new Set(converted.map((c) => c.to));
+  removed = removed.filter((p) => !convFrom.has(p));
+  added = added.filter((p) => !convTo.has(p));
+
+  // Renames: a removed and an added file with exactly the same content. Empty files are never paired.
+  const renamed: { from: string; to: string }[] = [];
+  const removedByHash = new Map<string, string[]>();
+  for (const p of removed) {
+    const f = A.get(p)!;
+    if (f.contentHash && f.bytes > 0) removedByHash.set(f.contentHash, [...(removedByHash.get(f.contentHash) ?? []), p]);
+  }
+  for (const p of added) {
+    const f = B.get(p)!;
+    const from = f.contentHash && f.bytes > 0 ? removedByHash.get(f.contentHash)?.shift() : undefined;
+    if (from) renamed.push({ from, to: p });
+  }
+  const renFrom = new Set(renamed.map((r) => r.from));
+  const renTo = new Set(renamed.map((r) => r.to));
+  removed = removed.filter((p) => !renFrom.has(p));
+  added = added.filter((p) => !renTo.has(p));
+
+  return {
+    compatibility: compatibilityOf(a, b),
+    a: { ...a.source, analyser: a.analyser },
+    b: { ...b.source, analyser: b.analyser },
+    files: {
+      added: added.sort(byPath),
+      removed: removed.sort(byPath),
+      modified: modified.sort(byPath),
+      renamed: renamed.sort((x, y) => byPath(x.to, y.to)),
+      converted: converted.sort((x, y) => byPath(x.to, y.to)),
+    },
+    metrics: { a: computeMetrics(a.inventory), b: computeMetrics(b.inventory) },
+    facts: diffFacts(a.facts, b.facts),
+    findings: diffFindings(a, b),
+  };
+}
+
+function changed(x: FileEntry, y: FileEntry): boolean {
+  if (x.contentHash && y.contentHash) return x.contentHash !== y.contentHash;
+  return x.bytes !== y.bytes;
+}
+
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_k, val) =>
+    val && typeof val === "object" && !Array.isArray(val)
+      ? Object.fromEntries(Object.keys(val).sort().map((k) => [k, (val as Record<string, unknown>)[k]]))
+      : val,
+  );
+
+/** Facts are matched by their stable id; a fact has changed when its data changed (evidence lines moving does not count). */
+function diffFacts(a: Fact[], b: Fact[]): Comparison["facts"] {
+  const A = new Map(a.map((f) => [f.id, f]));
+  const B = new Map(b.map((f) => [f.id, f]));
+  return {
+    added: b.filter((f) => !A.has(f.id)),
+    removed: a.filter((f) => !B.has(f.id)),
+    changed: b.filter((f) => A.has(f.id) && canonical(A.get(f.id)!.data) !== canonical(f.data)).map((f) => ({ before: A.get(f.id)!, after: f })),
+  };
+}
+
+/**
+ * A finding that is gone counts as resolved only when every file it rests on was still analysed in the later
+ * snapshot. Otherwise it is "no longer detected" (spec §5; AGENTS.md P1).
+ */
+function diffFindings(a: Snapshot, b: Snapshot): Comparison["findings"] {
+  const A = new Map(a.findings.map((f) => [f.id, f]));
+  const B = new Map(b.findings.map((f) => [f.id, f]));
+  const analysedInB = new Set(b.inventory.filter((f) => f.status === "ok").map((f) => f.path));
+  const factsA = new Map(a.facts.map((f) => [f.id, f]));
+  const resolved: Finding[] = [];
+  const noLongerDetected: Finding[] = [];
+  for (const f of a.findings) {
+    if (B.has(f.id)) continue;
+    const files = filesOf(f, factsA);
+    (files.size > 0 && [...files].every((p) => analysedInB.has(p)) ? resolved : noLongerDetected).push(f);
+  }
+  return {
+    new: b.findings.filter((f) => !A.has(f.id)),
+    resolved,
+    noLongerDetected,
+    changed: b.findings
+      .filter((f) => A.has(f.id) && A.get(f.id)!.status !== f.status)
+      .map((f) => ({ before: A.get(f.id)!, after: f })),
+  };
+}
+
+function filesOf(f: Finding, facts: Map<string, Fact>): Set<string> {
+  const files = new Set<string>(f.evidence.map((e) => e.file));
+  for (const r of f.refs) {
+    if (r.type === "file") files.add(r.path);
+    else for (const e of facts.get(r.id)?.evidence ?? []) files.add(e.file);
+  }
+  return files;
+}

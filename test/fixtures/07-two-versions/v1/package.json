@@ -1,0 +1,4 @@
+{
+  "name": "two",
+  "dependencies": { "react": "18.3.1" }
+}

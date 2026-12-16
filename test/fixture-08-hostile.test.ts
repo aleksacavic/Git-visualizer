@@ -1,0 +1,88 @@
+// Fixture 08: a repository that tries to make the scanner read outside it, run its code or choke (AGENTS.md P0).
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chmodSync, existsSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { scan } from "../src/analyse/scan.ts";
+import { computeMetrics } from "../src/analyse/metrics.ts";
+import type { Snapshot } from "../src/schema.ts";
+import { makeRepo, tempDir, type Repo } from "./helpers/repo.ts";
+
+const MARKUP_NAME = `src/"><img src=x onerror=alert(1)>.ts`;
+
+describe("fixture 08: hostile repository", () => {
+  let repo: Repo;
+  let outside: string;
+  let marker: string;
+  let commitSnap: Snapshot;
+  let treeSnap: Snapshot;
+
+  beforeAll(() => {
+    outside = tempDir("gitviz-outside-");
+    writeFileSync(join(outside, "secret.txt"), "TOP SECRET\n");
+    marker = join(outside, "EXECUTED");
+    const evil = join(outside, "evil.sh");
+    writeFileSync(evil, `#!/bin/sh\ntouch "${marker}"\ncat\n`);
+    chmodSync(evil, 0o755);
+
+    repo = makeRepo({
+      "package.json": JSON.stringify({ name: "hostile", scripts: { postinstall: `touch ${marker}` } }),
+      "vite.config.js": `require("fs").writeFileSync(${JSON.stringify(marker)}, "x");\n`,
+      "src/broken.ts": "export const = ;{{\n",
+      [MARKUP_NAME]: "export {};\n",
+      "big.js": Buffer.alloc(1_500_000, "a"),
+      ".gitattributes": "* filter=evil\n",
+    });
+    symlinkSync(join(outside, "secret.txt"), join(repo.dir, "secret-link.txt"));
+    symlinkSync(outside, join(repo.dir, "outside-dir"));
+    const sha = repo.commit("hostile");
+    // A submodule entry, without a real submodule behind it.
+    repo.git("update-index", "--add", "--cacheinfo", `160000,${sha},vendor-sub`);
+    repo.git("commit", "-q", "-m", "add gitlink");
+    // Config that would run evil.sh if gitviz let git use it.
+    repo.git("config", "core.fsmonitor", evil);
+    repo.git("config", "filter.evil.clean", evil);
+    repo.git("config", "filter.evil.smudge", evil);
+    repo.git("config", "core.hooksPath", outside);
+    writeFileSync(join(outside, "post-checkout"), `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 });
+
+    const head = repo.git("rev-parse", "HEAD");
+    commitSnap = scan({ dir: repo.dir, commit: head });
+    treeSnap = scan({ dir: repo.dir, includeUntracked: true });
+  });
+  afterAll(() => repo.cleanup());
+
+  it("never executes anything from the repository or its git config", () => {
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("skips symlinks instead of following them out of the repository", () => {
+    for (const s of [commitSnap, treeSnap]) {
+      const paths = s.inventory.map((f) => f.path);
+      expect(paths).not.toContain("secret-link.txt");
+      expect(paths.some((p) => p.startsWith("outside-dir"))).toBe(false);
+      expect(JSON.stringify(s)).not.toContain("TOP SECRET");
+      expect(s.limitations.find((l) => l.kind === "symlink-skipped")?.examples).toEqual(["outside-dir", "secret-link.txt"]);
+    }
+  });
+
+  it("does not read files over the size cap, but still lists and hashes them", () => {
+    for (const s of [commitSnap, treeSnap]) {
+      const big = s.inventory.find((f) => f.path === "big.js")!;
+      expect(big).toMatchObject({ status: "too-large", lines: 0, bytes: 1_500_000 });
+      expect(big.contentHash).toBe(repo.git("rev-parse", "HEAD:big.js"));
+      expect(s.limitations.find((l) => l.kind === "too-large")).toEqual({ kind: "too-large", count: 1, examples: ["big.js"] });
+      expect(computeMetrics(s.inventory).conversion.uncountedFiles).toBe(1);
+    }
+  });
+
+  it("keeps a filename containing markup verbatim (escaping is the report's job)", () => {
+    expect(commitSnap.inventory.map((f) => f.path)).toContain(MARKUP_NAME);
+  });
+
+  it("lists a submodule as excluded instead of descending into it", () => {
+    for (const s of [commitSnap, treeSnap]) {
+      expect(s.inventory.map((f) => f.path)).not.toContain("vendor-sub");
+      expect(s.limitations.find((l) => l.kind === "excluded")?.examples).toEqual(["vendor-sub"]);
+    }
+  });
+});
