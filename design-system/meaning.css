@@ -1,0 +1,214 @@
+/* Layer 2 of 3: meaning tokens (Agorium ARCHITECTURE §19.2): what a value is for. Defined from primitives.css or, for
+ * sizes and timings, as values of the Courtyard theme (Agorium themes/courtyard.ts on main at f2d8923). Screens
+ * (public/app.css) and component tokens (component.css) read these; nothing here reads a component token.
+ *
+ * Marks: none = Agorium's, same name and value; [desk] = this tool's own (docs/UI-SYSTEM.md §6), named after the
+ * family Agorium puts such a value in.
+ *
+ * Widths where the layout changes (media queries cannot read variables; docs/UI-SYSTEM.md §2.1, owner decision D-22):
+ * below 1181 the results panel moves under the table; below 1001 the table becomes cards; below 901 settings take one
+ * column; below 760 is a phone (bottom tab bar). test/ui-tokens.test.ts allows no other width in public/app.css.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Colour roles: every Brand Board role by its use (Agorium UI-SYSTEM §3–§4), the value for the mode in force */
+  --page: var(--bb-page); --group: var(--bb-group); --quiet: var(--bb-quiet); --raised: var(--bb-raised);
+  --text: var(--bb-text); --text-quiet: var(--bb-text-quiet); --hairline: var(--bb-hairline);
+  --outline: var(--bb-outline); --accent: var(--bb-accent); --on-accent: var(--bb-on-accent);
+  --accent-quiet: var(--bb-accent-quiet); --accent-text: var(--bb-accent-text); --warn: var(--bb-warn);
+  --warn-quiet: var(--bb-warn-quiet); --danger: var(--bb-danger); --danger-quiet: var(--bb-danger-quiet);
+  --success: var(--bb-success); --success-quiet: var(--bb-success-quiet); --info: var(--bb-info);
+  --info-quiet: var(--bb-info-quiet); --state-hover: var(--bb-state-hover); --state-pressed: var(--bb-state-pressed);
+  --disabled: var(--bb-disabled); --focus-ring: var(--bb-focus-ring); --scrim: var(--bb-scrim);
+  --inverse: var(--bb-inverse); --on-inverse: var(--bb-on-inverse); --highlight: var(--bb-highlight);
+  --text-selection: var(--bb-text-selection); --hero-sky: var(--bb-hero-sky); --hero-sun: var(--bb-hero-sun);
+  --data-1: var(--bb-data-1); --data-2: var(--bb-data-2); --data-3: var(--bb-data-3); --data-4: var(--bb-data-4);
+  --data-5: var(--bb-data-5); --data-emphasis: var(--bb-data-emphasis); --data-track: var(--bb-data-track);
+  --data-muted: var(--bb-data-muted); --material-nav: var(--bb-material-nav);
+  --material-nav-solid: var(--bb-material-nav-solid); --material-control: var(--bb-material-control);
+  --shadow: var(--bb-shadow); --shadow-strong: var(--bb-shadow-strong); --material-sheen: var(--bb-material-sheen);
+  --material-edge: var(--bb-material-edge); --data-cat-1: var(--bb-data-cat-1); --data-cat-2: var(--bb-data-cat-2);
+  --data-cat-3: var(--bb-data-cat-3); --data-cat-4: var(--bb-data-cat-4); --data-cat-5: var(--bb-data-cat-5);
+  --identity-home: var(--bb-identity-home); --identity-home-soft: var(--bb-identity-home-soft);
+  --identity-home-text: var(--bb-identity-home-text); --identity-role: var(--bb-identity-role);
+  --identity-role-soft: var(--bb-identity-role-soft); --identity-role-text: var(--bb-identity-role-text);
+  --identity-authority: var(--bb-identity-authority); --on-identity-authority: var(--bb-on-identity-authority);
+  --identity-former: var(--bb-identity-former); --you: var(--bb-you); --on-you: var(--bb-on-you);
+  --brand-ground: var(--bb-brand-ground); --brand-ink: var(--bb-brand-ink); --brand-you: var(--bb-brand-you);
+
+  /* [desk] Chart series: categorical identity, in this order only (D-30) */
+  --data-series-1: var(--viz-1); --data-series-2: var(--viz-2); --data-series-3: var(--viz-3); --data-series-4: var(--viz-4); --data-series-5: var(--viz-5);
+  /* [desk] The cost layers, graphite (D-49): an ordinal ramp, direct cost darkest; Monte Carlo hatches the third */
+  --data-layer-1: var(--ly-1); --data-layer-2: var(--ly-2); --data-layer-3: var(--ly-3); --data-layer-hatch: var(--ly-hatch);
+  --on-data-layer-1: var(--ly-on-1); --on-data-layer-2: var(--ly-on-2); --on-data-layer-3: var(--ly-on-3);
+
+  /* Lines */
+  --line-width: 1px;                       /* [desk] a hairline */
+  --line-width-rule: 3px;                  /* [desk] the accent rule beside a slice or a quotation */
+  --line-width-drop: 2px;                  /* [desk] where a dragged column will land (Argos: a 2 px accent edge) */
+  --border-hairline: var(--line-width) solid var(--hairline);
+  --border-strong: var(--line-width) solid var(--outline);
+  --border-field: var(--line-width) solid var(--outline);
+
+  /* State layers: hover and press tint whatever is under them */
+  --state-layer-hover: inset 0 0 0 999px var(--state-hover);
+  --state-layer-pressed: inset 0 0 0 999px var(--state-pressed);
+
+  /* Type (Courtyard §5): family, then weight size/line-height per role */
+  --font-display: 'Bricolage Grotesque', 'Figtree', system-ui, sans-serif;
+  --font-text: 'Figtree', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --type-title: 700 26px/1.12 var(--font-display);    --track-title: -0.025em;
+  --type-heading: 700 20px/1.2 var(--font-display);   --track-heading: -0.015em;
+  --type-body: 400 16px/1.5 var(--font-text);
+  --type-small: 400 13.5px/1.5 var(--font-text);
+  --type-small-strong: 600 13.5px/1.3 var(--font-text);
+  --track-label: 0.04em;                             /* a label in capitals */
+  --type-caption: 400 12px/1.4 var(--font-text);
+  --type-number: 600 17px/1.2 var(--font-text);       /* tabular */
+  --type-code: 500 12px/1.3 var(--font-mono);
+  --type-cell: 400 13.5px/1.3 var(--font-text);       /* [desk] a table cell */
+  --type-cell-strong: 600 13.5px/1.3 var(--font-text);/* [desk] a group or total row */
+  --type-label-small: 600 11px/1.25 var(--font-text); /* [desk] a table heading, a toolbar or settings group label */
+  --type-figure: 700 26px/1.15 var(--font-display);   --track-figure: -0.02em; /* [desk] a headline amount on a tile */
+  --type-monogram: 700 13px/1 var(--font-display);    --track-monogram: -0.02em; /* [desk] the app's mark */
+  --type-initials: 700 12px/1 var(--font-text);       /* [desk] a person's or a class's initials in a disc */
+  --type-initials-small: 700 11px/1 var(--font-text); /* [desk] the project's tile */
+  --type-badge: 700 10px/1 var(--font-text);          /* [desk] the order number on a grouping chip */
+  --type-chart-tick: 400 11px var(--font-text);       /* [desk] */
+  --type-chart-marker: 600 11.5px var(--font-text);   /* [desk] */
+  /* [desk] Reading: help text (explainers, tooltips), one family of sizes so a panel never mixes five */
+  --type-reading: 400 14px/1.6 var(--font-text);
+  --type-reading-strong: 600 14px/1.45 var(--font-text);
+  --type-reading-small: 400 12.5px/1.5 var(--font-text);
+  --type-reading-small-strong: 600 12.5px/1.4 var(--font-text);
+  /* [desk] Font sizes, for a role that only resizes (the shorthand would reset tabular figures) */
+  --font-size-sm: 12px; --font-size-md: 13px; --font-size-lg: 15px; --font-size-figure-compact: 20px;
+  --font-size-input-touch: 16px;           /* [desk] a field on a phone: iOS zooms on focus below 16px */
+
+  /* Space: a 4-point step; [desk] the half steps the table's density needs */
+  --space-0-5: 2px; --space-1: 4px; --space-1-5: 6px; --space-2: 8px; --space-2-5: 10px; --space-3: 12px;
+  --space-4: 16px; --space-6: 24px; --space-8: 32px; --space-12: 48px;
+  --gutter: 16px;
+  --label-gap: 6px;
+  --form-max-width: 440px;
+  --top-bar-height: 56px; --top-bar-height-wide: 64px;
+
+  /* [desk] Layout: the sizes of this tool's own parts (Agorium keeps such sizes in its layout family) */
+  --layout-search-width: 220px;
+  --layout-popover-min: 220px; --layout-popover-max-height: 320px;
+  --layout-menu-min: 240px; --layout-menu-phone: 320px;
+  --layout-field-min: 260px;               /* a text field or select in a form */
+  --layout-select-max: 320px;
+  --layout-cell-max: 170px;                /* a select or text field in a table cell */
+  --layout-currency-code: 28px;
+  /* The table's default column widths (D-43); the person may make any one wider or narrower (48–800 px). */
+  --layout-colw-desc: 320px; --layout-colw-num: 136px; --layout-colw-unit: 64px; --layout-colw-rate: 168px; --layout-colw-pct: 104px;
+  --layout-colw-method: 104px; --layout-colw-methodwide: 200px; --layout-colw-cont: 176px; --layout-colw-range: 112px;
+  --layout-colw-text: 200px; --layout-colw-check: 112px;
+  --layout-indent-step: 18px;              /* how far each level of grouping steps in */
+  --layout-empty-row: 80px;
+  --layout-table-offset: 230px;            /* what sits above the table: its height is the window less this */
+  --layout-range: 160px;                   /* the slice's slider */
+  --layout-delta: 150px;
+  --layout-dim-card-min: 260px; --layout-dim-add: 120px; --layout-dim-new-min: 80px;
+  --layout-tile-min: 170px;
+  --layout-band-width: 340px;              /* the class band in the headline (D-41): its chart's own width, never stretched */
+  --layout-sankey-min: 640px;              /* below this the Sankey scrolls sideways inside its card */
+  --layout-board-row: 40px;                /* [desk] one row of the Analysis Board: a card's height is a number of these (D-49) */
+  --layout-hatch-line: 2px; --layout-hatch-period: 5px; /* [desk] the Monte Carlo layer's hatch: a 2 px line every 5 px */
+  --layout-line-panel: 420px;              /* [desk] a line's details panel in Analysis (D-49) */
+  --layout-settings-max: 1180px; --layout-settings-nav: 240px; --layout-settings-body: 860px;
+  --layout-accent-card-min: 150px; --layout-swatch: 28px;
+  --layout-fx-table: 620px; --layout-small-table: 420px;
+  --layout-sheet-width: 620px;             /* the explainer */
+  --layout-col-pop: 280px;
+  --layout-bar-zone: 72px;                 /* [desk] Contingency's value zone, where its magnitude bar is drawn (D-32) */                 /* [desk] a column's filter popover */
+  --layout-loading: 200px;
+  --layout-tooltip-max: 280px;            /* a tooltip's width before it wraps */
+  --layout-project-text-min: 90px;
+  --layout-bottom-nav-height: 56px; --layout-bottom-nav-clearance: 60px;
+  /* Number fields by what they hold */
+  --layout-num-contingency: 40px; --layout-num-range: 56px; --layout-num-percent: 60px; --layout-num-band: 64px;
+  --layout-num-amount: 80px; --layout-num-quantity: 84px; --layout-num-rate: 110px;
+  --layout-num-card: 88px; --layout-num-card-contingency: 44px;
+
+  /* Shape */
+  --radius-control: 12px; --radius-control-small: 10px; --radius-card: 20px; --radius-sheet: 26px; --radius-pill: 999px;
+  --radius-inner: 8px;                     /* [desk] a control inside a control: a segment, a menu row, a tile */
+  --radius-cell: 6px;                      /* [desk] an option row, a name field, a tooltip */
+
+  /* Controls */
+  --control-small: 32px;
+  --control-avatar: 36px;
+  --touch: 44px;
+  --control-compact: 28px;                 /* [desk] a field, chip or segment in the table's density */
+  --control-chip-small: 26px;              /* [desk] a grouping value */
+  --control-tiny: 24px;                    /* [desk] */
+  --control-mini: 22px;                    /* [desk] a small segment, the class disc */
+  --control-touch-compact: 36px;           /* [desk] the same parts on a touch screen */
+  --control-touch-segment: 34px;           /* [desk] */
+  --control-touch-regular: 40px;           /* [desk] a button on a touch screen */
+  --control-monogram: 34px; --control-project-tile: 30px; /* [desk] the top bar's mark and project tile */
+  /* Icons (Lucide only, D-26): the stroke and the sizes Agorium's theme names; [desk] the smaller ones the table needs */
+  --icon-stroke: 1.75; --icon-xs: 13px; --icon-tab-bar: 22px;
+  --icon-2xs: 11px; --icon-spinner: 14px; --icon-badge: 16px; --icon-explain: 18px; --icon-explain-touch: 26px; /* [desk] */
+  --icon-tab: 24px;                        /* [desk] a bottom tab's icon box */
+  --target-min: 24px;                      /* [desk] the smallest pointer target, WCAG 2.2 SC 2.5.8 (AA); the icon inside keeps its size */
+  --stepper-width: 18px; --stepper-width-touch: 28px; --stepper-width-card: 24px; /* [desk] */
+  --segment-inset: 3px;                    /* [desk] */
+  --badge-pad-y: 1px; --flag-gap: 3px;     /* [desk] */
+
+  /* [desk] Table density: rows an estimator can scan, still at least 32 high (a pointer target) */
+  --row-regular: 40px; --row-group: 44px;
+  --cell-pad-x: 8px;
+
+  /* Elevation */
+  --elev-flat: 0 0 0 1px var(--hairline);
+  --elev-floating: 0 0 0 1px var(--hairline), 0 14px 30px -12px var(--shadow-strong);
+  --elev-overlay: 0 0 0 1px var(--outline), 0 24px 60px -18px var(--shadow-strong);
+  --elev-thumb: 0 1px 2px var(--shadow-strong), 0 0 0 1px var(--hairline); /* [desk] the selected segment */
+  --blur-nav: 20px; --saturate-nav: 1.6;                     /* [desk] the bottom tab bar's material */
+
+  /* Motion */
+  --dur-press: 150ms; --dur-sheet-out: 240ms;
+  --ease-standard: cubic-bezier(.2,.8,.2,1);
+  --dur-fade: 200ms;                       /* [desk] a scrim, a chevron, the explainer's fade */
+  --dur-segment: 260ms;                    /* [desk] the segmented control's indicator */
+  --dur-reorder: 340ms; --dur-reorder-fade: 260ms; /* [desk] rows moving to their new places (UI-SYSTEM §9.3) */
+  --dur-spin: 700ms; --dur-spin-reduced: 2s; /* [desk] */
+  --delay-tooltip: 500ms;                  /* before a tooltip opens on hover (Agorium delay.tooltip) */
+
+  /* Focus */
+  --focus-width: 2px; --focus-offset: 2px;
+  --focus-offset-inset: 1px;               /* [desk] a field whose border the ring hugs */
+  --opacity-disabled: .42;
+
+  /* Layers */
+  /* The stacking scale, low to high (Agorium's steps, plus [desk] strip, bar and popover). Parts take a step through the
+     layer registry in component.css (--z-*), never a number. */
+  --layer-base: 0;     /* [desk] a part's own stacking context, so a mark drawn behind its content stays above its background */
+  --layer-below: -1;   /* [desk] behind its own part's content (a segmented switch's indicator) */
+  --layer-local: 2;    /* [desk] above its siblings inside one part (a chart's tooltip, a panel's sticky head) */
+  --layer-sticky: 5;
+  --layer-corner: 6;   /* [desk] a head cell held both ways (the table's leading columns): above the other heads */
+  --layer-nav: 8;
+  --layer-bar: 9;      /* [desk] the top bar: above the strip and the tab bar, so its menu (inside it) shows over them */
+  --layer-popover: 10; /* [desk] a filter's popover over the page */
+  --layer-scrim: 20; --layer-sheet: 30;
+  --layer-drag: 40;    /* [desk] a column being dragged: over the popovers, under a tooltip */
+  --layer-tooltip: 50; /* a tooltip over everything, sheets included */
+}
+
+:root[data-scheme="dark"] { color-scheme: dark; }
+
+/* The accent: the one filled button, a selected control, a link, the focus ring (Agorium UI-SYSTEM §4.1). Steel, a
+ * blue, by default (owner, D-26); plum, the Brand Board's own (Agorium FD-1), and the other candidates when the person
+ * picks one in Settings → Appearance (D-19). Text on any of them is the Brand Board's on-accent. */
+:root { --accent: var(--swatch-steel); --accent-text: var(--swatch-steel); --focus-ring: var(--swatch-steel); --accent-quiet: var(--swatch-steel-quiet); }
+:root[data-accent="plum"] { --accent: var(--bb-accent); --accent-text: var(--bb-accent-text); --focus-ring: var(--bb-focus-ring); --accent-quiet: var(--bb-accent-quiet); }
+:root[data-accent="ink"] { --accent: var(--swatch-ink); --accent-text: var(--swatch-ink); --focus-ring: var(--swatch-ink); --accent-quiet: var(--swatch-ink-quiet); --on-accent: var(--swatch-ink-on); }
+:root[data-accent="harbour"] { --accent: var(--swatch-harbour); --accent-text: var(--swatch-harbour); --focus-ring: var(--swatch-harbour); --accent-quiet: var(--swatch-harbour-quiet); }
+:root[data-accent="copper"] { --accent: var(--swatch-copper); --accent-text: var(--swatch-copper); --focus-ring: var(--swatch-copper); --accent-quiet: var(--swatch-copper-quiet); }

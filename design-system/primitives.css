@@ -1,0 +1,105 @@
+/* Layer 1 of 3: primitives (Agorium ARCHITECTURE §19.1). Raw values only; nothing but meaning.css reads them.
+ *
+ * The Brand Board palette exactly as the latest Agorium has it: every key of brandBoard in
+ * packages/design-system/src/tokens/primitives.ts on Agorium's foundation branch (ccr-e9e45a4a-xplbnv at e383fe16,
+ * 2026-11-18), which builds Agorium's UI-SYSTEM §3–§4 as revised on its main (2026-11-16): colours named by their use
+ * (page, group, quiet, raised, text, text-quiet, hairline, outline, …) and plum as the accent (Agorium FD-1). Prefixed
+ * --bb-. The light palette is the default; the dark one replaces it while <html data-scheme="dark"> (public/js/theme.js
+ * sets it from the person's choice or the device). scripts/check-agorium-parity.mjs compares this file with Agorium's;
+ * test/ui-tokens.test.ts keeps every colour literal of the app in this file.
+ *
+ * The other accents (D-19) are this repository's own candidates: their fixed light and dark values, which Settings shows
+ * side by side, and their value for the mode in force (--swatch-<id>), which meaning.css reads. Plum's fixed pair repeats
+ * the Brand Board's accent for the side-by-side preview; the test holds them equal.
+ */
+
+@font-face { font-family: 'Bricolage Grotesque'; font-weight: 700; font-display: swap; src: url('/ds/fonts/BricolageGrotesque-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Figtree'; font-weight: 400; font-display: swap; src: url('/ds/fonts/Figtree-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Figtree'; font-weight: 500; font-display: swap; src: url('/ds/fonts/Figtree-Medium.ttf') format('truetype'); }
+@font-face { font-family: 'Figtree'; font-weight: 600; font-display: swap; src: url('/ds/fonts/Figtree-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Figtree'; font-weight: 700; font-display: swap; src: url('/ds/fonts/Figtree-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 500; font-display: swap; src: url('/ds/fonts/JetBrainsMono-Medium.ttf') format('truetype'); }
+
+:root {
+  /* Brand Board, light */
+  --bb-page: #F7F6F2; --bb-group: #FFFFFF; --bb-quiet: #EFEDE8; --bb-raised: #FFFFFF; --bb-text: #171717;
+  --bb-text-quiet: #4D4D49; --bb-hairline: #E8E6E1; --bb-outline: #737373; --bb-accent: #863A6F;
+  --bb-on-accent: #FFFFFF; --bb-accent-quiet: #F3E4EE; --bb-accent-text: #863A6F; --bb-warn: #7A4F08;
+  --bb-warn-quiet: #FAEFD8; --bb-danger: #9C3A2B; --bb-danger-quiet: #F8E3DE; --bb-success: #2C6227;
+  --bb-success-quiet: #E2EFDF; --bb-info: #2C5E78; --bb-info-quiet: #DFEBF1; --bb-state-hover: rgba(23,23,23,.05);
+  --bb-state-pressed: rgba(23,23,23,.09); --bb-disabled: #B9B6AE; --bb-focus-ring: #863A6F;
+  --bb-scrim: rgba(23,23,23,.45); --bb-inverse: #171717; --bb-on-inverse: #F7F6F2; --bb-highlight: #F6DFA6;
+  --bb-text-selection: #E8E6E1; --bb-hero-sky: #DFE6EB; --bb-hero-sun: #F7EFE2; --bb-data-1: #171717;
+  --bb-data-2: #4D4D49; --bb-data-3: #737373; --bb-data-4: #7B8FA3; --bb-data-5: #E8E6E1;
+  --bb-data-emphasis: #171717; --bb-data-track: #8F8C85; --bb-data-muted: #B9B6AE;
+  --bb-material-nav: rgba(247,246,242,.80); --bb-material-nav-solid: #FFFFFF;
+  --bb-material-control: rgba(255,255,255,.80); --bb-shadow: rgba(23,23,23,.10);
+  --bb-shadow-strong: rgba(23,23,23,.18); --bb-material-sheen: rgba(255,255,255,.75);
+  --bb-material-edge: rgba(255,255,255,.95); --bb-data-cat-1: #171717; --bb-data-cat-2: #2F6FA8;
+  --bb-data-cat-3: #737373; --bb-data-cat-4: #2A7F7A; --bb-data-cat-5: #6B5BA8; --bb-identity-home: #2F6FA8;
+  --bb-identity-home-soft: #E4EEF6; --bb-identity-home-text: #1F4F7A; --bb-identity-role: #2A7F7A;
+  --bb-identity-role-soft: #E0F0EE; --bb-identity-role-text: #1C5955; --bb-identity-authority: #171717;
+  --bb-on-identity-authority: #F7F6F2; --bb-identity-former: #737373; --bb-you: #C27C00; --bb-on-you: #171717;
+  --bb-brand-ground: #0F1A21; --bb-brand-ink: #EEE8DE; --bb-brand-you: #F0B54A;
+
+  /* Accent candidates (D-19): fixed light and dark values, for the preview in Settings */
+  --swatch-plum-light: #863A6F;    --swatch-plum-dark: #E0A3CB;
+  --swatch-ink-light: #171717;     --swatch-ink-dark: #EEE8DE;     --swatch-ink-on-light: #F7F6F2; --swatch-ink-on-dark: #0F1A21;
+  --swatch-ink-quiet-light: #E8E6E1;     --swatch-ink-quiet-dark: #243440;
+  --swatch-harbour-light: #17645F; --swatch-harbour-dark: #79C8C0; --swatch-harbour-quiet-light: #DDEFEC; --swatch-harbour-quiet-dark: #163633;
+  --swatch-steel-light: #2A4F86;   --swatch-steel-dark: #9EBDEB;   --swatch-steel-quiet-light: #E1E9F5;   --swatch-steel-quiet-dark: #1C2C45;
+  --swatch-copper-light: #9A4520;  --swatch-copper-dark: #EBA57F;  --swatch-copper-quiet-light: #F6E4DA;  --swatch-copper-quiet-dark: #3A2419;
+
+  /* Chart palette (D-30): five categorical hues in a fixed order (blue, orange, aqua, violet, magenta), the dataviz
+     reference hues minus those that read as status (green, red, yellow); validated by its script on these surfaces:
+     light on #FFFFFF, dark on #16232C (lightness, chroma, colour-blind separation, contrast). Light aqua and magenta
+     sit under 3:1 on white, so every mark of theirs carries a visible label. */
+  --viz-1: #2a78d6; --viz-2: #eb6834; --viz-3: #1baf7a; --viz-4: #6250d6; --viz-5: #e87ba4;
+
+  /* Cost layers, graphite (D-49): direct cost, indirects and % contingency as three wide steps of one neutral ramp,
+     darkest first; the Monte Carlo layer is the contingency step hatched with the middle step (a texture, not a fourth
+     grey). Checked as an ordinal ramp by the dataviz validator (scripts/validate_palette.js --ordinal: one hue,
+     lightness monotone, adjacent steps apart, light end clear of the surface) on #FFFFFF here and #16232C in dark, on
+     2026-11-25. The light end is under 3:1 on the card, so every layer has a legend, a 2 px surface gap and a table.
+     Text on each step: --ly-on-*. */
+  --ly-1: #161B20; --ly-2: #5A646D; --ly-3: #A1AAB2; --ly-hatch: #5A646D;
+  --ly-on-1: #FFFFFF; --ly-on-2: #FFFFFF; --ly-on-3: #0B0B0B;
+
+  /* Accent candidates for the mode in force (text on a colour accent: the Brand Board's on-accent) */
+  --swatch-ink: var(--swatch-ink-light);         --swatch-ink-quiet: var(--swatch-ink-quiet-light); --swatch-ink-on: var(--swatch-ink-on-light);
+  --swatch-harbour: var(--swatch-harbour-light); --swatch-harbour-quiet: var(--swatch-harbour-quiet-light);
+  --swatch-steel: var(--swatch-steel-light);     --swatch-steel-quiet: var(--swatch-steel-quiet-light);
+  --swatch-copper: var(--swatch-copper-light);   --swatch-copper-quiet: var(--swatch-copper-quiet-light);
+}
+
+:root[data-scheme="dark"] {
+  /* Brand Board, dark */
+  --bb-page: #0F1A21; --bb-group: #16232C; --bb-quiet: #1E2D38; --bb-raised: #213240; --bb-text: #EEE8DE;
+  --bb-text-quiet: #9AA3AA; --bb-hairline: #243440; --bb-outline: #6E7E8A; --bb-accent: #E0A3CB;
+  --bb-on-accent: #0F1A21; --bb-accent-quiet: #3A2434; --bb-accent-text: #E8B6D6; --bb-warn: #E7B562;
+  --bb-warn-quiet: #2F2A1C; --bb-danger: #F0907E; --bb-danger-quiet: #3A2224; --bb-success: #98C88E;
+  --bb-success-quiet: #1C2D24; --bb-info: #90C2DC; --bb-info-quiet: #172B36; --bb-state-hover: rgba(238,232,222,.06);
+  --bb-state-pressed: rgba(238,232,222,.10); --bb-disabled: #4A5A66; --bb-focus-ring: #E0A3CB;
+  --bb-scrim: rgba(0,0,0,.60); --bb-inverse: #EEE8DE; --bb-on-inverse: #0F1A21; --bb-highlight: #5E4A1F;
+  --bb-text-selection: #243440; --bb-hero-sky: #16252F; --bb-hero-sun: #EBDFC6; --bb-data-1: #EEE8DE;
+  --bb-data-2: #CFC8BC; --bb-data-3: #9AA3AA; --bb-data-4: #857B6E; --bb-data-5: #243440;
+  --bb-data-emphasis: #EEE8DE; --bb-data-track: #647480; --bb-data-muted: #4A5A66;
+  --bb-material-nav: rgba(22,35,44,.56); --bb-material-nav-solid: #16232C; --bb-material-control: rgba(22,35,44,.72);
+  --bb-shadow: rgba(0,0,0,.45); --bb-shadow-strong: rgba(0,0,0,.65); --bb-material-sheen: rgba(255,255,255,.08);
+  --bb-material-edge: rgba(255,255,255,.09); --bb-data-cat-1: #EEE8DE; --bb-data-cat-2: #468BCC;
+  --bb-data-cat-3: #9AA3AA; --bb-data-cat-4: #5FB3AC; --bb-data-cat-5: #A597DB; --bb-identity-home: #468BCC;
+  --bb-identity-home-soft: #1B2D3F; --bb-identity-home-text: #A9CDEF; --bb-identity-role: #5FB3AC;
+  --bb-identity-role-soft: #17322F; --bb-identity-role-text: #9FDAD4; --bb-identity-authority: #EEE8DE;
+  --bb-on-identity-authority: #0F1A21; --bb-identity-former: #9AA3AA; --bb-you: #F0B54A; --bb-on-you: #0F1A21;
+  --bb-brand-ground: #0F1A21; --bb-brand-ink: #EEE8DE; --bb-brand-you: #F0B54A;
+
+  --viz-1: #3987e5; --viz-2: #d95926; --viz-3: #199e70; --viz-4: #9085e9; --viz-5: #d55181;
+
+  --ly-1: #E8ECEF; --ly-2: #9AA4AC; --ly-3: #56636E; --ly-hatch: #9AA4AC;
+  --ly-on-1: #0F1A21; --ly-on-2: #0F1A21; --ly-on-3: #FFFFFF;
+
+  --swatch-ink: var(--swatch-ink-dark);         --swatch-ink-quiet: var(--swatch-ink-quiet-dark); --swatch-ink-on: var(--swatch-ink-on-dark);
+  --swatch-harbour: var(--swatch-harbour-dark); --swatch-harbour-quiet: var(--swatch-harbour-quiet-dark);
+  --swatch-steel: var(--swatch-steel-dark);     --swatch-steel-quiet: var(--swatch-steel-quiet-dark);
+  --swatch-copper: var(--swatch-copper-dark);   --swatch-copper-quiet: var(--swatch-copper-quiet-dark);
+}
