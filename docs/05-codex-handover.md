@@ -43,8 +43,8 @@ something is the owner's to decide, ask with options and a recommendation; don't
 - Detection is static. Clients built through wrappers or dynamic imports, keys assembled at run time, and RLS set in
   the Supabase dashboard (not in migrations) are invisible. The report says so, but the "no finding" case may still
   reassure too much.
-- Tried on only four real repositories (phase 5): two Vite + Supabase apps, an Expo monorepo and a plain JS app.
-  Next.js App Router, several `supabase/` folders and very large monorepos have only fixtures behind them.
+- Tried on only four real repositories (phase 5). Next.js App Router, several `supabase/` folders and very large
+  monorepos have only fixtures behind them.
 - Phase 5 added: the `tooling` category, Expo / React Native contexts, imports of a repository's own workspace
   packages (`exports` read as a bundler would), and a map that grows (taller boxes, wider gaps) instead of tangling.
   These are the newest code and have had one audit.
