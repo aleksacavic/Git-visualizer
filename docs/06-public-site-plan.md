@@ -131,6 +131,12 @@ The privacy notice and the terms will be drafted plainly. A lawyer should check 
 
 About 5–6 days in all.
 
+**Added by the owner (2026-12-16): a better interface.** On the site, the report becomes part of a web app rather than
+a static file, so it can do more. To be sized once the owner's list is in. Known so far:
+
+- the summary line still reads like raw package names; it should say what the app is in plain words;
+- the map's boxes could open on click, showing the files, tables and calls behind each one.
+
 ## 9. Still for the owner to decide
 
 (The address is settled: `undergit.dev`, D-17. Until it is bought and connected, the site is built on
