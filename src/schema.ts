@@ -76,6 +76,7 @@ export const Fact = z.discriminatedUnion("kind", [
       source: z.literal("migrations"),
     }),
   })),
+  fact("supabase.bucket", z.strictObject({ name: z.string() })),
   fact("supabase.edge-function", z.strictObject({ name: z.string(), path: RelPath })),
   fact("supabase.rpc", z.strictObject({ name: z.string(), declaredIn: RelPath.nullable() })),
   fact("supabase.table-access", z.strictObject({ table: z.string(), operation: TableOp, context: Context })),

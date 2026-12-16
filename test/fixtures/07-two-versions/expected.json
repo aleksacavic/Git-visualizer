@@ -2,14 +2,17 @@
   "files": {
     "added": [
       "src/added.ts",
-      "src/empty2.ts"
+      "src/empty2.ts",
+      "src/orders.ts"
     ],
     "removed": [
       "src/empty1.ts",
-      "src/gone.ts"
+      "src/gone.ts",
+      "src/loop-y.ts"
     ],
     "modified": [
       "package.json",
+      "src/cyc-b.ts",
       "src/keep.ts"
     ],
     "renamed": [
@@ -28,11 +31,11 @@
   "conversion": {
     "a": {
       "jsFiles": 1,
-      "tsFiles": 5
+      "tsFiles": 9
     },
     "b": {
       "jsFiles": 0,
-      "tsFiles": 6
+      "tsFiles": 10
     }
   },
   "compatibility": "green",
@@ -47,5 +50,24 @@
       "18.3.1",
       "19.2.0"
     ]
-  ]
+  ],
+  "factsAdded": [
+    "dependency:.:@supabase/supabase-js",
+    "framework:.:@supabase/supabase-js",
+    "supabase.client:src/orders.ts:module:createClient#1",
+    "supabase.table-access:public.orders:src/orders.ts:listOrders:select#1",
+    "supabase.table:public.orders"
+  ],
+  "findings": {
+    "new": [
+      "SB-RLS-BROWSER:public.orders"
+    ],
+    "resolved": [
+      "CYCLE:src/cyc-a.ts,src/cyc-b.ts"
+    ],
+    "noLongerDetected": [
+      "CYCLE:src/loop-x.ts,src/loop-y.ts"
+    ],
+    "changed": []
+  }
 }

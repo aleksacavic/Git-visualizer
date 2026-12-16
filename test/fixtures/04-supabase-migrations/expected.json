@@ -1,0 +1,234 @@
+{
+  "contexts": {
+    "src/data.ts": "browser"
+  },
+  "supabaseFacts": {
+    "supabase.client:src/data.ts:module:createClient#1": {
+      "file": "src/data.ts",
+      "keyKind": "publishable",
+      "keyEvidence": "env-name"
+    },
+    "supabase.table-access:public.Mixed Case:src/data.ts:loadAll:select#1": {
+      "table": "public.Mixed Case",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table-access:public.audit_log:src/data.ts:loadAll:select#1": {
+      "table": "public.audit_log",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table-access:public.dynamic_t:src/data.ts:loadAll:select#1": {
+      "table": "public.dynamic_t",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table-access:public.legacy:src/data.ts:loadAll:select#1": {
+      "table": "public.legacy",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table-access:public.notes:src/data.ts:loadAll:select#1": {
+      "table": "public.notes",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table-access:public.orders:src/data.ts:loadAll:select#1": {
+      "table": "public.orders",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table-access:public.posts:src/data.ts:loadAll:select#1": {
+      "table": "public.posts",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table-access:public.renamed:src/data.ts:loadAll:select#1": {
+      "table": "public.renamed",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table:public.Mixed Case": {
+      "schema": "public",
+      "name": "Mixed Case",
+      "rls": {
+        "enabled": "yes",
+        "policyCount": 0,
+        "source": "migrations"
+      }
+    },
+    "supabase.table:public.audit_log": {
+      "schema": "public",
+      "name": "audit_log",
+      "rls": {
+        "enabled": "yes",
+        "policyCount": 0,
+        "source": "migrations"
+      }
+    },
+    "supabase.table:public.dynamic_t": {
+      "schema": "public",
+      "name": "dynamic_t",
+      "rls": {
+        "enabled": "unknown",
+        "policyCount": null,
+        "source": "migrations"
+      }
+    },
+    "supabase.table:public.legacy": {
+      "schema": "public",
+      "name": "legacy",
+      "rls": {
+        "enabled": "no",
+        "policyCount": 0,
+        "source": "migrations"
+      }
+    },
+    "supabase.table:public.notes": {
+      "schema": "public",
+      "name": "notes",
+      "rls": {
+        "enabled": "undeclared",
+        "policyCount": 0,
+        "source": "migrations"
+      }
+    },
+    "supabase.table:public.order_totals": {
+      "schema": "public",
+      "name": "order_totals",
+      "rls": {
+        "enabled": "unknown",
+        "policyCount": null,
+        "source": "migrations"
+      }
+    },
+    "supabase.table:public.orders": {
+      "schema": "public",
+      "name": "orders",
+      "rls": {
+        "enabled": "yes",
+        "policyCount": 2,
+        "source": "migrations"
+      }
+    },
+    "supabase.table:public.posts": {
+      "schema": "public",
+      "name": "posts",
+      "rls": {
+        "enabled": "no",
+        "policyCount": 1,
+        "source": "migrations"
+      }
+    },
+    "supabase.table:public.renamed": {
+      "schema": "public",
+      "name": "renamed",
+      "rls": {
+        "enabled": "yes",
+        "policyCount": 0,
+        "source": "migrations"
+      }
+    }
+  },
+  "relationships": {
+    "accesses-table:src/data.ts:public.Mixed Case": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.Mixed Case",
+      "lines": [
+        12
+      ]
+    },
+    "accesses-table:src/data.ts:public.audit_log": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.audit_log",
+      "lines": [
+        7
+      ]
+    },
+    "accesses-table:src/data.ts:public.dynamic_t": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.dynamic_t",
+      "lines": [
+        11
+      ]
+    },
+    "accesses-table:src/data.ts:public.legacy": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.legacy",
+      "lines": [
+        8
+      ]
+    },
+    "accesses-table:src/data.ts:public.notes": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.notes",
+      "lines": [
+        10
+      ]
+    },
+    "accesses-table:src/data.ts:public.orders": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.orders",
+      "lines": [
+        6
+      ]
+    },
+    "accesses-table:src/data.ts:public.posts": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.posts",
+      "lines": [
+        9
+      ]
+    },
+    "accesses-table:src/data.ts:public.renamed": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.renamed",
+      "lines": [
+        13
+      ]
+    }
+  },
+  "findings": {
+    "SB-RLS-BROWSER:public.dynamic_t": {
+      "status": "unknown",
+      "confidence": "low",
+      "unknowns": [
+        "A DO block in supabase/migrations/20260102000000_dynamic.sql changes RLS or policies in a way gitviz can't follow."
+      ],
+      "relationshipIds": [
+        "accesses-table:src/data.ts:public.dynamic_t"
+      ]
+    },
+    "SB-RLS-BROWSER:public.legacy": {
+      "status": "fail",
+      "confidence": "high",
+      "unknowns": [],
+      "relationshipIds": [
+        "accesses-table:src/data.ts:public.legacy"
+      ]
+    },
+    "SB-RLS-BROWSER:public.notes": {
+      "status": "warn",
+      "confidence": "medium",
+      "unknowns": [
+        "RLS may be set in the Supabase dashboard."
+      ],
+      "relationshipIds": [
+        "accesses-table:src/data.ts:public.notes"
+      ]
+    },
+    "SB-RLS-BROWSER:public.posts": {
+      "status": "fail",
+      "confidence": "high",
+      "unknowns": [],
+      "relationshipIds": [
+        "accesses-table:src/data.ts:public.posts"
+      ]
+    }
+  },
+  "limitations": [],
+  "mustNotContain": [
+    "public.public",
+    "fake"
+  ]
+}

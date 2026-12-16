@@ -53,6 +53,19 @@ describe("fixture 07: two versions", () => {
     expect(changed).toEqual(expected.factsChanged);
   });
 
+  it("shows the new unguarded .from() in browser code as new facts and a new SB-RLS-BROWSER finding", () => {
+    const c = compareSnapshots(a, b);
+    expect(c.facts.added.map((f) => f.id)).toEqual(expected.factsAdded);
+    expect(c.findings.new.map((f) => f.id)).toEqual(expected.findings.new);
+  });
+
+  it("tells a fixed cycle (resolved) from one whose file is gone (no longer detected)", () => {
+    const c = compareSnapshots(a, b);
+    expect(c.findings.resolved.map((f) => f.id)).toEqual(expected.findings.resolved);
+    expect(c.findings.noLongerDetected.map((f) => f.id)).toEqual(expected.findings.noLongerDetected);
+    expect(c.findings.changed).toEqual(expected.findings.changed);
+  });
+
   it("compares a snapshot with itself as no change", () => {
     const c = compareSnapshots(b, b);
     expect(c.files).toEqual({ added: [], removed: [], modified: [], renamed: [], converted: [] });

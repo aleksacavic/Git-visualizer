@@ -308,8 +308,8 @@ describe("phase 2 audit", () => {
     expect(fileOf(s, "test/fixtures/one/broken.ts")?.status).toBe("ok");
   });
 
-  it("P2-22: the ruleset version records that phase 2 changed what is worked out", () => {
-    expect(RULESET_VERSION).toBe("2");
+  it("P2-22: the ruleset version records that phase 2 (and later phases) changed what is worked out", () => {
+    expect(Number(RULESET_VERSION)).toBeGreaterThanOrEqual(2);
   });
 
   it("P2-23: the README no longer says phase 1 is in progress", () => {

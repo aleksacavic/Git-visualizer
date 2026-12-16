@@ -1,0 +1,94 @@
+{
+  "contexts": {
+    "src/checkout.ts": "browser",
+    "src/lib/supabase.ts": "browser",
+    "supabase/functions/_shared/cors.ts": "edge",
+    "supabase/functions/create-checkout/index.ts": "edge",
+    "supabase/functions/send-email/index.ts": "edge"
+  },
+  "supabaseFacts": {
+    "supabase.client:src/lib/supabase.ts:module:createClient#1": {
+      "file": "src/lib/supabase.ts",
+      "keyKind": "anon",
+      "keyEvidence": "env-name"
+    },
+    "supabase.client:supabase/functions/create-checkout/index.ts:module:createClient#1": {
+      "file": "supabase/functions/create-checkout/index.ts",
+      "keyKind": "service_role",
+      "keyEvidence": "env-name"
+    },
+    "supabase.edge-function:create-checkout": {
+      "name": "create-checkout",
+      "path": "supabase/functions/create-checkout"
+    },
+    "supabase.edge-function:send-email": {
+      "name": "send-email",
+      "path": "supabase/functions/send-email"
+    },
+    "supabase.table-access:public.orders:supabase/functions/create-checkout/index.ts:module:insert#1": {
+      "table": "public.orders",
+      "operation": "insert",
+      "context": "edge"
+    },
+    "supabase.table:public.orders": {
+      "schema": "public",
+      "name": "orders",
+      "rls": {
+        "enabled": "undeclared",
+        "policyCount": null,
+        "source": "migrations"
+      }
+    }
+  },
+  "relationships": {
+    "accesses-table:supabase/functions/create-checkout/index.ts:public.orders": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.orders",
+      "lines": [
+        9
+      ]
+    },
+    "invokes-function:src/checkout.ts:<dynamic>": {
+      "certainty": "unresolved",
+      "to": null,
+      "lines": [
+        10
+      ]
+    },
+    "invokes-function:src/checkout.ts:create-checkout": {
+      "certainty": "resolved",
+      "to": "supabase.edge-function:create-checkout",
+      "lines": [
+        4
+      ]
+    },
+    "invokes-function:src/checkout.ts:missing-fn": {
+      "certainty": "unresolved",
+      "to": null,
+      "lines": [
+        9
+      ]
+    },
+    "invokes-function:src/checkout.ts:send-email": {
+      "certainty": "resolved",
+      "to": "supabase.edge-function:send-email",
+      "lines": [
+        8
+      ]
+    }
+  },
+  "findings": {},
+  "limitations": [
+    {
+      "kind": "unresolved-call",
+      "count": 1,
+      "examples": [
+        "src/checkout.ts"
+      ]
+    }
+  ],
+  "mustNotContain": [
+    "supabase.edge-function:_shared",
+    "supabase.edge-function:import_map"
+  ]
+}

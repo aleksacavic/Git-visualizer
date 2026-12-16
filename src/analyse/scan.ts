@@ -19,6 +19,8 @@ import { parseCodeFiles } from "./parse.ts";
 import { projectFileFacts } from "./project-files.ts";
 import { cycleFindings, DEFAULT_LARGE_FILE_LINES, largeFileFindings } from "./rules.ts";
 import { findWorkspaces } from "./workspaces.ts";
+import { analyseSupabase } from "./supabase.ts";
+import { MIGRATION_PATH, supabaseResult } from "./supabase-facts.ts";
 
 export type ScanOptions = {
   dir: string;
@@ -119,11 +121,44 @@ export function scan(opts: ScanOptions): Snapshot {
     const c = contexts.get(f.path);
     if (c && f.context !== null) f.context = c;
   }
-  for (const path of [...unparsed].sort()) limits.push({ kind: "unparsed", example: path });
   for (const path of graph.dynamic) limits.push({ kind: "dynamic-import", example: path });
 
-  const facts: Fact[] = [...pkg.facts, ...projectFileFacts(inventory, contentOf)];
-  const findings: Finding[] = [...cycleFindings(findCycles(graph.eager), graph.relationships, graph.eager), ...largeFileFindings(inventory, largeFileLines)];
+  // Supabase (phase 3). Contexts are final by now. The migrations decide RLS for the whole database, so a scoped scan
+  // reads them wherever they are in the repository, as it does the configs above its scope.
+  const declared = (path: string) =>
+    workspaces.some((w) => (w.dir === "." || path.startsWith(w.dir + "/")) && [...(pkg.declaredByWorkspace.get(w.dir) ?? [])].some((n) => n.startsWith("@supabase/")));
+  const code = analyseSupabase({
+    inventory,
+    parsed,
+    resolveLocal: (from, spec) => {
+      const r = resolver.resolve(from, spec);
+      return r.kind === "local" ? r.path : null;
+    },
+    declaresSupabase: declared,
+  });
+  const unread = new Set(gathered.skipped.filter((s) => s.kind === "too-large" || s.kind === "missing-object").map((s) => s.path));
+  const migrations = [...new Set([...inventory.map((f) => f.path), ...gathered.outside.paths, ...unread])]
+    .filter((p) => MIGRATION_PATH.test(p) && ["source", "generated"].includes(categoryOf(p, null)))
+    .map((path) => {
+      const ok = status.has(path) ? status.get(path) === "ok" : !unread.has(path);
+      const buf = ok ? contentOf(path) : null;
+      return { path, text: buf ? buf.toString("utf8") : null };
+    });
+  const sb = supabaseResult({ inventory, code, migrations, imports: graph.relationships });
+  for (const path of sb.unparsed) {
+    unparsed.add(path);
+    const f = inventory.find((x) => x.path === path);
+    if (f && f.status === "ok") f.status = "unparsed";
+  }
+  for (const path of [...unparsed].sort()) limits.push({ kind: "unparsed", example: path });
+  for (const path of code.unresolved) limits.push({ kind: "unresolved-call", example: path });
+
+  const facts: Fact[] = [...pkg.facts, ...projectFileFacts(inventory, contentOf), ...sb.facts];
+  const findings: Finding[] = [
+    ...cycleFindings(findCycles(graph.eager), graph.relationships, graph.eager),
+    ...largeFileFindings(inventory, largeFileLines),
+    ...sb.findings,
+  ];
   const limitations = collectLimitations(limits);
 
   const snapshot = {
@@ -143,7 +178,7 @@ export function scan(opts: ScanOptions): Snapshot {
     },
     inventory,
     facts: byId(facts),
-    relationships: graph.relationships,
+    relationships: byId([...graph.relationships, ...sb.relationships]),
     findings: byId(findings),
     limitations,
   };

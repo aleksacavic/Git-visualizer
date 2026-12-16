@@ -1,0 +1,164 @@
+{
+  "contexts": {
+    "app/actions.ts": "server",
+    "app/client-widget.tsx": "browser",
+    "app/page.tsx": "server",
+    "lib/admin-server.ts": "server",
+    "lib/browser.ts": "browser",
+    "lib/format.ts": "shared",
+    "lib/leaky-admin.ts": "browser",
+    "lib/shared-secret.ts": "shared"
+  },
+  "supabaseFacts": {
+    "supabase.client:app/actions.ts:module:createClient#1": {
+      "file": "app/actions.ts",
+      "keyKind": "service_role",
+      "keyEvidence": "env-name"
+    },
+    "supabase.client:lib/admin-server.ts:module:createClient#1": {
+      "file": "lib/admin-server.ts",
+      "keyKind": "service_role",
+      "keyEvidence": "env-name"
+    },
+    "supabase.client:lib/browser.ts:module:createBrowserClient#1": {
+      "file": "lib/browser.ts",
+      "keyKind": "publishable",
+      "keyEvidence": "env-name"
+    },
+    "supabase.client:lib/leaky-admin.ts:module:createClient#1": {
+      "file": "lib/leaky-admin.ts",
+      "keyKind": "service_role",
+      "keyEvidence": "env-name"
+    },
+    "supabase.client:lib/shared-secret.ts:module:createClient#1": {
+      "file": "lib/shared-secret.ts",
+      "keyKind": "secret",
+      "keyEvidence": "literal-prefix"
+    },
+    "supabase.table-access:public.invoices:app/actions.ts:archive:update#1": {
+      "table": "public.invoices",
+      "operation": "update",
+      "context": "server"
+    },
+    "supabase.table-access:public.invoices:app/client-widget.tsx:load:delete#1": {
+      "table": "public.invoices",
+      "operation": "delete",
+      "context": "browser"
+    },
+    "supabase.table-access:public.invoices:app/client-widget.tsx:load:select#1": {
+      "table": "public.invoices",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table-access:public.invoices:app/page.tsx:Page:select#1": {
+      "table": "public.invoices",
+      "operation": "select",
+      "context": "server"
+    },
+    "supabase.table-access:public.invoices:app/page.tsx:Page:select#2": {
+      "table": "public.invoices",
+      "operation": "select",
+      "context": "server"
+    },
+    "supabase.table-access:public.profiles:app/client-widget.tsx:load:select#1": {
+      "table": "public.profiles",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table:public.invoices": {
+      "schema": "public",
+      "name": "invoices",
+      "rls": {
+        "enabled": "undeclared",
+        "policyCount": null,
+        "source": "migrations"
+      }
+    },
+    "supabase.table:public.profiles": {
+      "schema": "public",
+      "name": "profiles",
+      "rls": {
+        "enabled": "undeclared",
+        "policyCount": null,
+        "source": "migrations"
+      }
+    }
+  },
+  "relationships": {
+    "accesses-table:app/actions.ts:public.invoices": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.invoices",
+      "lines": [
+        8
+      ]
+    },
+    "accesses-table:app/client-widget.tsx:public.invoices": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.invoices",
+      "lines": [
+        11,
+        12
+      ]
+    },
+    "accesses-table:app/client-widget.tsx:public.profiles": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.profiles",
+      "lines": [
+        10
+      ]
+    },
+    "accesses-table:app/page.tsx:public.invoices": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.invoices",
+      "lines": [
+        7,
+        8
+      ]
+    }
+  },
+  "findings": {
+    "SB-KEY-BROWSER:lib/leaky-admin.ts:module:createClient#1": {
+      "status": "fail",
+      "confidence": "high",
+      "unknowns": [],
+      "relationshipIds": [
+        "imports:app/client-widget.tsx:lib/leaky-admin.ts"
+      ]
+    },
+    "SB-KEY-BROWSER:lib/shared-secret.ts:module:createClient#1": {
+      "status": "warn",
+      "confidence": "medium",
+      "unknowns": [
+        "This file is reached from browser code and from server code; whether the browser bundle keeps the key depends on how it is built."
+      ],
+      "relationshipIds": [
+        "imports:app/client-widget.tsx:lib/shared-secret.ts"
+      ]
+    },
+    "SB-RLS-BROWSER:public.invoices": {
+      "status": "warn",
+      "confidence": "medium",
+      "unknowns": [
+        "RLS may be set in the Supabase dashboard."
+      ],
+      "relationshipIds": [
+        "accesses-table:app/client-widget.tsx:public.invoices"
+      ]
+    },
+    "SB-RLS-BROWSER:public.profiles": {
+      "status": "warn",
+      "confidence": "medium",
+      "unknowns": [
+        "RLS may be set in the Supabase dashboard."
+      ],
+      "relationshipIds": [
+        "accesses-table:app/client-widget.tsx:public.profiles"
+      ]
+    }
+  },
+  "limitations": [],
+  "mustNotContain": [
+    "sb_secret_FIXTURE0000SECRET",
+    "FIXTURE0000"
+  ]
+}
