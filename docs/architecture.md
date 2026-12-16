@@ -1,6 +1,6 @@
 # UnderGit architecture: the command line and the website (phase 6)
 
-Status: draft for Codex's approval (D-18), revised after round 1 of review 3 (§15). Once approved, phase 6 is built as written here. A change of direction
+Status: draft for Codex's approval (D-18), revised after rounds 1 and 2 of review 3 (§15, §16). Once approved, phase 6 is built as written here. A change of direction
 while building is recorded here, in the same commit as the code.
 
 What the website is and why: `docs/06-public-site-plan.md` (D-16, D-17, D-18). This document says how it is built.
@@ -140,7 +140,12 @@ Rules:
 3. **The browser** must then reproduce the command line's commit snapshots byte for byte, through a fake GitHub that
    serves the fixture's git objects. The only fields allowed to differ are `source.repoName` (the command line uses
    the folder name, the website the repository name) and `source.scannedAt`. `repoId`, `commitSha`, `mode`, `scope`,
-   `configHash` and all the rest must match.
+   `configHash` and all the rest must match. The one exception is a test built for it: past the identity budget (§5),
+   the browser's `repoId` is `null` where the command line's is not, and everything else still matches (AR-4).
+4. **One deliberate change after the goldens pass (AR-4).** A `null` `repoId` is today explained as "a shallow clone".
+   With the website it can also mean "a history too long to check". So the comparison's reason becomes neutral: "the
+   first commit of one side couldn't be established (a shallow clone, or a history too long to check)". It is a
+   separate commit, which updates the affected goldens and nothing else, and says so.
 
 **Build:** Vite (pinned, per D-4) builds `src/web/*` and `site/` into `dist/`. The command line still runs from
 source with Node's type stripping. Functions are TypeScript and are bundled by Wrangler.
@@ -177,17 +182,43 @@ A `GitHubSource` in `src/web/app/github.ts`, used inside the scan worker.
 **Repository identity (AR-4).** `source.repoId` keeps its meaning: the root commit reached by following first parents
 (`git rev-list --first-parent --max-parents=0`).
 
-- The worker follows first parents through `GET /repos/{o}/{r}/commits?sha=…&per_page=100`. A parent map is built from
-  each page until a commit with no parents is reached.
-- The budget is 20 pages, so about 2,000 commits.
-- Past the budget, `repoId` is `null`, with a limitation saying the history was too long to check. Comparison then
-  treats the pair as uncertain (amber), as it already does for a shallow clone (`compare.ts`).
-- A root found once is kept in IndexedDB under GitHub's numeric repository id. A later scan whose first-parent walk
-  reaches a commit already known reuses it.
+- **The walk:**
+  - It starts at the chosen commit and follows only verified first-parent edges: each step's commit is looked up, and
+    its first parent is the next step.
+  - Commits are loaded in pages of 100 through `GET /repos/{o}/{r}/commits?sha=<chosen commit>&per_page=100`. A page
+    only supplies commits; the chain decides which one comes next.
+  - The walk ends at a commit on the chain itself that has no parents. A parentless commit elsewhere in the pages
+    (another root, merged in) is not the answer.
+- **The budget is fixed: 20 pages, about 2,000 commits** (AR-14).
+  - It doesn't depend on anything stored in the browser.
+  - Pages are cached in IndexedDB under (GitHub's repository id, the chosen commit SHA, page number). Those answers
+    never change, so the cache only saves requests. Every page counts against the budget whether it came from the
+    cache or from GitHub.
+  - There are no root shortcuts, so the same commit gives the same `repoId` in every browser.
+- **Past the budget, `repoId` is `null`** (AR-4).
+  - The snapshot format doesn't change, and there is no new limitation kind.
+  - The browser keeps the reason ("history too long to check") as its own metadata next to the saved scan, and shows it.
+  - Comparison treats the pair as uncertain (amber), as it already does for a shallow clone, with §4's neutral wording.
 - GitHub's numeric repository id is kept separately, as browser-side metadata for grouping saved scans. It never
   replaces `repoId`. Neither does the repository's name or the chosen commit.
-- Browser-to-browser and browser-to-command-line comparisons are tested: the same repository, a fork, an unrelated
-  repository and an unknown root.
+- **Tests:**
+  - a cold and a warm cache give the same snapshot;
+  - a merged unrelated history, and several roots;
+  - comparisons browser to browser and browser to command line: the same repository, a fork, an unrelated repository,
+    an unknown root.
+
+**File names (AR-16).** The command line reads git's raw path bytes (`decodePath` in `git.ts`). It leaves out a path
+that isn't valid UTF-8 and records a limitation. GitHub's tree arrives as JSON strings, which can't carry raw bytes.
+
+- No Unicode normalization and no lossy conversion: names are used exactly as GitHub sends them.
+- A name containing U+FFFD (the replacement character), or two entries that end up with the same name, means the tree
+  can't be represented faithfully. The scan stops and says so. The browser never guesses.
+- Step B tests, against real GitHub repositories:
+  - invalid UTF-8 file names;
+  - valid non-ASCII names;
+  - the same name in two Unicode normalization forms (NFC and NFD).
+  
+  The fake GitHub tests carry the same cases, separately from invalid file contents.
 
 **Limits, enforced while streaming (AR-5).** Every limit is checked before memory is allocated, against bytes actually
 received, never against sizes a server declared. Base64 overhead counts.
@@ -210,7 +241,14 @@ received, never against sizes a server declared. Base64 overhead counts.
 
 **Fetching and its failures (AR-8).**
 
-- All requests go to `https://api.github.com` with `Authorization` (GitHub allows this cross-origin).
+- All requests go to `https://api.github.com` (GitHub allows this cross-origin), with `Authorization` when the
+  visitor gave a token.
+- **Without a token** (a public repository only), GitHub allows 60 requests an hour:
+  - The worker uses at most: the repository, the commit, the tree and the identity walk's first pages, within a stated
+    allowance of 40 requests.
+  - Files only by the archive, and only if step A0/B shows the archive works without a token.
+  - If it doesn't, or the allowance would run out, the page asks for a token before starting. It never runs a scan it
+    can't finish.
 - The worker refuses any other destination. The worker's own CSP (`connect-src https://api.github.com`, plus the
   archive host only if step B adopts it) enforces the same.
 - Redirects:
@@ -224,12 +262,19 @@ received, never against sizes a server declared. Base64 overhead counts.
     planned requests plus metadata and retries, and, for a comparison, the second scan.
   - With per-file fetching, a repository with thousands of chosen files can use up an hour's allowance (5,000 with a
     token). The page says so before starting, instead of promising every repository under the file cap.
-- Failures are reported as distinct outcomes:
-  - primary rate limit used up (with its reset time);
-  - secondary throttling (`403`/`429` with `Retry-After`), retried with bounded back-off while time remains;
-  - "this token can't read this repository" (`401`, `403` without rate headers);
-  - not found (`404`);
-  - a network failure, retried twice, then stopped.
+- **Failures are classified by the status, the headers GitHub exposes cross-origin, and a bounded read (at most 4 KB)
+  of GitHub's error message:**
+  - **primary rate limit used up:** `x-ratelimit-remaining` is `0`; the reset time is shown;
+  - **secondary throttling:** `403` or `429` whose message says so, or that carries `Retry-After`. It waits for
+    `Retry-After` when present, otherwise at least one minute (GitHub's documented minimum). It retries at most
+    twice, and only if the time budget and Stop allow;
+  - **permission or authentication:** `401`, or a `403` / `404` whose message says the token lacks access, even when
+    rate headers show allowance left;
+  - **not found:** `404` otherwise;
+  - **anything ambiguous:** one cautious retry, then a plain failure;
+  - **a network failure:** retried twice, then stopped.
+  
+  The error kind reported to `/api/usage` is one of these names, never GitHub's text.
 
 ## 6. The app (`/app/`)
 
@@ -285,22 +330,37 @@ received, never against sizes a server declared. Base64 overhead counts.
 - **The response itself is sandboxed.** The viewer's HTML is served with the header
   `Content-Security-Policy: sandbox allow-scripts`, so it runs in an opaque origin even when opened directly, not only
   inside the app's `<iframe sandbox="allow-scripts">`. Either way it can't read the app's storage, cookies or token.
-- **Its CSP:**
+  The header comes from Pages' static `_headers` file as well as from the middleware, so it is there even on a path
+  the middleware doesn't see (AR-6).
+- **One self-contained HTML file (AR-15),** built like today's offline report (`page.ts`):
+  - the bundled script and the stylesheet are inline;
+  - the fonts are `data:` addresses;
+  - the CSP hashes are computed from the final inline contents, after every build step, by the last step of the build.
+    A test recomputes them from the file as served.
+  
+  Its CSP:
   - `default-src 'none'`;
-  - `script-src` and `style-src` allow only the viewer's own files, named by hash;
-  - `img-src data:`, `font-src` only its own font files, `connect-src 'none'`;
+  - `script-src` and `style-src` only by those hashes;
+  - `img-src data:`, `font-src data:`, `connect-src 'none'`;
   - `base-uri 'none'`, `form-action 'none'`, `object-src 'none'`;
   - `frame-ancestors` limited to the site's own origins.
-  
-  The viewer's script and styles are one self-contained file each: no imports at run time.
-- **The messaging channel:**
-  1. The app creates a `MessageChannel` and sends one of its ends to the frame, once, after the frame's first `load`.
-     That is the only message sent to `*` (an opaque origin can't be named), and it carries no repository data.
-  2. Snapshots and settings then travel only over that channel.
-  3. If the frame loads again (navigated or reloaded), the app closes the channel, rebuilds the frame and sends
-     nothing more to the old one.
-  4. The viewer accepts the port only from `window.parent`, and only once.
-  5. The app accepts messages only on its port, and only the shapes it knows (zod in the core).
+- **The handshake: the viewer starts it, the parent checks it (AR-1).**
+  1. The app makes a fresh random challenge for each frame it creates, and puts it in the frame's address fragment
+     (`/viewer/#c=<challenge>`). The frame's `src` is always that one viewer address.
+  2. The viewer's bootstrap code, before anything else, creates a `MessageChannel`. It sends one end to `window.parent`
+     with `{ kind: "hello", challenge }`, using the exact app origin as the target (a fixed list built into the
+     viewer). If the parent isn't one of those origins, the browser delivers nothing.
+  3. The app accepts the hello only if all of these hold:
+     - it comes from that frame's window;
+     - its origin is `"null"` (opaque);
+     - the challenge matches;
+     - it carries exactly one port;
+     - it is the first hello for that frame.
+     
+     Only then does it send repository data, and only over that port.
+  4. Any later `load` of the frame (navigation, replacement, reload) makes the app close the port, remove the frame
+     and build a new one with a new challenge. A port is never reused for another document.
+  5. Both sides accept only the message shapes they know (zod in the core). The viewer takes data only from its port.
 - **What the sandbox doesn't stop.** A sandboxed frame can still navigate itself, and `connect-src` doesn't cover
   navigation. So escaping stays the main defence, and the viewer never builds a link, form or address out of
   repository text. The privacy notice and this document say the frame is defence in depth, not a guarantee.
@@ -372,10 +432,20 @@ Every response gets these headers:
 | Preview branches | none: no Git integration; deployment is a direct upload of the reviewed branch to production only | — | — | — |
 
 - The middleware keeps a list of allowed hosts (`ALLOWED_HOSTS`) and answers 404 to any other, before anything else.
-- **Step E is accepted only on the deployed site,** with these checks run against each hostname:
+- **Pages must fail closed (AR-6):**
+  - Pages Functions are set to fail closed. If the Functions can't run, nothing is served from the gated paths.
+  - The generated routing file (`_routes.json`) sends every path through the middleware: no exclusions.
+  - The viewer's sandbox header is also set in `_headers` (§7).
+  - Every response from `/app`, `/admin` and `/api` carries `Cache-Control: private, no-store`, so nothing
+    member-specific is served from a shared cache.
+- **Step E is accepted only on the deployed site,** with these checks run against each hostname, and repeated when
+  `undergit.dev` is connected:
   - no assertion;
   - an assertion from another application, or with the wrong issuer;
-  - no email, an expired token, an unknown key.
+  - no email, an expired token, an unknown key;
+  - the production build's real asset addresses requested directly: scripts, the worker, chunks, `index.html`
+    spellings, with and without a trailing slash, and redirects;
+  - the Functions' fail-closed setting confirmed in the project's settings.
 
 **`_middleware.ts`:**
 
@@ -389,7 +459,10 @@ Every response gets these headers:
   - the audience includes `ACCESS_AUD`;
   - it hasn't expired, and `nbf` / `iat` are checked when present;
   - it has an `email` claim. Service tokens and other identities without an email are refused.
-- Then the D1 deny list.
+- Then the D1 deny list (below).
+- On `/admin` (the page and its assets, not only `/api/admin`), the owner check as well: anyone else gets 404.
+- **Emails are compared in one canonical form:** trimmed and lower-cased. That form is used in Access grants, JWT
+  checks, the owner check and D1's keys.
 - Then the headers of §8. CSP per area:
   - **the app:** `default-src 'self'; connect-src 'self' https://api.github.com`, plus the archive host only if step B
     adopts it; `frame-src 'self'; img-src 'self' data:`;
@@ -423,11 +496,28 @@ Every response gets these headers:
 - **Removing someone** happens in this order. Each step's result is shown, and a failed step can be retried:
   1. Their email goes into D1's deny list. From their next request on, the middleware refuses them in this app.
   2. Their email comes off the Access policy, so they can't sign in again.
+  
+  If step 2 fails, the denial stays, and the person shows as "removal pending".
+- **Approving someone (AR-7),** in this order:
+  1. Their email is added to the Access policy, or confirmed to be on it.
+  2. Cloudflare's answer is checked.
+  3. Only then is their D1 denial cleared.
+  
+  If any step fails, the denial stays.
+- **Each person's grant has a state** (`active`, `removing`, `denied`, `approving`) and a version number in D1. Every
+  step is a compare-and-set on that version. So steps can be retried safely, and an approval and a removal of the
+  same person can't finish out of order.
+- **The deny-list read is current and fails closed:**
+  - it reads D1's primary database (no cache, and D1's read replication stays off; if it is ever turned on, the read
+    uses the `first-primary` session option);
+  - a D1 error means the request is refused.
 - **No account-wide revocation.** Cloudflare's "revoke user" ends their sessions in every Access application on the
   account, including the owner's other apps, so it is not used. The deny list does the job for UnderGit alone.
-- **Approving someone:** off the deny list, then onto the policy.
-- The portal says plainly what removal can't do: delete scans already saved in that person's browser, or stop a scan
-  already running there.
+- **What removal controls, plainly stated in the portal:** it stops the person's access to UnderGit's server: pages,
+  APIs, the app's code. It can't:
+  - delete scans already saved in their browser;
+  - stop work in an app page they already have open. That page can still scan with a GitHub token they hold, because
+    GitHub is reached directly.
 
 **`/api/admin/*`** (owner only):
 
@@ -482,8 +572,11 @@ None are in the repository.
     duplicate paths.
   - Repository identity: the same repository, a fork, an unrelated repository, a root past the budget.
 - **GitHub source:**
-  - recorded responses: a truncated tree, a truncated subtree, 401, 403 (a permission failure versus a rate limit),
-    429 with `Retry-After`, 404;
+  - recorded responses: a truncated tree, a truncated subtree, 401, 404;
+  - `403` for a permission failure while rate headers show allowance left;
+  - secondary throttling with `Retry-After` and without it; `429`;
+  - primary exhaustion;
+  - a public repository with no token: the request allowance, and the ask for a token when it won't do;
   - a refused redirect;
   - oversized declarations;
   - each limit of §5, including Stop during download, during unpacking and during analysis.
@@ -504,13 +597,22 @@ None are in the repository.
     download and load.
   - The viewer:
     - opened directly (still sandboxed);
-    - navigated or replaced (the old channel gets nothing more);
-    - forged "ready" and "copy" messages;
-    - trying to read the parent's storage.
+    - replaced before the handshake, during it, and after the first snapshot: the replacement never gets a port or data;
+    - a hello with a wrong challenge, from another window, or a second hello;
+    - forged "copy" messages;
+    - trying to read the parent's storage;
+    - it runs, its styles and fonts load, with no CSP violations and no network requests (AR-15).
   - The hostile fixture and hostile imported snapshots: no script runs, no request leaves.
   - "Forget token" across two tabs; the token gone after closing the tab when unticked.
   - Light, dark and a phone width.
 - **On the deployed site (step E):** the matrix checks of §9 against each hostname.
+- **On the deployed site, before anyone else is let in (step F, AR-7):** a second, approved test identity of the
+  owner's:
+  - signs in;
+  - is removed, and its open session is refused on its next request;
+  - stays refused while the policy update is pending or made to fail;
+  - is approved again, including an approval made to fail (still refused);
+  - the owner's other Access applications are unaffected.
 - **By hand before opening to anyone:** one real private repository of the owner's, scanned on the deployed site, and
   its snapshot compared with the command line's. The result is noted without naming the repository (D-10).
 
@@ -532,13 +634,13 @@ G is done**: the licence, the audit and the privacy notice come before anyone el
 
 | Step | What | Done when |
 |---|---|---|
-| **A0. A fetch check** | In real Chromium: a public repository through the blob API, from a page with the planned CSP; whether the archive redirect is usable | The blob route works; the archive's status is noted |
+| **A0. The rule, then a fetch check** | First `AGENTS.md` is amended (AR-12): the command line stays fully offline; nothing from a scanned repository ever runs; the website's browser code may reach only the GitHub API and UnderGit's own endpoints; its server only the Cloudflare services of §9; ordinary tests stay offline or mocked, and live checks are named as such. Then, in real Chromium: a public repository through the blob API, with and without a token, from a page with the planned CSP; whether the archive redirect is usable | The rule committed; the blob route works; the archive's status, with and without a token, is noted |
 | **A. Golden baseline, then the core split** | Record §4's goldens first. Then `src/core`, `src/node`, the decoder, hash and path helpers, the parser module, compatibility exports, the no-`node:*` test | The goldens and the 274 tests pass unchanged; the core runs a fixture in a Chromium worker |
 | **B. GitHub source** | §5 in full, measured on the owner's real public and private repositories with a token (the owner is asked for one only here) | Parity on all fixtures and archive cases; the measured answer recorded in §5 |
 | **C. The viewer** | §7, built under its real sandbox header, CSP and asset paths from the start | Playwright: the report and compare of every fixture; the isolation tests of §10 |
 | **D. The app** | §6 | Playwright: the full flow against the fake GitHub |
-| **E. The site and server** | Landing, privacy, terms, sample; middleware, `/api/me`, `/api/usage`, `/request-access`; D1; the retention Worker; deploy to `undergit.pages.dev` behind Access, the owner the only person allowed; `AGENTS.md` amended: the command line stays fully offline, and the website's network use is limited to what §5 and §9 list | §9's deployed matrix checks pass; a real scan on the deployed site |
-| **F. The owner portal** | §9's admin APIs and `/admin/`; the Cloudflare permissions and datasets checked first | Approve and remove (with a failed step retried); usage shown; Cloudflare numbers shown or marked unavailable |
+| **E. The site and server** | Landing, privacy, terms, sample; middleware, `/api/me`, `/api/usage`, `/request-access`; D1; the retention Worker; deploy to `undergit.pages.dev` behind Access, Functions failing closed, the owner the only person allowed | §9's deployed matrix checks pass; a real scan on the deployed site |
+| **F. The owner portal** | §9's admin APIs, the grant states and `/admin/`; the Cloudflare permissions and datasets checked first | §10's deployed removal test with a second identity; usage shown; Cloudflare numbers shown or marked unavailable |
 | **G. Audit, licence, open** | The phase 6 audit and fixes; `LICENSE` (AGPL-3.0) and the notices; README; `undergit.dev` connected once bought | Audit fixed; then the owner invites the first people |
 
 ## 13. Response to Codex review 2
@@ -566,6 +668,7 @@ G is done**: the licence, the audit and the privacy notice come before anyone el
 - A Cloudflare API token with §9's permissions, if the session's Cloudflare access lacks them (also through the
   secure form).
 - Verifying their email address in Cloudflare, for request notifications.
+- A second email address of theirs, approved as a test identity for the removal test in step F.
 - Buying `undergit.dev` (D-17).
 - Inviting the first people, and any "merge" (D-6).
 
@@ -588,3 +691,21 @@ The review: `docs/reviews/codex-3/review-1.md`.
 | AR-11. Untrusted input in the app and imports | Yes | §6: text only, nothing in addresses or logs, imported snapshots size-capped and fully validated; §7 bounded copy |
 | AR-12. Order | Yes | §12: A0 added; C under real conditions; owner-only until G; the `AGENTS.md` amendment in step E |
 | AR-13. Smaller contracts | Yes | §4 parser version and the built-in module list; §6 "Forget token" and the 50-scan question; §7 the fragment; §7 what of the interface is not in phase 6 |
+
+## 16. Response to Codex review 3, round 2
+
+The review: `docs/reviews/codex-3/review-2.md`. It marked AR-2, 3, 5, 9, 10, 11 and 13 resolved and agreed with the D1
+deny list instead of account-wide revocation.
+
+| Finding | Where it is answered |
+|---|---|
+| AR-1. Authenticate the channel | §7: the viewer starts the handshake to the exact app origin; a per-frame challenge; the parent checks window, opaque origin, challenge, one port, first hello; a new frame and challenge after any reload; §10 replacement tests |
+| AR-4. Unknown identity and the schema | §5: `repoId` stays nullable, no new limitation kind, the reason kept as browser metadata; §4: the neutral comparison wording as a separate golden-updating commit; the parity exception as its own test |
+| AR-6. Pages fail closed | §9: Functions fail closed, every path routed through the middleware, the viewer header also in `_headers`, `private, no-store`, the owner check on the `/admin` page itself; deployed asset-path checks in step E, repeated for `undergit.dev` |
+| AR-7. The removal lifecycle | §9: approval grants on Access before clearing the denial; versioned grant states with compare-and-set; a primary D1 read that fails closed; one canonical email form; what removal controls stated; §10 the deployed test with a second identity |
+| AR-8. GitHub failures | §5: classification by status, exposed headers and a bounded read of GitHub's message; secondary throttling without `Retry-After` waits at least a minute; permission failures with allowance left; the no-token contract; §10 cases |
+| AR-12. The rule first | §12: `AGENTS.md` amended at the start of A0, before any network use |
+| AR-14. Identity determinism | §5: a fixed budget, only first-parent edges, no root shortcuts, cached pages still counted; §10 cold, warm, merged and several-root tests |
+| AR-15. How the viewer loads | §7: one self-contained HTML file, inline script and styles, `data:` fonts, hashes from the final contents; §10 no CSP violations or requests |
+| AR-16. File names | §5: names used exactly as sent, no normalization; a replacement character or a collision stops the scan; step B tests real cases |
+
