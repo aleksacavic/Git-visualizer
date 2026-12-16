@@ -1,9 +1,10 @@
 // The app's frame for the viewer (docs/architecture.md §7): builds the sandboxed frame with a fresh challenge in its
 // fragment, runs the handshake through FrameGuard, sends the data over the accepted port only, rebuilds the frame
 // when it becomes invalid or doesn't open in time (at most twice, then a "couldn't open" message with a retry
-// button), and handles the viewer's messages: the tab to mirror, and "copy" only right after a user action. Nothing
-// the frame sends is ever put into the page as HTML. Runs in the app page (DOM); step D builds the app around it.
-import { FromViewer, type ShowData, type Tab, type ToViewer } from "../viewer/protocol.ts";
+// button), and handles the viewer's messages: the tab to mirror, the theme chosen in the viewer, and "copy" only right
+// after a user action. It hands the app's theme to each frame it opens. Nothing the frame sends is ever put into the
+// page as HTML. Runs in the app page (DOM).
+import { FromViewer, type ShowData, type Tab, type Theme, type ToViewer } from "../viewer/protocol.ts";
 import { FrameGuard, newChallenge, type Step } from "./viewer-guard.ts";
 
 export type { ShowData };
@@ -15,6 +16,10 @@ export type ViewerFrameOptions = {
   /** Writes the text to the clipboard; called only after a user action in the last few seconds. */
   writeClipboard: (text: string) => Promise<boolean> | boolean;
   onTab?: (tab: Tab) => void;
+  /** The app's theme, handed to each frame once it has the data. */
+  theme?: () => Theme;
+  /** The visitor chose a theme in the viewer's own switch. */
+  onTheme?: (theme: Theme) => void;
   /** A log of what happened (never repository text): for diagnostics and tests. */
   onEvent?: (event: string) => void;
   timeoutMs?: number;
@@ -24,7 +29,7 @@ export type ViewerFrameOptions = {
 };
 
 export class ViewerFrame {
-  private readonly o: Required<Omit<ViewerFrameOptions, "onTab">> & Pick<ViewerFrameOptions, "onTab">;
+  private readonly o: Required<Omit<ViewerFrameOptions, "onTab" | "theme" | "onTheme">> & Pick<ViewerFrameOptions, "onTab" | "theme" | "onTheme">;
   private frame: HTMLIFrameElement | null = null;
   private guard: FrameGuard | null = null;
   private port: MessagePort | null = null;
@@ -52,6 +57,10 @@ export class ViewerFrame {
   setTab(tab: Tab): void {
     if (this.data) this.data = { ...this.data, tab };
     this.port?.postMessage({ kind: "tab", tab } satisfies ToViewer);
+  }
+
+  setTheme(theme: Theme): void {
+    this.port?.postMessage({ kind: "theme", theme } satisfies ToViewer);
   }
 
   destroy(): void {
@@ -106,6 +115,7 @@ export class ViewerFrame {
       clearTimeout(this.timer);
       this.rebuilds = 0; // the limit is on frames that fail to open in a row; this one opened
       this.port.postMessage(this.data);
+      if (this.o.theme) this.port.postMessage({ kind: "theme", theme: this.o.theme() } satisfies ToViewer);
       this.o.onEvent("sent");
     } else if (step === "rebuild") this.rebuild("invalid");
   }
@@ -137,6 +147,7 @@ export class ViewerFrame {
     if (!m.success) return this.o.onEvent("refused-message");
     const msg = m.data;
     if (msg.kind === "tab") this.o.onTab?.(msg.tab);
+    else if (msg.kind === "theme") this.o.onTheme?.(msg.theme);
     else if (msg.kind === "shown" || msg.kind === "refused") this.o.onEvent(msg.kind === "shown" ? "shown" : `refused:${msg.reason}`);
     else if (msg.kind === "copy") {
       const port = this.port;

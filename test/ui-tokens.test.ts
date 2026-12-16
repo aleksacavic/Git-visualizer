@@ -12,6 +12,7 @@ const MEANING = noComments(read("design-system/meaning.css"));
 const COMPONENT = noComments(read("design-system/component.css"));
 const SCREEN = noComments(read("src/report/report.css"));
 const VIEWER = noComments(read("src/web/viewer/viewer.css")); // the viewer's own parts, on top of report.css
+const APP = noComments(read("src/web/app/app.css")); // the app page's own parts, on top of report.css
 const CODE = readdirSync(new URL("../src/report/", import.meta.url)).filter((f) => f.endsWith(".ts") || f.endsWith(".js"))
   .map((f) => read(`src/report/${f}`)).join("\n");
 
@@ -68,6 +69,19 @@ describe("design tokens", () => {
     }
     const widths = new Set([...VIEWER.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1])));
     expect([...widths].sort((a, b) => a - b)).toEqual([760, 1100]);
+  });
+
+  it("the app's stylesheet follows the same rules: tokens only, every one defined, no primitive, the two widths", () => {
+    expect(rawValues(APP)).toEqual([]);
+    expect(APP.match(COLOUR)?.[0]).toBeUndefined();
+    const all = new Set([...declared(PRIMITIVES), ...declared(MEANING), ...declared(COMPONENT)]);
+    for (const v of used(APP)) {
+      expect(v, `app.css reads ${v}`).not.toMatch(/^--(bb|swatch|viz)-/);
+      expect(all.has(v), `app.css reads ${v}, which no layer defines`).toBe(true);
+    }
+    const widths = new Set([...APP.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1])));
+    expect([...widths].sort((a, b) => a - b)).toEqual([760, 1100]);
+    expect(APP).not.toMatch(/url\(/); // the fonts come from the design system's own layer
   });
 
   it("the raw-value check catches what it should (audit P4-10)", () => {

@@ -12,7 +12,7 @@ import { compareParts } from "../../report/draw-compare.ts";
 import { buildMap, type MapGeometry, type MapModel } from "../../report/draw-map.ts";
 import { RULE_FIX, num } from "../../report/labels.ts";
 import { factsOf, findingCard, section } from "../../report/parts.ts";
-import { COMPARE_TABS, REPORT_TABS, checkSnapshot, tabOf, type FromViewer, type ShowData, type Tab } from "./protocol.ts";
+import { COMPARE_TABS, REPORT_TABS, Theme, checkSnapshot, tabOf, type FromViewer, type ShowData, type Tab } from "./protocol.ts";
 import { promptFor } from "./prompt.ts";
 import * as pages from "./pages.ts";
 import { wireMap } from "./map.ts";
@@ -96,6 +96,13 @@ export class View {
     for (const b of root().querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === tab));
     history.replaceState(null, "", `#${tab}`);
     if (tell) this.send({ kind: "tab", tab });
+  }
+
+  /** Applies a theme: the app's (passed on when it changes), or the viewer's own switch, which tells the app. */
+  theme(choice: Theme, tell = true): void {
+    (window as Window & { gvTheme?: { set(c: string): void } }).gvTheme?.set(choice);
+    this.showTheme();
+    if (tell) this.send({ kind: "theme", theme: choice });
   }
 
   copied(ok: boolean): void {
@@ -281,8 +288,8 @@ export class View {
     else if (target) this.open(target);
     else if (el.hasAttribute("data-back")) this.select(this.tab, false);
     else if (theme) {
-      (window as Window & { gvTheme?: { set(c: string): void } }).gvTheme?.set(theme);
-      this.showTheme();
+      const t = Theme.safeParse(theme);
+      if (t.success) this.theme(t.data);
     } else if (el.classList.contains("copy-prompt")) this.copy(el);
   }
 

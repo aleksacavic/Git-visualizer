@@ -20,7 +20,7 @@ export type FakeOptions = {
   /** The hour's allowance: requests count it down, and at 0 GitHub refuses with 403. */
   remaining?: number;
   /** Answers a request before the fake does (failures, throttling); undefined lets the fake answer. */
-  intercept?: (req: FakeRequest, n: number) => Response | Promise<Response> | undefined;
+  intercept?: (req: FakeRequest, n: number) => Response | Promise<Response | undefined> | undefined;
   /** Changes an answer's JSON before it is sent (tampering). */
   tamper?: (req: FakeRequest, body: any) => any;
 };
@@ -99,10 +99,12 @@ export class FakeGitHub {
       const sha = req.query.get("sha") ?? "HEAD";
       const per = Number(req.query.get("per_page") ?? 30);
       const page = Number(req.query.get("page") ?? 1);
-      const lines = this.git(["log", "--format=%H %T %P", sha]).toString("utf8").split("\n").filter(Boolean);
+      const lines = this.git(["log", "-z", "--format=%H %T %P%x1f%an%x1f%aI%x1f%B", sha]).toString("utf8").split("\0").filter(Boolean);
       const rows = lines.slice((page - 1) * per, page * per).map((l) => {
-        const [h, t, ...ps] = l.split(" ").filter(Boolean);
-        return { sha: h, commit: { message: "m", tree: { sha: t, url: "x" } }, parents: ps.map((p) => ({ sha: p, url: "x" })), url: "x" };
+        const [ids = "", name, date, message = ""] = l.split("\x1f");
+        const [h, t, ...ps] = ids.split(" ").filter(Boolean);
+        const author = { name, email: "someone@example.com", date };
+        return { sha: h, commit: { message: message.trimEnd(), author, committer: author, tree: { sha: t, url: "x" } }, parents: ps.map((p) => ({ sha: p, url: "x" })), url: "x" };
       });
       return send(rows);
     }

@@ -52,6 +52,17 @@ slider, folding sections, the map's tools and highlight, a page per thing, "Copy
 changes at 760 and 1100 only (`test/ui-tokens.test.ts`). It adds no token: it reads meaning and component tokens that
 already exist. Its build inlines the same three layers, `report.css` and `viewer.css`, with the fonts as `data:` URLs.
 
+## The website's app (phase 6, step D)
+
+The app page (`src/web/app/app.css`, docs/architecture.md §6) is served with `primitives.css`, `meaning.css`,
+`component.css` and `report.css` before it, as one file (`/app/app.css`); it reuses the report's top bar, theme switch,
+sections, cards, banners and folded detail, and draws its own parts on top: form fields, buttons (a filled primary
+one on `--accent-text`), the commit and saved-scan lists, the progress line, the 50-scan question (a panel over the
+window), the "access removed" notice, and the report screen (a bar, then the viewer's frame filling the window below
+the top bar). Same rules as the viewer, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token it
+reads defined, layout changes at 760 and 1100 only. It adds no token. Its fonts are the design system's files, served
+beside the stylesheet (`/app/fonts/`), since the page's CSP allows fonts from the site only.
+
 ## Fonts
 
 `fonts/`: Bricolage Grotesque 700 (display), Figtree 400 and 600 (text), JetBrains Mono 500 (code), as Latin-subset

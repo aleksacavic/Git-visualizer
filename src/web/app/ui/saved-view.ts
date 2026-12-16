@@ -1,0 +1,66 @@
+// The saved scans on the app page (docs/architecture.md §6): the list (open, download, delete, tick two to compare),
+// and the question asked when a 51st scan would be saved: which one to delete, or not to save the new one. Nothing is
+// deleted without the visitor's say. Names and dates are set as text only.
+import type { SavedMeta } from "./saved.ts";
+import { $, button, el, short, show, when } from "./dom.ts";
+
+export type SavedActions = {
+  open: (m: SavedMeta) => void;
+  download: (m: SavedMeta) => void;
+  remove: (m: SavedMeta) => void;
+  compare: (a: SavedMeta, b: SavedMeta) => void;
+};
+
+function describe(m: SavedMeta): HTMLElement {
+  const notes: string[] = [];
+  if (m.scope !== ".") notes.push(`folder ${m.scope}`);
+  if (m.from === "file") notes.push("loaded from a file");
+  if (m.repoIdReason === "history-too-long") notes.push("first commit unknown: history too long to check");
+  return el("span", { class: "app-item-main" },
+    el("strong", { class: "app-item-title" }, m.fullName),
+    el("span", { class: "app-item-sub" }, el("code", {}, short(m.commitSha)), ` · scanned ${when(m.scannedAt)}`, notes.length ? ` · ${notes.join(" · ")}` : ""));
+}
+
+export function renderSaved(list: SavedMeta[], act: SavedActions): void {
+  const ul = $("saved-list");
+  const compare = $<HTMLButtonElement>("saved-compare");
+  const ticked: SavedMeta[] = [];
+  const boxes = new Map<number, HTMLInputElement>();
+  const update = () => {
+    compare.disabled = ticked.length !== 2;
+  };
+  ul.replaceChildren(...list.map((m) => {
+    const box = el("input", { type: "checkbox", "aria-label": "Tick to compare" }) as HTMLInputElement;
+    boxes.set(m.id, box);
+    box.addEventListener("change", () => {
+      const i = ticked.indexOf(m);
+      if (box.checked && i === -1) ticked.push(m);
+      if (!box.checked && i !== -1) ticked.splice(i, 1);
+      while (ticked.length > 2) boxes.get(ticked.shift()!.id)!.checked = false;
+      update();
+    });
+    return el("li", { class: "app-item", "data-saved": String(m.id) },
+      el("label", { class: "app-tick" }, box), describe(m),
+      el("span", { class: "app-item-actions" }, button("Open", () => act.open(m)), button("Download", () => act.download(m)), button("Delete", () => act.remove(m))));
+  }));
+  if (!list.length) ul.append(el("li", { class: "app-empty" }, "No saved scans yet."));
+  compare.onclick = () => ticked.length === 2 && act.compare(ticked[0]!, ticked[1]!);
+  update();
+}
+
+/** Asks which saved scan to delete to make room: its id, or null for "don't save the new scan". */
+export function askWhichToDelete(list: SavedMeta[]): Promise<number | null> {
+  const box = $("question");
+  return new Promise((resolve) => {
+    const answer = (id: number | null) => {
+      show(box, false);
+      $("question-list").replaceChildren();
+      resolve(id);
+    };
+    $("question-list").replaceChildren(...list.map((m) => el("li", { class: "app-item" }, describe(m),
+      el("span", { class: "app-item-actions" }, button("Delete this one", () => answer(m.id))))));
+    $("question-skip").onclick = () => answer(null);
+    show(box, true);
+    box.scrollIntoView({ block: "start" });
+  });
+}

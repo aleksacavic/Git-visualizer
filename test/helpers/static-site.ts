@@ -10,6 +10,7 @@ export const SITE = "https://undergit.pages.dev";
 
 export type Extra = { type: string; headers: Record<string, string>; body: string | Buffer };
 export type Served = { url: string; status: number; frame: string };
+export type Answer = { status: number; headers: Record<string, string>; body: string | Buffer };
 
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
 
@@ -36,6 +37,8 @@ export class StaticSite {
   readonly refused: string[] = [];
   /** Called before each response: "hang" never answers; a promise holds the answer until it settles. */
   delay: ((url: URL) => Promise<void> | "hang" | void) | null = null;
+  /** Answers some addresses itself (the mocked /api/* of step D's tests); undefined lets the static files answer. */
+  dynamic: ((url: URL, req: any) => Promise<Answer | undefined> | Answer | undefined) | null = null;
   private readonly rules: ReturnType<typeof parseHeaders>;
 
   constructor(dist: string, extra: Record<string, Extra> = {}) {
@@ -73,7 +76,7 @@ export class StaticSite {
       const wait = this.delay?.(url);
       if (wait === "hang") return;
       if (wait) await wait;
-      const r = this.respond(url.pathname);
+      const r = (await this.dynamic?.(url, req)) ?? this.respond(url.pathname);
       let frame = "";
       try {
         frame = req.frame().url();

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UnderGit</title>
+<script src="/app/theme.js"></script>
+<link rel="stylesheet" href="/app/app.css">
+<script type="module" src="/app/app.js"></script>
+</head>
+<body>
+<header class="top-bar"><div class="top-bar-inner">
+  <span class="monogram" aria-hidden="true">gv</span><span class="top-title">UnderGit</span>
+  <span class="app-who" id="who"></span>
+  <div class="segmented" role="group" aria-label="Theme"><button type="button" data-theme-choice="system">Auto</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button></div>
+</div></header>
+
+<div class="app-stopped" id="stopped" hidden><p class="app-stopped-text" id="stopped-text" role="alert"></p></div>
+
+<div class="app-question" id="question" hidden><div class="app-question-inner">
+  <div class="banner banner-amber"><div>
+    <p><strong>You have 50 saved scans, the most this browser keeps.</strong> To save the new scan, delete one below, or don't save it. Nothing is deleted without your say.</p>
+    <ul class="app-list" id="question-list"></ul>
+    <p class="app-actions"><button type="button" class="app-button" id="question-skip">Don't save the new scan</button></p>
+  </div></div>
+</div></div>
+
+<main class="main app-main" id="home" hidden>
+  <section class="section" id="connect">
+    <div class="section-head"><h2>Scan a GitHub repository</h2>
+      <p class="lead">Paste a repository's link. The scan runs in this browser: the files come straight from GitHub and are analysed here.</p></div>
+    <div class="card app-form" id="connect-form">
+      <label class="app-field"><span class="app-label">Repository link</span>
+        <input class="app-input" id="link" type="text" inputmode="url" placeholder="https://github.com/owner/repository" spellcheck="false" autocomplete="off" required></label>
+      <label class="app-field"><span class="app-label">GitHub token <span class="muted">(needed for a private repository, and for all but the smallest public ones)</span></span>
+        <input class="app-input" id="token" type="password" spellcheck="false" autocomplete="off"></label>
+      <div class="app-row">
+        <label class="app-check"><input type="checkbox" id="remember"> Remember on this device</label>
+        <button type="button" class="app-button" id="forget">Forget token</button>
+      </div>
+      <p class="note">Unless you tick "Remember on this device", the token is kept only in this tab's memory and is gone when you close it. It is sent only to GitHub (api.github.com), never to UnderGit.</p>
+      <details class="more"><summary>How to make a read-only token</summary><div class="more-body">
+        <ol class="app-steps">
+          <li>On GitHub, open <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong>, and choose <strong>Generate new token</strong>.</li>
+          <li>Give it a name and a short expiry date (30 days is plenty).</li>
+          <li>Under <strong>Repository access</strong>, choose <strong>Only select repositories</strong> and pick the ones to scan.</li>
+          <li>Under <strong>Permissions → Repository permissions</strong>, set <strong>Contents</strong> to <strong>Read-only</strong>. GitHub adds <strong>Metadata: Read-only</strong> by itself. Nothing else is needed.</li>
+          <li>Generate the token, copy it, and paste it above.</li>
+        </ol>
+        <p class="note">A read-only token limited to a few repositories can't change anything, and stops working on its expiry date.</p>
+      </div></details>
+      <p class="app-actions"><button type="button" class="app-button app-button-primary" id="find">Find commits</button></p>
+      <p class="app-message" id="connect-message" role="alert"></p>
+    </div>
+  </section>
+
+  <section class="section" id="pick" hidden>
+    <div class="section-head"><h2>Pick commits</h2><p class="lead" id="pick-repo"></p></div>
+    <div class="card app-form">
+      <div class="app-row">
+        <label class="app-field app-grow"><span class="app-label">Branch or commit</span><input class="app-input" id="ref" type="text" spellcheck="false" autocomplete="off"></label>
+        <button type="button" class="app-button" id="show-commits">Show commits</button>
+      </div>
+      <p class="note">Tick one commit to scan it, or two to compare them.</p>
+      <ul class="app-list" id="commits"></ul>
+      <p class="app-actions"><button type="button" class="app-button app-button-primary" id="scan" disabled>Scan</button><button type="button" class="app-button" id="compare" disabled>Compare</button></p>
+      <p class="app-message" id="pick-message" role="alert"></p>
+    </div>
+  </section>
+
+  <section class="section" id="scanning" hidden>
+    <div class="card app-form"><p class="app-progress" id="progress" role="status">Starting…</p>
+      <p class="app-actions"><button type="button" class="app-button" id="stop">Stop</button></p></div>
+  </section>
+
+  <section class="section" id="saved">
+    <div class="section-head"><h2>Saved scans</h2>
+      <p class="lead">Kept in this browser only. Clearing this browser's data for the site deletes them, so download any you want to keep.</p></div>
+    <ul class="app-list" id="saved-list"></ul>
+    <p class="app-actions">
+      <button type="button" class="app-button" id="saved-compare" disabled>Compare the two ticked</button>
+      <label class="app-button app-file">Load a snapshot.json<input type="file" id="load" accept=".json,application/json"></label>
+    </p>
+    <p class="app-message" id="saved-message" role="alert"></p>
+  </section>
+</main>
+
+<div class="app-report" id="report" hidden>
+  <div class="app-report-bar">
+    <button type="button" class="app-button" id="back">Back</button>
+    <span class="app-report-title" id="report-title"></span>
+    <span class="app-report-note" id="report-note"></span>
+    <label class="app-compare-with" id="compare-with-box" hidden><span class="app-label">Compare with</span><select class="app-input" id="compare-with"></select></label>
+    <button type="button" class="app-button" id="compare-with-go" hidden>Compare</button>
+    <button type="button" class="app-button" id="download">Download snapshot</button>
+  </div>
+  <div class="app-frame" id="frame"></div>
+</div>
+</body>
+</html>

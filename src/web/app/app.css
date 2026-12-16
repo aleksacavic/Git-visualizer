@@ -1,0 +1,74 @@
+/* The app page's own parts (docs/architecture.md §6), on top of the report's stylesheet (src/report/report.css), whose
+ * top bar, theme switch, sections, cards, banners and folded detail it reuses: the forms, buttons, lists, the progress
+ * line, the 50-scan question, the "access removed" notice, and the report screen with the viewer's frame filling the
+ * window below the bar. Tokens only, as in report.css (design-system/README.md): no raw colour, size, timing or font,
+ * and no primitive. test/ui-tokens.test.ts checks it. Layout changes at the report's two widths only, 760 and 1100. */
+
+.app-who { margin-left: auto; font: var(--type-small); color: var(--text-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.app-main .section:first-child { margin-top: var(--space-8); }
+
+/* Forms */
+.app-form { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--reading-width); }
+.app-field { display: flex; flex-direction: column; gap: var(--space-1-5); }
+.app-grow { flex: 1; min-width: 0; }
+.app-label { font: var(--type-small-strong); }
+.app-input { font: var(--type-body); color: var(--text); background: var(--page-background); border: var(--border-strong); border-radius: var(--radius-control); min-height: var(--target-min); padding: 0 var(--space-3); min-width: 0; }
+select.app-input { min-height: var(--control-compact); font: var(--type-small); }
+.app-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.app-check { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--type-small); cursor: pointer; min-height: var(--target-min); }
+.app-check input, .app-tick input { accent-color: var(--accent-text); }
+.app-steps { margin: 0 0 var(--space-3); padding-left: var(--space-6); display: flex; flex-direction: column; gap: var(--space-2); font: var(--type-reading); }
+.app-message { margin: 0; font: var(--type-reading); color: var(--text); }
+.app-message:empty { display: none; }
+.app-progress { margin: 0; font: var(--type-reading); font-variant-numeric: tabular-nums; }
+
+/* Buttons */
+.app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
+.app-button { display: inline-flex; align-items: center; justify-content: center; font: var(--type-small-strong); color: var(--link); background: var(--chip-background); border: var(--chip-border); border-radius: var(--radius-pill); min-height: var(--control-compact); padding: 0 var(--space-3); cursor: pointer; white-space: nowrap; }
+.app-button[hidden] { display: none; }
+.app-button:hover { box-shadow: var(--state-layer-hover); }
+.app-button:disabled { color: var(--text-quiet); cursor: default; box-shadow: none; }
+.app-button-primary { color: var(--page-background); background: var(--accent-text); border-color: var(--accent-text); }
+.app-button-primary:disabled { color: var(--text-quiet); background: var(--chip-background); border: var(--chip-border); }
+.app-file input { position: absolute; width: 0; height: 0; opacity: 0; }
+.app-file:focus-within { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+
+/* Lists: commits, saved scans, the question */
+.app-list { margin: 0 0 var(--space-4); padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.app-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--panel-background); box-shadow: var(--panel-shadow); border-radius: var(--panel-radius); }
+.app-tick { display: inline-flex; align-items: center; min-height: var(--target-min); cursor: pointer; }
+.app-item-main { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; flex: 1; }
+.app-item-title { font: var(--type-small-strong); overflow-wrap: anywhere; }
+.app-item-sub { font: var(--type-caption); color: var(--text-quiet); overflow-wrap: anywhere; }
+.app-item-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; }
+.app-empty { font: var(--type-reading); color: var(--text-quiet); }
+
+/* The 50-scan question and the "access removed" notice */
+.app-question { position: fixed; top: var(--top-bar-height); left: 0; right: 0; bottom: 0; overflow-y: auto; z-index: var(--z-top-bar); background: var(--page-background); padding: var(--space-6) var(--gutter); }
+.app-question[hidden] { display: none; }
+.app-question-inner { max-width: var(--page-max-width); margin: 0 auto; }
+.app-question .app-item { box-shadow: none; }
+.app-stopped { max-width: var(--page-max-width); margin: var(--space-12) auto; padding: 0 var(--gutter); }
+.app-stopped-text { margin: 0; font: var(--type-title); letter-spacing: var(--track-title); }
+
+/* The report screen: a bar, then the viewer's frame filling the rest of the window */
+.app-report { position: fixed; top: var(--top-bar-height); left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; background: var(--page-background); }
+.app-report[hidden] { display: none; }
+.app-report-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--gutter); border-bottom: var(--border-hairline); }
+.app-report-title { font: var(--type-small-strong); overflow-wrap: anywhere; min-width: 0; }
+.app-report-note { font: var(--type-caption); color: var(--text-quiet); flex: 1; min-width: 0; }
+.app-compare-with { display: inline-flex; align-items: center; gap: var(--space-2); }
+.app-compare-with[hidden] { display: none; }
+.app-frame { flex: 1; min-height: 0; }
+.viewer-frame { display: block; width: 100%; height: 100%; border: 0; }
+.viewer-failed { max-width: var(--page-max-width); margin: var(--space-12) auto; padding: 0 var(--gutter); font: var(--type-reading); }
+
+@media (max-width: 1100px) {
+  .app-report-note { flex-basis: 100%; }
+}
+
+@media (max-width: 760px) {
+  .app-item { flex-wrap: wrap; }
+  .app-item-actions { flex-basis: 100%; }
+  .app-who { display: none; }
+}

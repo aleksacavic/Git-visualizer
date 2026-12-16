@@ -42,6 +42,7 @@ function receive(view: View, raw: unknown): void {
   const msg = parsed.data;
   if (msg.kind === "tab") return view.select(Tab.parse(msg.tab), false);
   if (msg.kind === "copied") return view.copied(msg.ok);
+  if (msg.kind === "theme") return view.theme(msg.theme, false);
   view.show(msg);
 }
 

@@ -146,7 +146,7 @@ Rules:
   outside files to fetch is step B's.
 - **The parser:** ts-morph's bundled TypeScript (6.0.2) loads in a module worker in Chromium, so no separate
   `typescript` is pinned for the browser. `src/core/ts.ts` imports it from `ts-morph`, so the bundle carries ts-morph's
-  wrapper too (about 12 MB unminified); slimming it is step D's.
+  wrapper too (about 12 MB unminified); slimmed in step D (§6 "As built": 4.6 MB minified).
 - **Hashing speed:** the TypeScript SHA-1 hashes about 130 MB/s against node:crypto's 1 GB/s. Commit scans take blob
   ids from git; a working-tree scan of the full 512 MB read budget would take a few seconds longer.
 - `test/audit-phase-5-sparse.test.ts` mocks `src/git.ts`, which the command line no longer imports (it uses
@@ -466,6 +466,69 @@ CSP (§9). One public repository (UnderGit's own), no token.
   Nothing that names the repository is sent. These counts come from the browser, so they can be faked: they are for
   the owner's picture of use, never for billing or limits.
 
+**As built in step D, where it differs from the above or adds to it:**
+
+- **Where it is.** `src/web/app/`: `main.ts` (the page: connect, pick, scan, report, saved scans), `index.html`,
+  `app.css`, `worker.ts` (the scan worker) and `scan-protocol.ts`; platform-free `link.ts` (the pasted link),
+  `commits.ts` (the Pick list), `snapshot-file.ts` (load and download), `usage.ts` (the usage body); the page's DOM parts
+  in `ui/` (`api.ts`, `token.ts`, `saved.ts`, `saved-view.ts`, `report.ts`, `scan-runner.ts`, `dom.ts`). `npm run build`
+  (`src/web/build/build.ts`, `app.ts`) writes `dist/app/` (`index.html`, `app.js`, `worker.js`, `app.css`, `theme.js`,
+  `fonts/`) and adds the app's rules to `dist/_headers`.
+- **The policies.** `/app/`: `default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'
+  https://api.github.com; img-src 'self' data:; font-src 'self'; worker-src 'self'; frame-src
+  https://undergit.pages.dev/viewer/ https://undergit.dev/viewer/; object-src 'none'; base-uri 'none'; form-action
+  'none'; frame-ancestors 'none'`. Both origins' viewer are named because a static `_headers` file can't vary by host;
+  the app always frames the viewer on its own origin. `/app/worker.js`: `default-src 'none'; connect-src
+  https://api.github.com`. Every `/app/*` response: `nosniff`, the referrer policy, HSTS, `noindex`,
+  `Cache-Control: private, no-store`, and a Permissions-Policy that allows `clipboard-write` for the page itself only
+  (for "Copy as a prompt") and refuses `clipboard-read`. No rule sets a header twice for one address. The page has no
+  inline script or style; the fonts are files under `/app/fonts/`, not `data:` addresses.
+- **The worker's size.** The worker imports TypeScript from the file ts-morph itself bundles
+  (`src/web/build/ts-browser.js`, aliased for `ts-morph` in the worker's build only), without ts-morph's wrapper: 4.6 MB
+  minified instead of 8.1 MB. The same module as the command line's (`test/app-units.test.ts`), and the built worker's
+  snapshot matches the command line's byte for byte (`test/app.test.ts`). The page's script (about 160 KB: zod and the
+  snapshot schema) never carries the parser; the build fails if it does.
+- **One worker per job.** A scan or a comparison is one job in a fresh worker, ended when the job is done, on Stop, on
+  "Forget token" (in this tab or another), or past the page's own limit (3 minutes per scan plus one for the analyses).
+  The two scans of a comparison share the identity walk's pages in memory, and the first keeps in hand as many requests
+  as it plans for itself (`reserveRequests` may now be a function of the scan's own plan), so the pair is refused
+  before any file if both wouldn't fit. Snapshots come back as UTF-8 JSON in transferred buffers.
+- **The Pick list** is read by the page itself, not the worker, through the same request layer (`github/client.ts`:
+  only api.github.com, no redirects, the token only in `Authorization`): two requests, the repository and the 30 most
+  recent commits of the branch or commit typed in (the default branch first). There is no list of branches: a text box
+  takes a branch or a commit. A commit's message (first line, at most 200 characters) and author are shown as text.
+- **The token box is not in a form,** so no form submission invites a browser's password manager; whether a browser
+  still offers to save it is untested. "Forget token" in another tab arrives as a `storage` event on a separate key
+  (`undergit-forget:<email>`), and a cleared localStorage counts as forgetting. The remembered token is under
+  `undergit-token:<email>`. If `/api/me` can't be read, the app doesn't start ("couldn't check your sign-in"), since the
+  token and the saved scans are filed under the email.
+- **Saved scans.** Every finished scan is saved, and so is a loaded file (named by the snapshot's `repoName`, with no
+  GitHub id). A scan of the same repository, commit, scope and settings replaces the older one instead of adding a copy.
+  At 50, the question covers the window (also over a report) and lists every saved scan with "Delete this one", or
+  "Don't save the new scan". IndexedDB holds two stores (`meta`, `snapshots`), so the list doesn't read every snapshot.
+  "Since the last scan" is the newest other saved scan of the same repository (GitHub's id, else `repoId`) at another
+  commit. A comparison can be started from two ticked commits, two ticked saved scans, or "Compare with" a saved scan of
+  the same repository while a report is shown.
+- **The theme** is handed over both ways: the app sends `{ kind: "theme" }` once a frame has its data and whenever the
+  app's switch changes; the viewer's own switch sends it back, and the app applies and remembers it (the sandboxed
+  viewer can't). The viewer's protocol gained these two messages.
+- **Usage:** `files` is the snapshot's inventory count (both sides for a comparison), `bytes` the bytes received from
+  GitHub (0 for a comparison of saved scans), `ms` the job's time; a failure carries the error kind (`stopped` for
+  Stop, `unexpected` for anything outside the list). The body has exactly `kind`, `errorKind`, `files`, `bytes`, `ms`.
+- **Tests** (`npm test`, Chromium at the production origin through Playwright's routing, `dist/_headers` applied,
+  `/api/*` mocked, the fake GitHub at the real `api.github.com`): `test/app.test.ts` (the headers; link to report, the
+  snapshot the command line's; tab in the address both ways; theme both ways; the clipboard written by the app and not
+  readable by it; a comparison; Stop ending the worker; 401, 404 and the used-up allowance as plain messages;
+  `not_approved` from `/api/me` and from `/api/usage`; a phone width, light and dark; only the site and api.github.com
+  reached, no CSP violation, no token elsewhere); `test/app-storage.test.ts` (the token in memory only, never stored,
+  gone with the tab; remembered under the email; "Forget token" across two tabs stopping a running scan; unticking;
+  "since the last scan" and "compare with"; download and load, tampered and oversized files refused; the 50-scan
+  question both ways); `test/app-units.test.ts` (the link, the usage body, the file checks, the Pick list, the
+  comparison's reserve, the theme messages, the headers). The design-token test covers `app.css`.
+- **Untested here:** a real GitHub token and private repository through the app (step B's measurement, still waiting on
+  the owner), browsers other than Chromium, a real browser's password manager and clipboard prompts, and the deployed
+  site's Access cookie on `/api/*` (step E).
+
 ## 7. The report: the viewer (`/viewer/`)
 
 **Isolation, and what it does and doesn't do (AR-1).**
@@ -622,7 +685,7 @@ direction-control characters) move to `src/core/report`. They are used by both t
 - **Not yet, and why:** search and pages in the comparison view (later in phase 6, with the app); a page per API route
   (the snapshot has no route facts) and which secrets an edge function reads (not in the snapshot): both need new
   rules; dragging boxes and "tidy up" (as planned); the app's clipboard writing, its address mirroring the tab and its
-  theme passed to the viewer (step D); the landing page's sample (step E).
+  theme passed to the viewer (built in step D, §6 "As built"); the landing page's sample (step E).
 
 ## 8. Security
 

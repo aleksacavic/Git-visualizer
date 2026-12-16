@@ -42,8 +42,11 @@ export type GitHubScanOptions = {
   limits?: Partial<Limits> | undefined;
   /** The scan's time, for `scannedAt`. */
   now?: (() => Date) | undefined;
-  /** Requests to keep in hand for what comes after this scan (a comparison's second scan). */
-  reserveRequests?: number | undefined;
+  /**
+   * Requests to keep in hand for what comes after this scan (a comparison's second scan): a number, or a function of
+   * this scan's own planned file requests, for a second scan expected to be about as large.
+   */
+  reserveRequests?: number | ((planned: number) => number) | undefined;
   /** History pages kept in memory between two scans of one page's work (§5); never stored. */
   history?: HistoryCache | undefined;
   /** Progress: counts only, never a name or a path. */
@@ -164,7 +167,9 @@ export async function gatherGitHub(opts: GitHubScanOptions): Promise<GitHubGathe
   let planned = 0;
   for (const size of [...plan.values(), ...outsideOids.values()]) planned += size;
   if (planned > limits.contentBytes) throw limitError("content-bytes", `This commit's files to analyse come to more than the browser's ${Math.round(limits.contentBytes / 1048576)} MB limit.`);
-  const margin = (n: number) => n + Math.ceil(n / 50) + 2 + (opts.reserveRequests ?? 0);
+  const r = opts.reserveRequests ?? 0;
+  const reserve = Math.max(0, Math.ceil(typeof r === "function" ? r(plan.size + outsideOids.size) : r));
+  const margin = (n: number) => n + Math.ceil(n / 50) + 2 + reserve;
   client.ensureAllowance(margin(plan.size + outsideOids.size));
 
   progress({ phase: "history", done: 0, total: 1 });

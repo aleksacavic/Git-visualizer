@@ -11,6 +11,10 @@ export const COMPARE_TABS = ["overview", "changes", "files"] as const;
 export const Tab = z.enum(["overview", "map", "supabase", "code", "files", "changes"]);
 export type Tab = z.infer<typeof Tab>;
 
+/** The theme the visitor chose: the app hands it to the viewer, and the viewer's own switch hands it back. */
+export const Theme = z.enum(["system", "light", "dark"]);
+export type Theme = z.infer<typeof Theme>;
+
 /** The challenge the app puts in the frame's fragment (`#c=…`): 32 random bytes, base64url. */
 export const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 /** "Copy as a prompt": at most 20 KB of text, counted in UTF-8 bytes. */
@@ -24,6 +28,7 @@ export const ToViewer = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("compare"), a: z.unknown(), b: z.unknown(), tab: Tab.nullable() }),
   z.strictObject({ kind: z.literal("tab"), tab: Tab }),
   z.strictObject({ kind: z.literal("copied"), ok: z.boolean() }),
+  z.strictObject({ kind: z.literal("theme"), theme: Theme }),
 ]);
 export type ToViewer = z.infer<typeof ToViewer>;
 /** What the app shows in a frame: a report (with the previous scan of the same repository, if any) or a comparison. */
@@ -37,6 +42,7 @@ export const FromViewer = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("tab"), tab: Tab }),
   z.strictObject({ kind: z.literal("shown") }),
   z.strictObject({ kind: z.literal("refused"), reason: z.enum(["invalid", "too-large"]) }),
+  z.strictObject({ kind: z.literal("theme"), theme: Theme }),
 ]);
 export type FromViewer = z.infer<typeof FromViewer>;
 
