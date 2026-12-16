@@ -5,6 +5,13 @@ import { ts } from "ts-morph";
 
 export type KeyKind = "publishable" | "anon" | "secret" | "service_role" | "unknown";
 export type KeyEvidence = "literal-prefix" | "env-name" | "unknown";
+/** Whether the key itself reaches a browser bundle: a literal or a public-prefixed variable does; others don't. */
+export type Exposure = "bundled" | "server-only" | "unknown";
+/** [kind, evidence, exposure, the environment variable's name when it came from one]. */
+export type KeyInfo = [KeyKind, KeyEvidence, Exposure, string | null];
+/** Environment variables bundlers put into browser code (D-8): Next, Vite, SvelteKit/Astro, Expo, CRA, Nuxt, Gatsby. */
+const PUBLIC_ENV = /^(NEXT_PUBLIC_|VITE_|PUBLIC_|EXPO_PUBLIC_|REACT_APP_|NUXT_PUBLIC_|GATSBY_)/;
+const NONE: KeyInfo = ["unknown", "unknown", "unknown", null];
 const KEY_RANK: Record<KeyKind, number> = { unknown: 0, publishable: 1, anon: 2, secret: 3, service_role: 4 };
 
 export function unwrap(e: ts.Expression): ts.Expression {
@@ -24,14 +31,14 @@ export function literal(e: ts.Expression | undefined): string | null {
 export type Lookup = (name: string) => [ts.Expression, ts.SourceFile] | null;
 
 /** The auth-helpers factories take the key as a `supabaseKey` option, in any object argument. */
-export function optionKey(args: ts.NodeArray<ts.Expression>, sf: ts.SourceFile, lookup: Lookup): [KeyKind, KeyEvidence] {
+export function optionKey(args: ts.NodeArray<ts.Expression>, sf: ts.SourceFile, lookup: Lookup): KeyInfo {
   for (const a of args) {
     const x = unwrap(a);
     if (!ts.isObjectLiteralExpression(x)) continue;
     const p = x.properties.find((q) => ts.isPropertyAssignment(q) && (ts.isIdentifier(q.name) || ts.isStringLiteral(q.name)) && q.name.text === "supabaseKey");
     if (p && ts.isPropertyAssignment(p)) return classifyKey(p.initializer, sf, lookup);
   }
-  return ["unknown", "unknown"];
+  return NONE;
 }
 
 /**
@@ -40,8 +47,8 @@ export function optionKey(args: ts.NodeArray<ts.Expression>, sf: ts.SourceFile, 
  * followed through enclosing scopes, object-literal constants and named imports from local files; of `a ?? b`,
  * `a || b` and `c ? a : b` the most powerful kind wins. The value itself is never kept.
  */
-export function classifyKey(arg: ts.Expression | undefined, sf: ts.SourceFile, lookup: Lookup = () => null, depth = 0): [KeyKind, KeyEvidence] {
-  const none: [KeyKind, KeyEvidence] = ["unknown", "unknown"];
+export function classifyKey(arg: ts.Expression | undefined, sf: ts.SourceFile, lookup: Lookup = () => null, depth = 0): KeyInfo {
+  const none = NONE;
   if (!arg || depth > 5) return none;
   const x = unwrap(arg);
   const again = (e: ts.Expression, file = sf) => classifyKey(e, file, file === sf ? lookup : () => null, depth + 1);
@@ -50,10 +57,10 @@ export function classifyKey(arg: ts.Expression | undefined, sf: ts.SourceFile, l
   const lit = literal(x) ?? (ts.isTemplateExpression(x) ? x.head.text : null);
   if (lit !== null) {
     const k = literalKind(lit);
-    return k === "unknown" ? none : [k, "literal-prefix"];
+    return k === "unknown" ? none : [k, "literal-prefix", "bundled", null];
   }
   const env = envName(x);
-  if (env !== null) return named(env);
+  if (env !== null) return named(env, PUBLIC_ENV.test(env) ? "bundled" : "server-only", env);
   if (ts.isIdentifier(x)) {
     const decl = findInScope(x, x.text);
     if (decl?.initializer) {
@@ -66,7 +73,7 @@ export function classifyKey(arg: ts.Expression | undefined, sf: ts.SourceFile, l
         if (inner[0] !== "unknown") return inner;
       }
     }
-    return named(x.text);
+    return named(x.text, "unknown", null);
   }
   if (ts.isPropertyAccessExpression(x)) {
     const obj = unwrap(x.expression);
@@ -79,17 +86,17 @@ export function classifyKey(arg: ts.Expression | undefined, sf: ts.SourceFile, l
         if (inner[0] !== "unknown") return inner;
       }
     }
-    return named(x.name.text);
+    return named(x.name.text, "unknown", null);
   }
   return none;
 }
 
-function named(name: string): [KeyKind, KeyEvidence] {
+function named(name: string, exposure: Exposure, env: string | null): KeyInfo {
   const k = nameKind(name);
-  return k === "unknown" ? ["unknown", "unknown"] : [k, "env-name"];
+  return k === "unknown" ? NONE : [k, "env-name", exposure, env];
 }
 
-function worst(a: [KeyKind, KeyEvidence], b: [KeyKind, KeyEvidence]): [KeyKind, KeyEvidence] {
+function worst(a: KeyInfo, b: KeyInfo): KeyInfo {
   return KEY_RANK[b[0]] > KEY_RANK[a[0]] ? b : a;
 }
 
@@ -109,10 +116,11 @@ function literalKind(v: string): KeyKind {
   return "unknown";
 }
 
-/** SUPABASE_SERVICE_ROLE_KEY → service_role, SUPABASE_SECRET_KEY → secret, …_PUBLISHABLE_KEY, …_ANON_KEY. */
+/** SUPABASE_SERVICE_ROLE_KEY and SUPABASE_SERVICE_KEY → service_role, SUPABASE_SECRET_KEY → secret, …_PUBLISHABLE_KEY, …_ANON_KEY. */
 export function nameKind(name: string): KeyKind {
   const n = name.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (n.includes("servicerole")) return "service_role";
+  if (n.includes("service") && n.includes("key")) return "service_role"; // SUPABASE_SERVICE_KEY (D-8)
   if (n.includes("secret")) return "secret";
   if (n.includes("publishable")) return "publishable";
   if (n.includes("anon")) return "anon";

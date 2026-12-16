@@ -6,7 +6,7 @@ import { ts } from "ts-morph";
 import type { Context, Evidence, Fact, FileEntry, Relationship } from "../schema.ts";
 import { categoryOf, languageOf } from "./classify.ts";
 import { lineOf, type Parsed } from "./parse.ts";
-import { classifyKey, findDecl, literal, optionKey, unwrap } from "./supabase-keys.ts";
+import { classifyKey, findDecl, literal, optionKey, unwrap, type Exposure } from "./supabase-keys.ts";
 import { clientBindings, exportedClients, factoryCalls, factoryOf, importsOf, isGuarded, type Creation, type FileInfo } from "./supabase-clients.ts";
 export { isSupabaseSpecifier } from "./supabase-clients.ts";
 
@@ -39,6 +39,8 @@ export type SupabaseCode = {
   clients: (Fact & { kind: "supabase.client" })[];
   /** Clients created inside getServerSideProps and the like: server code, whatever the file's context. */
   serverOnlyClients: Set<string>;
+  /** Per client: whether its key reaches the browser bundle, and the environment variable it came from. */
+  keyExposure: Map<string, { exposure: Exposure; env: string | null }>;
   /** Files whose own marker keeps them out of the browser bundle: `'use server'` or `import "server-only"`. */
   guardedFiles: Set<string>;
   accesses: (Fact & { kind: "supabase.table-access" | "supabase.bucket-access" })[];
@@ -92,6 +94,7 @@ export function analyseSupabase(input: SupabaseInput): SupabaseCode {
 
   const clients: SupabaseCode["clients"] = [];
   const serverOnlyClients = new Set<string>();
+  const keyExposure: SupabaseCode["keyExposure"] = new Map();
   const guardedFiles = new Set<string>();
   for (const info of files) {
     const calls = creations.get(info.path);
@@ -106,12 +109,13 @@ export function analyseSupabase(input: SupabaseInput): SupabaseCode {
     const counts = new Map<string, number>();
     for (const { node, factory } of calls) {
       const args = node.arguments ?? ts.factory.createNodeArray<ts.Expression>();
-      const [keyKind, keyEvidence] = KEY_SECOND.has(factory) ? classifyKey(args[1], info.sf, lookup) : optionKey(args, info.sf, lookup);
+      const [keyKind, keyEvidence, exposure, env] = KEY_SECOND.has(factory) ? classifyKey(args[1], info.sf, lookup) : optionKey(args, info.sf, lookup);
       const tuple = `${info.path}:${enclosingName(node)}:${factory}`;
       const n = (counts.get(tuple) ?? 0) + 1;
       counts.set(tuple, n);
       const id = `supabase.client:${tuple}#${n}`;
       if (inNextServerFunction(node)) serverOnlyClients.add(id);
+      keyExposure.set(id, { exposure, env });
       clients.push({ id, kind: "supabase.client", data: { file: info.path, keyKind, keyEvidence }, evidence: [{ file: info.path, line: lineOf(info.sf, node) }] });
     }
   }
@@ -237,7 +241,7 @@ export function analyseSupabase(input: SupabaseInput): SupabaseCode {
     }
   }
 
-  return { clients, serverOnlyClients, guardedFiles, accesses, buckets, rpcs, invokes, relationships: [...rels.values()], unresolved: [...unresolved].sort() };
+  return { clients, serverOnlyClients, keyExposure, guardedFiles, accesses, buckets, rpcs, invokes, relationships: [...rels.values()], unresolved: [...unresolved].sort() };
 }
 
 /**

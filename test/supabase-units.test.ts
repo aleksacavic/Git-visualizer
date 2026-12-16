@@ -90,7 +90,7 @@ describe("Supabase keys", () => {
       ts.forEachChild(n, visit);
     };
     visit(sf);
-    return classifyKey(arg, sf);
+    return classifyKey(arg, sf).slice(0, 2);
   };
   const jwt = (role: string) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role })).toString("base64url")}.c2ln`;
 

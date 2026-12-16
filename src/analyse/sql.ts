@@ -344,9 +344,16 @@ export function readMigrations(files: { path: string; text: string | null }[]): 
         // none, every table that exists by then.
         const affected = new Set<TableState>([...inner.matchAll(new RegExp(BODY_TABLE, "giu"))].map((x) => named(x[1]!)));
         if (/\bEXECUTE\b/i.test(inner) || affected.size === 0) for (const t of tables.values()) affected.add(t);
+        // D-8: one that only creates or drops policies leaves RLS on or off as it was; only the policy count is unknown.
+        const switchesRls = /ROW\s+LEVEL\s+SECURITY/i.test(inner);
         for (const t of affected) {
           t.evidence.push(ev);
-          makeUnknown(t, `A DO block in ${f.path} changes RLS or policies in a way gitviz can't follow.`);
+          if (switchesRls) makeUnknown(t, `A DO block in ${f.path} changes RLS or policies in a way gitviz can't follow.`);
+          else {
+            t.policiesUnknown = true;
+            const why = `A DO block in ${f.path} creates or drops policies in a way gitviz can't follow.`;
+            if (!t.unknowns.includes(why)) t.unknowns.push(why);
+          }
         }
       }
     }

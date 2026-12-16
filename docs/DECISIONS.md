@@ -62,3 +62,30 @@ No CI. No per-PR review rounds. One independent audit per phase (`docs/audits/`)
 `gitviz compare <a> <b>` takes snapshot files or commits (hash, branch or tag), and `gitviz commits` lists recent
 commits to choose from. Connecting to GitHub by URL stays out of v0.1: the owner clones once, then everything is
 local.
+
+## D-8 · Supabase rules from the phase 3 audit (2026-12-16)
+
+Asked as four questions after the phase 3 audit (`docs/audits/phase-3.md`, P3-3, P3-16, P3-17, P3-20). The owner chose,
+for each:
+
+> Key names: "Yes, count them (Recommended)"
+
+Names with "service" and "key" in them (`VITE_SUPABASE_SERVICE_KEY`, `serviceKey`) count as `service_role`.
+
+> Key severity: "Split by prefix (Recommended)"
+
+`SB-KEY-BROWSER` is `fail`, high, when the key really reaches the browser bundle: a literal key, or an environment
+variable with a public prefix (`NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`, `EXPO_PUBLIC_`, `REACT_APP_`, `NUXT_PUBLIC_`, `GATSBY_`). A non-public name in browser code is
+undefined there: `warn`, medium, titled "server key referenced in browser code".
+
+> Policy DO: "Keep RLS state (Recommended)"
+
+A `DO` block that only creates or drops policies (no `ROW LEVEL SECURITY` in it) keeps the table's on/off state; only
+its policy count becomes unknown.
+
+> Spec rules: "Approve all three (Recommended)"
+
+1. A browser-read table whose RLS can't be told gets an `SB-RLS-BROWSER` finding with status `unknown`, not silence.
+2. Each `supabase/` folder in a repository is its own project, with its own database.
+3. Files marked `'use server'` or importing `server-only` are exempt from `SB-KEY-BROWSER`, even when imported into
+   browser code.

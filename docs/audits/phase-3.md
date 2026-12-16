@@ -298,3 +298,44 @@ None of these has an entry in `docs/DECISIONS.md`; the last entry is D-7. CLAUDE
 - **Supabase's recommended event trigger that auto-enables RLS** (`rls_auto_enable`) would leave later tables `undeclared`, giving warnings where RLS is actually on. That errs safe but adds noise.
 - **Keys defined in another file** (`import { KEY } from "./env"`) are classified only by the local name. A neutral name like `SUPABASE_KEY` hides a service_role value.
 - **`addEvidence` in `supabase-facts.ts`** searches the relationship list linearly for each call, so a repository with very many `functions.invoke` calls could get slow (quadratic). I didn't measure it.
+
+---
+
+## Fixes (2026-12-16)
+
+The report above is verbatim. Every finding got a test in `test/audit-phase-3.test.ts` that failed before its fix,
+except where noted. Commits: 1ee4ca6 (everything that needed no owner decision), then the commit that adds this
+section (the owner's D-8 answers: P3-3's names, P3-16, P3-17, P3-20).
+
+| Finding | Fix |
+|---|---|
+| P3-1 (P0) | A DO block's text is its dollar-quoted bodies plus its plain strings. One that runs `EXECUTE`, or names no table, makes every table existing by then `unknown`. Names in `format(… %I …)` are no longer read as tables. Fixture 04's DO block was rewritten as a static one, so it no longer passes through the unsafe rule. |
+| P3-2 (P0) | `CREATE FUNCTION`/`PROCEDURE` whose body touches RLS or policies (or calls such a routine) is remembered. A later call of it in a statement or DO block makes every existing table `unknown`. An event trigger running one makes every table created after it `unknown`. |
+| P3-3 (P0) | Keys are followed through `?? / || / ?:` (most powerful wins), `process.env["X"]`, `Deno.env.get`, object-literal constants, enclosing scopes and named imports from local files. Template literals are told by their first part. D-8: names with "service" and "key" count as `service_role`. |
+| P3-4 (P0) | A secret client in any file a browser-side file imports directly is flagged, whatever the creating file's own context. `'use server'` files and files importing `server-only` are exempt (D-8, rule 3). Fixture 03 was restructured so its shared case is reached only through `lib/shared-data.ts`. |
+| P3-5 (P1) | A workspace package whose manifest declares `@supabase/*` counts as a Supabase specifier, so browser code using its client is read. |
+| P3-6 (P1) | Each `supabase/` folder is its own project and database (D-8, rule 2). Its ids are `supabase.table:<prefix>/supabase:<key>`. A file that belongs to no single project gets `unknown` tables with a reason. |
+| P3-7 (P1) | Migrations that are skipped, excluded, symlinked (in both modes; `Outside.symlinks` is new) or Git LFS pointers make every table existing by then `unknown`. |
+| P3-8 (P1) | Code inside `getServerSideProps`, `getStaticProps` and `getStaticPaths` is server code: its clients are never flagged, and its accesses have context `server`. |
+| P3-9 (P1) | Finding refs include the chain of files the browser context came through, so compare says "no longer detected" when one of them wasn't analysed. |
+| P3-10 (P2) | Compare looks only at a finding's files inside the scanned scope. |
+| P3-11 (P2) | Only names a client file binds to a client are clients. |
+| P3-12 (P2) | Only source-category files make edge functions; `tests/`, `_shared/` and `import_map` are not functions. |
+| P3-13 (P2) | Edge function ids carry their project prefix, so they can't collide. |
+| P3-14 (P2) | Titles shorten names to 200 characters. |
+| P3-15 (P2) | A scoped scan leaves out invokes of functions outside the scope, and reports limitations only for files inside it. |
+| P3-16 (P2) | D-8: `fail`, high only when the key ships to the browser (a literal, or an env var with a public prefix); a non-public env name is `warn`, medium, "A server key is referenced in … code", with the variable in the unknowns. Fixture 03's leak now uses `NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY`, so its comment is true. |
+| P3-17 (P2) | D-8: a DO block that only creates or drops policies keeps `enabled`; only the policy count becomes `unknown`. |
+| P3-18 (P2) | `SET search_path`/`set_config`/`RESET` and `DROP SCHEMA` are followed. Quoted identifiers are kept verbatim, `U&"…"` names decoded and Unicode letters allowed. Only top-level files of `supabase/migrations/` are migrations. `UNLOGGED` tables are no longer skipped as temporary. |
+| P3-19 (P2) | An unrecognised literal has `keyEvidence: "unknown"`. |
+| P3-20 (P2) | The owner decided all three rules, recorded as D-8 in `docs/DECISIONS.md`. |
+| P3-21 (P2) | A test proves that a JWT key's value never reaches the snapshot. **This test passed before any change**, so it adds coverage, not a fix. Fixtures 02 and 03 list their key values in `mustNotContain`. Compare tests cover resolved versus no longer detected for the Supabase findings. The boundary cases are covered by the P3-4, P3-5, P3-6 and P3-8 tests. |
+| Suspected: `require()`/`import()` clients | Confirmed and fixed: both are found. |
+| Suspected: auth-helpers `supabaseKey` | Confirmed and fixed: the option is classified. |
+| Suspected: LFS migrations in commit mode | Confirmed and fixed: a pointer is unreadable, so its tables are `unknown`. |
+| Suspected: `rls_auto_enable` event trigger | Event triggers that touch RLS make later tables `unknown` rather than `undeclared`. That is still noise, but now it is honest. |
+| Suspected: keys from another file | Confirmed and fixed (see P3-3). |
+| Suspected: quadratic `addEvidence` | Relationships are kept in a Map. Not measured. |
+
+Untested here: real Next.js and Vite builds. What ships to the bundle is inferred from naming conventions, not from
+running a bundler.

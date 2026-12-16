@@ -8,7 +8,7 @@ The tool scans a repository on your machine. It never executes the code and neve
 session, to see what changed.
 
 > Status: phases 1 (inventory, compare), 2 (project facts, contexts, import graph) and 3 (Supabase: clients, keys,
-> table/bucket access, RLS from migrations) are built; phase 3's independent audit is next. The HTML report arrives in
+> table/bucket access, RLS from migrations) are built and independently audited. The HTML report arrives in
 > phase 4. See `docs/04-v0.1-spec.md`.
 
 ```bash

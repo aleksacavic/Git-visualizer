@@ -151,17 +151,24 @@ function keyFindings(code: SupabaseCode, contextOf: Map<string, string | null>, 
     const via = imports.filter((r) => r.to?.type === "file" && r.to.path === file && r.from.type === "file" && isBrowserSide(contextOf.get(r.from.path)));
     if (!isBrowserSide(ctx) && via.length === 0) continue;
     const browser = ctx === "browser" || via.some((r) => r.from.type === "file" && contextOf.get(r.from.path) === "browser");
+    // D-8: a key read from a variable without a public prefix is undefined in the browser bundle: wrong, not leaked.
+    const { exposure, env } = code.keyExposure.get(c.id) ?? { exposure: "unknown", env: null };
+    const shipped = exposure !== "server-only";
+    const kindName = keyKind === "service_role" ? "service_role" : "secret";
     const refs = uniqueRefs([{ type: "fact", id: c.id }, ...(isBrowserSide(ctx) ? chain(file) : [{ type: "file" as const, path: file }]), ...via.flatMap((r) => (r.from.type === "file" ? chain(r.from.path) : []))]);
     out.push({
       id: `SB-KEY-BROWSER:${c.id.slice("supabase.client:".length)}`,
       ruleId: "SB-KEY-BROWSER",
-      status: browser ? "fail" : "warn",
-      confidence: browser ? "high" : "medium",
-      title: `A ${keyKind === "service_role" ? "service_role" : "secret"} key is used in ${browser ? "browser" : "shared"} code (${short(file)})`,
+      status: browser && shipped ? "fail" : "warn",
+      confidence: browser && shipped ? "high" : "medium",
+      title: shipped ? `A ${kindName} key is used in ${browser ? "browser" : "shared"} code (${short(file)})` : `A server key is referenced in ${browser ? "browser" : "shared"} code (${short(file)})`,
       refs,
       relationshipIds: via.map((r) => r.id),
       evidence: [...c.evidence, ...via.flatMap((r) => r.evidence)],
-      unknowns: browser ? [] : ["This file is reached from browser code and from server code; whether the browser bundle keeps the key depends on how it is built."],
+      unknowns: [
+        ...(shipped ? [] : [`${short(env ?? "The variable")} has no public prefix (NEXT_PUBLIC_, VITE_…), so it is undefined in the browser bundle: the code is wrong, but the ${kindName} key itself is not shipped.`]),
+        ...(browser ? [] : ["This file is reached from browser code and from server code; whether the browser bundle keeps the key depends on how it is built."]),
+      ],
     });
   }
   return out;

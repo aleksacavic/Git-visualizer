@@ -298,5 +298,26 @@ export default function Orders() { return null; }\n`,
     });
     expect(rlsOf(s, "supabase.table:public.orders")).toMatchObject({ enabled: "unknown" });
   });
-});
 
+  it("P3-3 (D-8): names with \"service\" and \"key\" are service_role keys", () => {
+    const s = scanCommit({ "package.json": VITE, "src/c.ts": `${CLIENT}export const c = createClient("u", import.meta.env.VITE_SUPABASE_SERVICE_KEY);\n` });
+    expect(s.facts.find((f) => f.kind === "supabase.client")?.data).toMatchObject({ keyKind: "service_role", keyEvidence: "env-name" });
+    expect(s.findings.map((f) => [f.ruleId, f.status])).toEqual([["SB-KEY-BROWSER", "fail"]]);
+  });
+
+  it("P3-16 (D-8): a key that really ships fails; a server-only env name in browser code is a warning", () => {
+    const shipped = scanCommit({ "package.json": VITE, "src/c.ts": `${CLIENT}export const c = createClient("u", import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY);\n` });
+    expect(shipped.findings.map((f) => [f.status, f.confidence])).toEqual([["fail", "high"]]);
+    const unshipped = scanCommit({ "package.json": VITE, "src/c.ts": `${CLIENT}export const c = createClient("u", process.env.SUPABASE_SERVICE_ROLE_KEY!);\n` });
+    expect(unshipped.findings.map((f) => [f.status, f.confidence, f.title])).toEqual([["warn", "medium", "A server key is referenced in browser code (src/c.ts)"]]);
+    expect(unshipped.findings[0]!.unknowns.join(" ")).toContain("SUPABASE_SERVICE_ROLE_KEY");
+  });
+
+  it("P3-17 (D-8): a DO block that only creates policies keeps the table's RLS on; only the count becomes unknown", () => {
+    expect(tables([`create table orders (id int); alter table orders enable row level security;
+      do $$ begin if not exists (select 1 from pg_policies where policyname = 'p') then
+        create policy p on orders using (true); end if; end $$;`])).toEqual({ "public.orders": ["yes", null] });
+    expect(tables([`create table a (id int); alter table a disable row level security;
+      do $$ begin execute 'create policy p on ' || 'a' || ' using (true)'; end $$;`])).toEqual({ "public.a": ["no", null] });
+  });
+});
