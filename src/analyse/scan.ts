@@ -3,11 +3,19 @@
 import { createHash } from "node:crypto";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { findRoot, headCommit, repoIdOf, resolveCommit } from "../git.ts";
-import { Snapshot } from "../schema.ts";
+import { Snapshot, type Fact, type Finding, type Limitation } from "../schema.ts";
 import { ANALYSER_VERSION, RULESET_VERSION, SCHEMA_VERSION } from "../version.ts";
 import { gatherCommit, gatherWorkingTree, type GatherOptions } from "./files.ts";
 import { buildInventory } from "./inventory.ts";
+import { assignContexts } from "./context.ts";
+import { buildGraph, findCycles } from "./graph.ts";
+import { Resolver } from "./imports.ts";
 import { collectLimitations } from "./limitations.ts";
+import { packageFacts } from "./packages.ts";
+import { parseCodeFiles } from "./parse.ts";
+import { projectFileFacts } from "./project-files.ts";
+import { cycleFindings, DEFAULT_LARGE_FILE_LINES, largeFileFindings } from "./rules.ts";
+import { findWorkspaces } from "./workspaces.ts";
 
 export type ScanOptions = {
   dir: string;
@@ -18,10 +26,12 @@ export type ScanOptions = {
   outputDirs?: string[];
   maxFileBytes?: number;
   maxFiles?: number;
+  /** Source files longer than this many lines get a LARGE-FILE warning. */
+  largeFileLines?: number;
   now?: Date;
 };
 
-export const DEFAULTS = { maxFileBytes: 1024 * 1024, maxFiles: 100_000 } as const;
+export const DEFAULTS = { maxFileBytes: 1024 * 1024, maxFiles: 100_000, largeFileLines: DEFAULT_LARGE_FILE_LINES } as const;
 export const OUTPUT_DIR = ".gitviz";
 
 export function scan(opts: ScanOptions): Snapshot {
@@ -50,8 +60,30 @@ export function scan(opts: ScanOptions): Snapshot {
     gathered = gatherWorkingTree(root, baseCommitSha, includeUntracked, gather);
   }
 
+  const largeFileLines = opts.largeFileLines ?? DEFAULTS.largeFileLines;
   const inventory = buildInventory(gathered.files);
-  const limitations = collectLimitations(gathered.skipped.map((s) => ({ kind: s.kind, example: s.path })));
+  const contents = new Map(gathered.files.map((f) => [f.path, f.content]));
+  const contentOf = (path: string) => contents.get(path) ?? null;
+  const limits: { kind: Limitation["kind"]; example: string }[] = gathered.skipped.map((s) => ({ kind: s.kind, example: s.path }));
+
+  // Project facts (phase 2).
+  const workspaces = findWorkspaces(inventory);
+  const pkg = packageFacts(workspaces, contentOf);
+  const parsed = parseCodeFiles(inventory, contentOf);
+  const graph = buildGraph(parsed, new Resolver(inventory, contentOf));
+  const contexts = assignContexts({ inventory, parsed, workspaces, frameworksByWorkspace: pkg.frameworksByWorkspace, edges: graph.runtime });
+  const unparsed = new Set([...pkg.unparsed, ...[...parsed.values()].filter((p) => p.unparsed).map((p) => p.path)]);
+  for (const f of inventory) {
+    if (unparsed.has(f.path)) f.status = "unparsed";
+    const c = contexts.get(f.path);
+    if (c && f.context !== null) f.context = c;
+  }
+  for (const path of [...unparsed].sort()) limits.push({ kind: "unparsed", example: path });
+  for (const path of graph.dynamic) limits.push({ kind: "dynamic-import", example: path });
+
+  const facts: Fact[] = [...pkg.facts, ...projectFileFacts(inventory, contentOf)];
+  const findings: Finding[] = [...cycleFindings(findCycles(graph.eager), graph.relationships), ...largeFileFindings(inventory, largeFileLines)];
+  const limitations = collectLimitations(limits);
 
   const snapshot = {
     schemaVersion: SCHEMA_VERSION,
@@ -65,16 +97,20 @@ export function scan(opts: ScanOptions): Snapshot {
       dirty: gathered.dirty,
       includesUntracked: includeUntracked,
       scope,
-      configHash: configHash({ scope, includeUntracked, maxFileBytes: gather.maxFileBytes, maxFiles: gather.maxFiles }),
+      configHash: configHash({ scope, includeUntracked, maxFileBytes: gather.maxFileBytes, maxFiles: gather.maxFiles, largeFileLines }),
       scannedAt: (opts.now ?? new Date()).toISOString(),
     },
     inventory,
-    facts: [],
-    relationships: [],
-    findings: [],
+    facts: byId(facts),
+    relationships: graph.relationships,
+    findings: byId(findings),
     limitations,
   };
   return Snapshot.parse(snapshot);
+}
+
+function byId<T extends { id: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 function normaliseScope(scope: string): string {

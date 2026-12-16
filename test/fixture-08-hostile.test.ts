@@ -28,6 +28,8 @@ describe("fixture 08: hostile repository", () => {
       "package.json": JSON.stringify({ name: "hostile", scripts: { postinstall: `touch ${marker}` } }),
       "vite.config.js": `require("fs").writeFileSync(${JSON.stringify(marker)}, "x");\n`,
       "src/broken.ts": "export const = ;{{\n",
+      "src/escape.ts": `import "../../../../../../etc/passwd";\nimport x from "@out/secret";\nexport default x;\n`,
+      "tsconfig.json": JSON.stringify({ extends: "../../../../outside.json", compilerOptions: { paths: { "@out/*": ["../../../../*"] } } }),
       [MARKUP_NAME]: "export {};\n",
       "big.js": Buffer.alloc(1_500_000, "a"),
       ".gitattributes": "* filter=evil\n",
@@ -72,6 +74,18 @@ describe("fixture 08: hostile repository", () => {
       expect(big.contentHash).toBe(repo.git("rev-parse", "HEAD:big.js"));
       expect(s.limitations.find((l) => l.kind === "too-large")).toEqual({ kind: "too-large", count: 1, examples: ["big.js"] });
       expect(computeMetrics(s.inventory).conversion.uncountedFiles).toBe(1);
+    }
+  });
+
+  it("marks malformed TypeScript unparsed and never resolves an import outside the repository", () => {
+    for (const s of [commitSnap, treeSnap]) {
+      expect(s.inventory.find((f) => f.path === "src/broken.ts")?.status).toBe("unparsed");
+      expect(s.limitations.find((l) => l.kind === "unparsed")?.examples).toContain("src/broken.ts");
+      const fromEscape = s.relationships.filter((r) => r.from.type === "file" && r.from.path === "src/escape.ts");
+      expect(fromEscape.map((r) => [r.id, r.certainty, r.to])).toEqual([
+        ["imports:src/escape.ts:../../../../../../etc/passwd", "unresolved", null],
+        ["imports:src/escape.ts:@out/secret", "unresolved", null],
+      ]);
     }
   });
 

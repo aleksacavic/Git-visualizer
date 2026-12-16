@@ -1,0 +1,5 @@
+{
+  // Comments and trailing commas are allowed in tsconfig files.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "strict": true, },
+}

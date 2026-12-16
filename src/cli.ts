@@ -12,10 +12,12 @@ import type { Snapshot } from "./schema.ts";
 const USAGE = `gitviz: what's inside a TS/JS + Supabase repository, and what changed.
 
   gitviz scan [dir] [--commit <ref>] [--scope <subdir>] [--out <folder>] [--include-untracked]
+              [--large-file-lines <n>]
       Scan the working tree (default) or one commit. Writes <folder>/snapshot.json
-      (default folder: <repo>/.gitviz/<date-time>).
+      (default folder: <repo>/.gitviz/<date-time>). Source files over <n> lines
+      (default 400) are flagged as large.
 
-  gitviz compare <a> <b> [--repo <dir>] [--out <folder>] [--allow-unrelated]
+  gitviz compare <a> <b> [--repo <dir>] [--out <folder>] [--allow-unrelated] [--large-file-lines <n>]
       Compare two states. Each of <a> and <b> is a snapshot.json file or a commit
       (hash, branch or tag) of the repository in --repo (default: the current folder).
 
@@ -72,8 +74,15 @@ function metricsLines(m: Metrics): string[] {
   ];
 }
 
+function largeFileLines(a: Parsed): number | undefined {
+  const v = a.options.get("large-file-lines");
+  if (v === undefined) return undefined;
+  if (!/^[1-9][0-9]{0,6}$/.test(v)) throw new UsageError("--large-file-lines needs a whole number from 1 to 9999999.");
+  return Number(v);
+}
+
 function cmdScan(argv: string[]): void {
-  const a = parseArgs(argv, ["include-untracked"], ["commit", "scope", "out"]);
+  const a = parseArgs(argv, ["include-untracked"], ["commit", "scope", "out", "large-file-lines"]);
   if (a.positionals.length > 1) throw new UsageError("scan takes at most one folder.");
   const dir = resolve(a.positionals[0] ?? ".");
   const root = findRoot(dir);
@@ -84,22 +93,25 @@ function cmdScan(argv: string[]): void {
     scope: a.options.get("scope"),
     includeUntracked: a.flags.has("include-untracked"),
     outputDirs: [out],
+    largeFileLines: largeFileLines(a),
   });
   const file = join(out, "snapshot.json");
   writeJson(file, snapshot);
   console.log(`gitviz scan · ${snapshot.source.repoName} · ${describeSource(snapshot.source)}`);
   for (const l of metricsLines(computeMetrics(snapshot.inventory))) console.log(l);
+  console.log(`Facts: ${snapshot.facts.length} · imports: ${snapshot.relationships.length} · findings: ${snapshot.findings.length}`);
+  for (const f of snapshot.findings) console.log(`  ${f.status.toUpperCase()} ${f.ruleId}: ${f.title}`);
   for (const l of snapshot.limitations) console.log(`Not analysed (${l.kind}): ${l.count}`);
   console.log(`Snapshot: ${file}`);
 }
 
-function loadSide(arg: string, repoDir: string, outputDirs: string[]): Snapshot {
+function loadSide(arg: string, repoDir: string, outputDirs: string[], lines: number | undefined): Snapshot {
   if (arg.endsWith(".json") && existsSync(arg) && statSync(arg).isFile()) return readSnapshot(arg);
-  return scan({ dir: repoDir, commit: arg, outputDirs });
+  return scan({ dir: repoDir, commit: arg, outputDirs, largeFileLines: lines });
 }
 
 function cmdCompare(argv: string[]): void {
-  const a = parseArgs(argv, ["allow-unrelated"], ["repo", "out"]);
+  const a = parseArgs(argv, ["allow-unrelated"], ["repo", "out", "large-file-lines"]);
   if (a.positionals.length !== 2) throw new UsageError("compare needs two snapshots or commits.");
   const [left = "", right = ""] = a.positionals;
   const repoDir = resolve(a.options.get("repo") ?? ".");
@@ -110,8 +122,8 @@ function cmdCompare(argv: string[]): void {
     base = repoDir;
   }
   const out = resolve(a.options.get("out") ?? join(base, OUTPUT_DIR, `compare-${stamp()}`));
-  const A = loadSide(left, repoDir, [out]);
-  const B = loadSide(right, repoDir, [out]);
+  const A = loadSide(left, repoDir, [out], largeFileLines(a));
+  const B = loadSide(right, repoDir, [out], largeFileLines(a));
   const cmp = compareSnapshots(A, B);
   if (cmp.compatibility.level === "red" && !a.flags.has("allow-unrelated"))
     throw new Error(`${cmp.compatibility.reasons.join(" ")} Add --allow-unrelated to compare them anyway.`);
