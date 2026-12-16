@@ -1,6 +1,6 @@
 # UnderGit architecture: the command line and the website (phase 6)
 
-Status: draft for Codex's approval (D-18), revised after rounds 1 and 2 of review 3 (§15, §16). Once approved, phase 6 is built as written here. A change of direction
+Status: draft for Codex's approval (D-18), revised after rounds 1 to 3 of review 3 (§15 to §17). Once approved, phase 6 is built as written here. A change of direction
 while building is recorded here, in the same commit as the code.
 
 What the website is and why: `docs/06-public-site-plan.md` (D-16, D-17, D-18). This document says how it is built.
@@ -132,10 +132,11 @@ Rules:
 1. **Before any refactoring,** the current command line records golden outputs:
    - the snapshots, the offline reports and the comparisons;
    - with a fixed scan time and controlled repository identities;
-   - for the 8 fixtures and the audit cases, in commit, working-tree, scoped, sparse, filtered, binary, invalid UTF-8,
+   - for the 8 fixtures and the synthetic regression cases already in `test/`, in commit, working-tree, scoped, sparse, filtered, binary, invalid UTF-8,
      BOM, size-limit and skipped-file variants.
    
-   They are committed in `test/golden/`.
+   They are committed in `test/golden/`. Goldens come only from public fixtures and synthetic cases. Nothing from the
+   owner's private repositories is ever committed (D-10, AR-19).
 2. **The refactored command line** must reproduce them byte for byte.
 3. **The browser** must then reproduce the command line's commit snapshots byte for byte, through a fake GitHub that
    serves the fixture's git objects. The only fields allowed to differ are `source.repoName` (the command line uses
@@ -164,6 +165,14 @@ A `GitHubSource` in `src/web/app/github.ts`, used inside the scan worker.
   - If a non-recursive answer is itself truncated, or the walk passes its budget, the scan fails with a message. A
     partial tree is never shown as a complete scan.
   - Submodules (`commit` entries) and symlinks are recorded as the command line records them.
+  - **The tree is checked against git itself (AR-16).**
+    - From the entries GitHub returned, the worker rebuilds every git tree object byte for byte: git's order, each
+      mode as git stores it (`40000` for a folder), each name as UTF-8, each object id.
+    - It hashes them bottom-up and checks each folder's id and the root's against the commit's tree SHA.
+    - If GitHub changed any name in any way (a replacement character, normalization, or a different valid name), the
+      ids don't match and the scan stops: "this repository's file names can't be read faithfully in a browser".
+    - This also covers a name that isn't valid UTF-8: the command line leaves such a path out with a limitation, while
+      the browser declines the whole scan. It never analyses a renamed file.
 - **The files:** two transports. Either way, each file is checked against the tree.
   - **(a) per file**, the default: `GET /repos/{o}/{r}/git/blobs/{sha}` (base64), 6 at a time. These are git's own
     bytes.
@@ -191,9 +200,9 @@ A `GitHubSource` in `src/web/app/github.ts`, used inside the scan worker.
     (another root, merged in) is not the answer.
 - **The budget is fixed: 20 pages, about 2,000 commits** (AR-14).
   - It doesn't depend on anything stored in the browser.
-  - Pages are cached in IndexedDB under (GitHub's repository id, the chosen commit SHA, page number). Those answers
-    never change, so the cache only saves requests. Every page counts against the budget whether it came from the
-    cache or from GitHub.
+  - **Nothing from the walk is stored (AR-17).** Only the commit ids and their parents' ids are kept, in memory, for
+    the length of the scan, and for the second scan of a comparison started from the same page. They are dropped
+    afterwards. Every page counts against the budget, whether it was just fetched or still in memory.
   - There are no root shortcuts, so the same commit gives the same `repoId` in every browser.
 - **Past the budget, `repoId` is `null`** (AR-4).
   - The snapshot format doesn't change, and there is no new limitation kind.
@@ -202,7 +211,7 @@ A `GitHubSource` in `src/web/app/github.ts`, used inside the scan worker.
 - GitHub's numeric repository id is kept separately, as browser-side metadata for grouping saved scans. It never
   replaces `repoId`. Neither does the repository's name or the chosen commit.
 - **Tests:**
-  - a cold and a warm cache give the same snapshot;
+  - a first scan and a repeat scan in the same page give the same snapshot;
   - a merged unrelated history, and several roots;
   - comparisons browser to browser and browser to command line: the same repository, a fork, an unrelated repository,
     an unknown root.
@@ -211,14 +220,16 @@ A `GitHubSource` in `src/web/app/github.ts`, used inside the scan worker.
 that isn't valid UTF-8 and records a limitation. GitHub's tree arrives as JSON strings, which can't carry raw bytes.
 
 - No Unicode normalization and no lossy conversion: names are used exactly as GitHub sends them.
-- A name containing U+FFFD (the replacement character), or two entries that end up with the same name, means the tree
-  can't be represented faithfully. The scan stops and says so. The browser never guesses.
+- A name containing U+FFFD (the replacement character), two entries with the same name, or a rebuilt tree whose id
+  doesn't match (above) means the tree can't be represented faithfully. The scan stops and says so. The browser
+  never guesses.
 - Step B tests, against real GitHub repositories:
   - invalid UTF-8 file names;
   - valid non-ASCII names;
   - the same name in two Unicode normalization forms (NFC and NFD).
   
-  The fake GitHub tests carry the same cases, separately from invalid file contents.
+  The fake GitHub tests carry the same cases, separately from invalid file contents. They also cover one name quietly
+  changed into another valid, unique name with its blob id still correct, which the tree check must catch.
 
 **Limits, enforced while streaming (AR-5).** Every limit is checked before memory is allocated, against bytes actually
 received, never against sizes a server declared. Base64 overhead counts.
@@ -358,9 +369,22 @@ received, never against sizes a server declared. Base64 overhead counts.
      - it is the first hello for that frame.
      
      Only then does it send repository data, and only over that port.
-  4. Any later `load` of the frame (navigation, replacement, reload) makes the app close the port, remove the frame
-     and build a new one with a new challenge. A port is never reused for another document.
-  5. Both sides accept only the message shapes they know (zod in the core). The viewer takes data only from its port.
+  4. **When a hello counts.** The viewer sends its hello from its inline script, which runs before the document's
+     `load` event. So the app accepts a hello only before it has seen that frame's first `load`. From then on:
+     - a hello is refused;
+     - any further `load` (navigation, replacement, reload) makes the app close the port, remove the frame and build a
+       new one with a new challenge.
+     
+     A port is never reused for another document. A replacement document that somehow learned the challenge still
+     arrives after the first `load` and is refused.
+  5. **Only the viewer can be in the frame (AR-1),** a rule of the deployment that step E checks on each hostname:
+     - the app's `frame-src` names only `/viewer/` on the site's own origins;
+     - `/viewer/` is served directly: no redirect, no rewrite to another page, no fallback page, nothing a user
+       supplies;
+     - nothing else is served under `/viewer/`.
+     
+     If a browser or Pages can't keep this, the viewer moves to an origin of its own with the same rules.
+  6. Both sides accept only the message shapes they know (zod in the core). The viewer takes data only from its port.
 - **What the sandbox doesn't stop.** A sandboxed frame can still navigate itself, and `connect-src` doesn't cover
   navigation. So escaping stays the main defence, and the viewer never builds a link, form or address out of
   repository text. The privacy notice and this document say the frame is defence in depth, not a guarantee.
@@ -465,7 +489,8 @@ Every response gets these headers:
   checks, the owner check and D1's keys.
 - Then the headers of §8. CSP per area:
   - **the app:** `default-src 'self'; connect-src 'self' https://api.github.com`, plus the archive host only if step B
-    adopts it; `frame-src 'self'; img-src 'self' data:`;
+    adopts it; `frame-src` only the viewer's exact address on the site's own origins (AR-1), for example
+    `frame-src https://undergit.pages.dev/viewer/`; `img-src 'self' data:`;
   - **the scan worker's script** (`/app/worker.js`), with its own CSP: `connect-src https://api.github.com`, plus the
     archive host if adopted;
   - **the viewer:** the response-level `sandbox allow-scripts` policy of §7.
@@ -493,20 +518,36 @@ Every response gets these headers:
 
 - **Emails only, no whole domains.** The portal refuses domain entries, so no one can still be let in by a domain rule
   after their email is removed.
-- **Removing someone** happens in this order. Each step's result is shown, and a failed step can be retried:
-  1. Their email goes into D1's deny list. From their next request on, the middleware refuses them in this app.
-  2. Their email comes off the Access policy, so they can't sign in again.
+- **D1 says who should be in; the Access policy is made to match it (AR-7).**
+  - UnderGit has one Access policy of its own, "UnderGit members", used by no other application. Its include list
+    holds one email rule per person, the owner's included.
+  - Each person has a row in D1's `grants` table: their email, a state (`active`, `approving`, `removing`, `denied`)
+    and a version.
+- **Removing someone:**
+  1. Their row becomes `removing` and they go on the deny list, in one D1 transaction. From their next request on, the
+     middleware refuses them in this app.
+  2. A sync (below) takes them off the policy. Only after it is confirmed does their row become `denied`. Until then
+     the portal shows "removal pending".
+- **Approving someone:**
+  1. Their row becomes `approving`; they stay denied.
+  2. A sync puts them on the policy. Only after it is confirmed is the denial cleared and the row made `active`.
   
-  If step 2 fails, the denial stays, and the person shows as "removal pending".
-- **Approving someone (AR-7),** in this order:
-  1. Their email is added to the Access policy, or confirmed to be on it.
-  2. Cloudflare's answer is checked.
-  3. Only then is their D1 denial cleared.
-  
-  If any step fails, the denial stays.
-- **Each person's grant has a state** (`active`, `removing`, `denied`, `approving`) and a version number in D1. Every
-  step is a compare-and-set on that version. So steps can be retried safely, and an approval and a removal of the
-  same person can't finish out of order.
+  If anything fails, the denial stays.
+- **The sync is the only thing that ever writes the policy,** and only one runs at a time:
+  - It takes a lease in D1's `locks` table: an atomic update that succeeds only if no lease is held or the last one
+    expired (60 seconds).
+  - Under the lease:
+    1. It reads the policy.
+    2. It computes the include list from D1: the owner, plus everyone `active` or `approving`.
+    3. It writes the policy with only that list changed; the policy's other settings are kept as read.
+    4. It reads the policy back and compares it with D1.
+    5. Only when they match does it move rows from `approving` to `active` (clearing the denial) and from `removing` to
+       `denied`, each by compare-and-set on the row's version.
+  - Two changes to different people can't overwrite each other, because only the lease holder writes the policy, and
+    it always writes the full list D1 wants.
+  - **An interrupted sync** (lease expired, a Cloudflare call that timed out) leaves rows in `approving` or `removing`.
+    The next sync, started by the portal or by the daily clean-up Worker, makes the policy match again. A grant is
+    never reported complete until the read-back matches.
 - **The deny-list read is current and fails closed:**
   - it reads D1's primary database (no cache, and D1's read replication stays off; if it is ever turned on, the read
     uses the `first-primary` session option);
@@ -542,7 +583,9 @@ The Cloudflare numbers (AR-10):
 | `requests` | id, email, note, status, created, ip_hash; one pending row per email (a unique index) | 90 days |
 | `usage` | id, email, at, kind, files, bytes, ms, error_kind | 12 months |
 | `counters` | day, key, n; updated with one atomic upsert | 2 days |
+| `grants` | email, state, version, updated | while the person has access, or until 90 days after removal |
 | `denied` | email, since | until approved again |
+| `locks` | name, holder, expires | the length of a lease |
 
 **Retention:** a small scheduled Worker (`worker/`), bound to the same D1, runs daily and deletes expired rows. It
 runs whether or not anyone uses the site.
@@ -589,7 +632,10 @@ None are in the repository.
   - owner-only answering 404 to everyone else, and the write checks;
   - request-access limits under concurrent submissions;
   - usage: malicious values in otherwise valid fields, a body with no `Content-Length`;
-  - removal: a failure after the deny-list step, then a retry;
+  - removal and approval: a failure after the deny-list step, then a retry;
+  - the sync (with a mocked Access API): concurrent changes to different people, competing changes to the same person,
+    a delayed Cloudflare answer arriving after the lease expired, a sync interrupted after writing the policy, then
+    recovered by the next one;
   - retention clean-up.
 - **Browser (Playwright, Chromium):** the built site, with Access faked by a test signing key and GitHub served from
   fixtures.
@@ -598,6 +644,8 @@ None are in the repository.
   - The viewer:
     - opened directly (still sandboxed);
     - replaced before the handshake, during it, and after the first snapshot: the replacement never gets a port or data;
+    - a replacement that has the right challenge and sends a correctly shaped hello with its own port, after the first
+      `load`: refused;
     - a hello with a wrong challenge, from another window, or a second hello;
     - forged "copy" messages;
     - trying to read the parent's storage;
@@ -634,9 +682,9 @@ G is done**: the licence, the audit and the privacy notice come before anyone el
 
 | Step | What | Done when |
 |---|---|---|
-| **A0. The rule, then a fetch check** | First `AGENTS.md` is amended (AR-12): the command line stays fully offline; nothing from a scanned repository ever runs; the website's browser code may reach only the GitHub API and UnderGit's own endpoints; its server only the Cloudflare services of §9; ordinary tests stay offline or mocked, and live checks are named as such. Then, in real Chromium: a public repository through the blob API, with and without a token, from a page with the planned CSP; whether the archive redirect is usable | The rule committed; the blob route works; the archive's status, with and without a token, is noted |
+| **A0. The rule, then a fetch check** | First `AGENTS.md` is amended (AR-12): the command line stays fully offline; nothing from a scanned repository ever runs; the website's browser code may reach only the GitHub API and UnderGit's own endpoints; its server only the Cloudflare services of §9; ordinary tests stay offline or mocked, and live checks are named as such. The amendment also names, for the feasibility checks of A0 and B only, GitHub's archive host. The site's CSP allows that host only if those checks succeed. Then, in real Chromium, on public repositories and without a token: the blob API, from a page with the planned CSP, and whether the archive redirect is usable | The rule committed; the blob route works; the archive's status without a token is noted |
 | **A. Golden baseline, then the core split** | Record §4's goldens first. Then `src/core`, `src/node`, the decoder, hash and path helpers, the parser module, compatibility exports, the no-`node:*` test | The goldens and the 274 tests pass unchanged; the core runs a fixture in a Chromium worker |
-| **B. GitHub source** | §5 in full, measured on the owner's real public and private repositories with a token (the owner is asked for one only here) | Parity on all fixtures and archive cases; the measured answer recorded in §5 |
+| **B. GitHub source** | §5 in full, measured on the owner's real public and private repositories with a token, including the token cases of A0 (the owner is asked for one only here); a private repository's results stay in the session's scratch space, with only a generic outcome recorded (D-10) | Parity on all fixtures and archive cases; the measured answer recorded in §5 |
 | **C. The viewer** | §7, built under its real sandbox header, CSP and asset paths from the start | Playwright: the report and compare of every fixture; the isolation tests of §10 |
 | **D. The app** | §6 | Playwright: the full flow against the fake GitHub |
 | **E. The site and server** | Landing, privacy, terms, sample; middleware, `/api/me`, `/api/usage`, `/request-access`; D1; the retention Worker; deploy to `undergit.pages.dev` behind Access, Functions failing closed, the owner the only person allowed | §9's deployed matrix checks pass; a real scan on the deployed site |
@@ -708,4 +756,18 @@ deny list instead of account-wide revocation.
 | AR-14. Identity determinism | §5: a fixed budget, only first-parent edges, no root shortcuts, cached pages still counted; §10 cold, warm, merged and several-root tests |
 | AR-15. How the viewer loads | §7: one self-contained HTML file, inline script and styles, `data:` fonts, hashes from the final contents; §10 no CSP violations or requests |
 | AR-16. File names | §5: names used exactly as sent, no normalization; a replacement character or a collision stops the scan; step B tests real cases |
+
+## 17. Response to Codex review 3, round 3
+
+The review: `docs/reviews/codex-3/review-3.md`. It marked AR-4, 6, 8, 12, 14 and 15 resolved, and found no regression
+in the seven resolved earlier.
+
+| Finding | Where it is answered |
+|---|---|
+| AR-1. Only the viewer in the frame | §7: a hello counts only before the frame's first `load`; `frame-src` names only `/viewer/`; `/viewer/` served directly, as a deployment rule checked in step E; a separate origin if that can't hold; §10 the replacement-with-the-challenge test |
+| AR-7. The shared policy | §9: D1 holds who should be in; one sync, under a D1 lease, is the only writer of UnderGit's own policy; it writes the full list, reads it back, and only then completes grants; interrupted syncs are recovered by the next; the `grants` and `locks` tables; §10 concurrency tests |
+| AR-16. Faithful file names | §5: every git tree object is rebuilt from GitHub's entries and checked against the commit's tree id; any changed name stops the scan; §10 the quietly-renamed case |
+| AR-17. The history cache | §5: nothing stored; commit and parent ids kept in memory for the scan (and its comparison) only |
+| AR-18. A0's token and the archive host | §12: A0 runs without a token on public repositories; token cases move to B; the amendment names the archive host for the checks only; the CSP allows it only after they succeed |
+| AR-19. Which goldens | §4: only public fixtures and synthetic cases; nothing from private repositories committed |
 
