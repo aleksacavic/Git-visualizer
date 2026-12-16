@@ -7,6 +7,7 @@
     "lib/browser.ts": "browser",
     "lib/format.ts": "shared",
     "lib/leaky-admin.ts": "browser",
+    "lib/shared-data.ts": "shared",
     "lib/shared-secret.ts": "shared"
   },
   "supabaseFacts": {
@@ -45,20 +46,15 @@
       "operation": "delete",
       "context": "browser"
     },
-    "supabase.table-access:public.invoices:app/client-widget.tsx:load:select#1": {
-      "table": "public.invoices",
-      "operation": "select",
-      "context": "browser"
-    },
     "supabase.table-access:public.invoices:app/page.tsx:Page:select#1": {
       "table": "public.invoices",
       "operation": "select",
       "context": "server"
     },
-    "supabase.table-access:public.invoices:app/page.tsx:Page:select#2": {
+    "supabase.table-access:public.invoices:lib/shared-data.ts:listInvoiceIds:select#1": {
       "table": "public.invoices",
       "operation": "select",
-      "context": "server"
+      "context": "shared"
     },
     "supabase.table-access:public.profiles:app/client-widget.tsx:load:select#1": {
       "table": "public.profiles",
@@ -96,8 +92,7 @@
       "certainty": "resolved",
       "to": "supabase.table:public.invoices",
       "lines": [
-        11,
-        12
+        11
       ]
     },
     "accesses-table:app/client-widget.tsx:public.profiles": {
@@ -111,8 +106,14 @@
       "certainty": "resolved",
       "to": "supabase.table:public.invoices",
       "lines": [
-        7,
-        8
+        7
+      ]
+    },
+    "accesses-table:lib/shared-data.ts:public.invoices": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.invoices",
+      "lines": [
+        4
       ]
     }
   },
@@ -132,7 +133,7 @@
         "This file is reached from browser code and from server code; whether the browser bundle keeps the key depends on how it is built."
       ],
       "relationshipIds": [
-        "imports:app/client-widget.tsx:lib/shared-secret.ts"
+        "imports:lib/shared-data.ts:lib/shared-secret.ts"
       ]
     },
     "SB-RLS-BROWSER:public.invoices": {
@@ -142,7 +143,8 @@
         "RLS may be set in the Supabase dashboard."
       ],
       "relationshipIds": [
-        "accesses-table:app/client-widget.tsx:public.invoices"
+        "accesses-table:app/client-widget.tsx:public.invoices",
+        "accesses-table:lib/shared-data.ts:public.invoices"
       ]
     },
     "SB-RLS-BROWSER:public.profiles": {

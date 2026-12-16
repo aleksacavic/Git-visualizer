@@ -1,8 +1,9 @@
 // Row Level Security from Supabase migrations (spec §4, "Supabase"). A small, careful reader, not a SQL parser: it
-// splits statements (skipping comments, strings and dollar-quoted bodies), then follows CREATE TABLE, ENABLE/DISABLE
-// ROW LEVEL SECURITY, CREATE/DROP/ALTER POLICY, DROP TABLE, RENAME and CREATE FUNCTION. Anything it can't follow
-// makes the affected table's RLS `unknown`, never a guess: a DO block that touches RLS or policies, a view, a migration
-// that couldn't be read. Nothing is executed (AGENTS.md P0).
+// splits statements (setting aside comments, strings and dollar-quoted bodies), then follows CREATE TABLE,
+// ENABLE/DISABLE ROW LEVEL SECURITY, CREATE/DROP/ALTER POLICY, DROP TABLE, DROP SCHEMA, RENAME, SET SCHEMA and
+// CREATE FUNCTION. Anything it can't follow makes the affected tables' RLS `unknown`, never a guess: a DO block, a
+// function, procedure or event trigger that touches RLS or policies, a view, a changed search_path, a migration that
+// couldn't be read. Nothing is executed (AGENTS.md P0).
 import type { Evidence } from "../schema.ts";
 
 export type Enabled = "yes" | "no" | "undeclared" | "unknown";
@@ -28,18 +29,21 @@ export type MigrationResult = {
   incomplete: string[];
 };
 
-export type Statement = { sql: string; bodies: string[]; line: number };
+/** `sql`: the statement with comments, strings ('') and dollar bodies ($$) set aside; `bodies` and `strings` hold those. */
+export type Statement = { sql: string; bodies: string[]; strings: string[]; line: number };
 
 /**
- * Splits SQL into statements. In `sql`, comments become a space, string literals become '' and dollar-quoted bodies
- * become $$ (their text goes to `bodies`), so a keyword inside a string or a function body can't be mistaken for a
- * statement. `complete` is false when a comment, string or body is never closed: `statements` then holds the ones
+ * Splits SQL into statements. In `sql`, comments become a space, string literals become '' (their text goes to
+ * `strings`) and dollar-quoted bodies become $$ (their text goes to `bodies`), so a keyword inside a string or a
+ * function body can't be mistaken for a statement. Whitespace outside quoted names is collapsed to one space.
+ * `complete` is false when a comment, string, quoted name or body is never closed: `statements` then holds the ones
  * before it.
  */
 export function splitStatements(text: string): { statements: Statement[]; complete: boolean } {
   const out: Statement[] = [];
   let sql = "";
   let bodies: string[] = [];
+  let strings: string[] = [];
   let line = 1;
   let start = -1; // line of the statement's first token
   const n = text.length;
@@ -47,16 +51,27 @@ export function splitStatements(text: string): { statements: Statement[]; comple
   const begin = () => {
     if (start === -1) start = line;
   };
+  const space = () => {
+    if (sql !== "" && !sql.endsWith(" ")) sql += " ";
+  };
   const countLines = (from: number, to: number) => {
     for (let k = from; k < to; k++) if (text.charCodeAt(k) === 10) line++;
   };
+  const flush = () => {
+    if (sql.trim()) out.push({ sql: sql.trim(), bodies, strings, line: start === -1 ? line : start });
+    sql = "";
+    bodies = [];
+    strings = [];
+    start = -1;
+  };
+  const fail = () => ({ statements: out, complete: false });
   while (i < n) {
     const c = text[i]!;
     const next = text[i + 1];
     if (c === "-" && next === "-") {
       const end = text.indexOf("\n", i);
       i = end === -1 ? n : end;
-      sql += " ";
+      space();
       continue;
     }
     if (c === "/" && next === "*") {
@@ -67,33 +82,35 @@ export function splitStatements(text: string): { statements: Statement[]; comple
         else if (text[j] === "*" && text[j + 1] === "/") (depth--, (j += 2));
         else j++;
       }
-      if (depth > 0) return { statements: out, complete: false };
+      if (depth > 0) return fail();
       countLines(i, j);
       i = j;
-      sql += " ";
+      space();
       continue;
     }
     if (c === "'") {
       begin();
-      const escapes = /[eE]/.test(text[i - 1] ?? "") && !/[A-Za-z0-9_$]/.test(text[i - 2] ?? "");
+      const escapes = /[eE]/.test(text[i - 1] ?? "") && !/[\p{L}\p{N}_$]/u.test(text[i - 2] ?? "");
       let j = i + 1;
+      let value = "";
       for (;;) {
-        if (j >= n) return { statements: out, complete: false };
-        if (escapes && text[j] === "\\") j += 2;
-        else if (text[j] === "'" && text[j + 1] === "'") j += 2;
+        if (j >= n) return fail();
+        if (escapes && text[j] === "\\") (value += text.slice(j, j + 2), (j += 2));
+        else if (text[j] === "'" && text[j + 1] === "'") (value += "'", (j += 2));
         else if (text[j] === "'") break;
-        else j++;
+        else value += text[j++];
       }
       countLines(i, j + 1);
       i = j + 1;
       sql += "''";
+      strings.push(value);
       continue;
     }
     if (c === '"') {
       begin();
       let j = i + 1;
       for (;;) {
-        if (j >= n) return { statements: out, complete: false };
+        if (j >= n) return fail();
         if (text[j] === '"' && text[j + 1] === '"') j += 2;
         else if (text[j] === '"') break;
         else j++;
@@ -103,13 +120,13 @@ export function splitStatements(text: string): { statements: Statement[]; comple
       i = j + 1;
       continue;
     }
-    if (c === "$" && !/[A-Za-z0-9_$]/.test(text[i - 1] ?? "")) {
+    if (c === "$" && !/[\p{L}\p{N}_$]/u.test(text[i - 1] ?? "")) {
       const m = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(text.slice(i, i + 66));
       if (m) {
         begin();
         const tag = m[0];
         const end = text.indexOf(tag, i + tag.length);
-        if (end === -1) return { statements: out, complete: false };
+        if (end === -1) return fail();
         bodies.push(text.slice(i + tag.length, end));
         countLines(i, end + tag.length);
         i = end + tag.length;
@@ -118,25 +135,26 @@ export function splitStatements(text: string): { statements: Statement[]; comple
       }
     }
     if (c === ";") {
-      if (sql.trim()) out.push({ sql: sql.replace(/\s+/g, " ").trim(), bodies, line: start === -1 ? line : start });
-      sql = "";
-      bodies = [];
-      start = -1;
+      flush();
       i++;
       continue;
     }
-    if (c === "\n") line++;
-    else if (!/\s/.test(c)) begin();
-    sql += c;
+    if (/\s/.test(c)) {
+      if (c === "\n") line++;
+      space();
+    } else {
+      begin();
+      sql += c;
+    }
     i++;
   }
-  if (sql.trim()) out.push({ sql: sql.replace(/\s+/g, " ").trim(), bodies, line: start === -1 ? line : start });
+  flush();
   return { statements: out, complete: true };
 }
 
-const ID = String.raw`(?:"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_$]*)`;
+const ID = String.raw`(?:(?:U&)?"(?:[^"]|"")+"|[\p{L}_][\p{L}\p{N}_$]*)`;
 const QN = String.raw`${ID}(?:\s*\.\s*${ID})?`;
-const re = (s: string) => new RegExp(s, "i");
+const re = (s: string) => new RegExp(s, "iu");
 const CREATE_TABLE = re(String.raw`^CREATE\s+(?:(?:GLOBAL|LOCAL)\s+)?(?:(TEMP|TEMPORARY|UNLOGGED)\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(${QN})`);
 const CREATE_VIEW = re(String.raw`^CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:TEMP|TEMPORARY)\s+)?(?:RECURSIVE\s+)?(?:MATERIALIZED\s+)?VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?(${QN})`);
 const ALTER_TABLE = re(String.raw`^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(${QN})\s*\*?\s+(.*)$`);
@@ -144,40 +162,55 @@ const CREATE_POLICY = re(String.raw`^CREATE\s+POLICY\s+(${ID})\s+ON\s+(${QN})`);
 const DROP_POLICY = re(String.raw`^DROP\s+POLICY\s+(?:IF\s+EXISTS\s+)?(${ID})\s+ON\s+(${QN})`);
 const RENAME_POLICY = re(String.raw`^ALTER\s+POLICY\s+(${ID})\s+ON\s+(${QN})\s+RENAME\s+TO\s+(${ID})`);
 const DROP_TABLE = re(String.raw`^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(${QN}(?:\s*,\s*${QN})*)`);
-const CREATE_FUNCTION = re(String.raw`^CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(${QN})\s*\(`);
-const RLS_ACTION = /\b(ENABLE|DISABLE)\s+ROW\s+LEVEL\s+SECURITY\b/gi;
-const TOUCHES_RLS = /ROW\s+LEVEL\s+SECURITY|\bPOLICY\b|\bPOLICIES\b/i;
-const BODY_TABLE = re(String.raw`(?:\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?|\bPOLICY\s+${ID}\s+ON\s+)(${QN})(?!\s*\.|[%\w$"])`); // not a name built at run time (public.%I)
+const DROP_SCHEMA = re(String.raw`^DROP\s+SCHEMA\s+(?:IF\s+EXISTS\s+)?(${ID}(?:\s*,\s*${ID})*)`);
+const CREATE_ROUTINE = re(String.raw`^CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+(${QN})\s*\(`);
+const CREATE_EVENT_TRIGGER = re(String.raw`^CREATE\s+EVENT\s+TRIGGER\b.*\bEXECUTE\s+(?:FUNCTION|PROCEDURE)\s+(${QN})`);
+const SET_PATH = re(String.raw`^SET\s+(?:SESSION\s+|LOCAL\s+)?search_path\s*(?:TO|=)\s*(.*)$`);
+const RLS_ACTION = /\b(ENABLE|DISABLE)\s+ROW\s+LEVEL\s+SECURITY\b/giu;
+const TOUCHES_RLS = /ROW\s+LEVEL\s+SECURITY|\bPOLICY\b|\bPOLICIES\b/iu;
+// A table named in a body, not one whose name is built at run time (public.%I).
+const BODY_TABLE = String.raw`(?:\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?|\bPOLICY\s+${ID}\s+ON\s+)(${QN})(?![\s]*\.|[%\p{L}\p{N}_$"])`;
+const LFS_POINTER = "version https://git-lfs.github.com/spec/";
 
-/** An identifier as Postgres reads it: unquoted names fold to lower case, quoted names are kept as written. */
+/** An identifier as Postgres reads it: unquoted names fold ASCII letters to lower case, quoted names are kept. */
 function ident(raw: string): string {
   const s = raw.trim();
-  return s.startsWith('"') ? s.slice(1, -1).replace(/""/g, '"') : s.toLowerCase();
+  if (/^U&"/i.test(s)) {
+    return s.slice(3, -1).replace(/""/g, '"').replace(/\\(\\|\+[0-9A-Fa-f]{6}|[0-9A-Fa-f]{4})/g, (_m, e: string) =>
+      e === "\\" ? "\\" : String.fromCodePoint(parseInt(e.replace("+", ""), 16)));
+  }
+  return s.startsWith('"') ? s.slice(1, -1).replace(/""/g, '"') : s.replace(/[A-Z]+/g, (x) => x.toLowerCase());
 }
 
-/** A possibly schema-qualified name, as [schema, name]; no schema means `public`. */
-export function qualified(raw: string): [string, string] {
-  const parts = raw.match(new RegExp(ID, "g")) ?? [];
-  if (parts.length >= 2) return [ident(parts[0]!), ident(parts[1]!)];
-  return ["public", ident(parts[0] ?? raw)];
+/** A possibly schema-qualified name, as [schema, name, qualified]; no schema means `public`. */
+export function qualified(raw: string): [string, string, boolean] {
+  const parts = raw.match(new RegExp(ID, "gu")) ?? [];
+  if (parts.length >= 2) return [ident(parts[0]!), ident(parts[1]!), true];
+  return ["public", ident(parts[0] ?? raw), false];
 }
 
 const keyOf = (schema: string, name: string) => `${schema}.${name}`;
 
 /**
- * Reads the migrations in the order given (path order, which is timestamp order for Supabase's migration names).
- * `text` is null for a migration that could not be read at all.
+ * Reads the migrations of one Supabase project in the order given (path order, which is timestamp order for
+ * Supabase's migration names). `text` is null for a migration that could not be read at all.
  */
 export function readMigrations(files: { path: string; text: string | null }[]): MigrationResult {
   const tables = new Map<string, TableState>();
   const functions = new Map<string, string>();
   const unparsed: string[] = [];
   const incomplete: string[] = [];
-  // A migration that couldn't be read (or read to the end) may have changed any table that exists at that point.
-  const lost = (path: string) => {
-    const why = `The migration ${path} could not be read, so it may change this table's RLS.`;
-    incomplete.push(why);
-    for (const t of tables.values()) makeUnknown(t, why);
+  /** Functions and procedures whose body touches RLS or policies (unqualified, lower-case names). */
+  const rlsRoutines = new Set<string>();
+  /** Set once an event trigger that changes RLS exists: every table created after it is unknown. */
+  let eventTrigger: string | null = null;
+  /** Set once search_path no longer starts with public: an unqualified name may then mean another schema. */
+  let pathChanged: string | null = null;
+
+  const makeUnknown = (t: TableState, why: string) => {
+    t.enabled = "unknown";
+    t.policiesUnknown = true;
+    if (!t.unknowns.includes(why)) t.unknowns.push(why);
   };
   const table = (schema: string, name: string): TableState => {
     const key = keyOf(schema, name);
@@ -185,10 +218,27 @@ export function readMigrations(files: { path: string; text: string | null }[]): 
     if (!t) tables.set(key, (t = { schema, name, enabled: "undeclared", policies: new Set(), policiesUnknown: false, unknowns: [], evidence: [] }));
     return t;
   };
-  const makeUnknown = (t: TableState, why: string) => {
-    t.enabled = "unknown";
-    t.policiesUnknown = true;
-    if (!t.unknowns.includes(why)) t.unknowns.push(why);
+  /** The table a name refers to; unknown when search_path was changed and the name is unqualified. */
+  const named = (raw: string, create = false): TableState => {
+    const [schema, name, isQualified] = qualified(raw);
+    const t = create ? table(schema, name) : (tables.get(keyOf(schema, name)) ?? table(schema, name));
+    if (!isQualified && pathChanged) makeUnknown(t, pathChanged);
+    return t;
+  };
+  const everyTable = (why: string, ev: Evidence) => {
+    for (const t of tables.values()) {
+      t.evidence.push(ev);
+      makeUnknown(t, why);
+    }
+  };
+  // A migration that couldn't be read (or read to the end) may have changed any table that exists at that point.
+  const lost = (path: string, why = `The migration ${path} could not be read, so it may change this table's RLS.`) => {
+    incomplete.push(why);
+    for (const t of tables.values()) makeUnknown(t, why);
+  };
+  const callsRoutine = (text: string): string | null => {
+    for (const r of rlsRoutines) if (new RegExp(String.raw`(?<![\p{L}\p{N}_$])${r.replace(/[$]/g, "\\$")}\s*\(`, "iu").test(text)) return r;
+    return null;
   };
 
   for (const f of files) {
@@ -196,21 +246,56 @@ export function readMigrations(files: { path: string; text: string | null }[]): 
       lost(f.path);
       continue;
     }
+    if (f.text.startsWith(LFS_POINTER)) {
+      lost(f.path, `The migration ${f.path} is a Git LFS pointer, not its SQL, so it may change this table's RLS.`);
+      continue;
+    }
     const { statements, complete } = splitStatements(f.text);
     for (const st of statements) {
       const ev = { file: f.path, line: st.line };
       const s = st.sql;
+      const inner = [...st.bodies, ...st.strings].join("\n");
       let m: RegExpExecArray | null;
+      if ((m = CREATE_ROUTINE.exec(s))) {
+        const [schema, name] = qualified(m[1]!);
+        if (!functions.has(keyOf(schema, name))) functions.set(keyOf(schema, name), f.path);
+        if (TOUCHES_RLS.test(inner) || callsRoutine(inner)) rlsRoutines.add(name.toLowerCase());
+        continue;
+      }
+      if ((m = CREATE_EVENT_TRIGGER.exec(s))) {
+        const [, name] = qualified(m[1]!);
+        if (rlsRoutines.has(name.toLowerCase())) eventTrigger = `An event trigger in ${f.path} changes RLS on tables as they are created.`;
+        continue;
+      }
+      const called = callsRoutine(`${s}\n${inner}`);
+      if (called) {
+        everyTable(`${f.path} calls ${called}(), which changes RLS or policies in a way gitviz can't follow.`, ev);
+        continue;
+      }
+      if ((m = SET_PATH.exec(s)) || (/\bset_config\s*\(/i.test(s) && st.strings.includes("search_path"))) {
+        // Unqualified names are created in the first schema of the path ("$user" aside); only `public` is followed.
+        const value = m ? m[1]! : (st.strings[st.strings.indexOf("search_path") + 1] ?? "");
+        const items = value.split(",").map((x) => x.trim().replace(/^"|"$/g, "").replace(/^''$/, "").toLowerCase());
+        const first = items.find((x) => x !== "$user") ?? "";
+        const reset = !!m && /^default$/i.test(value.trim());
+        pathChanged = reset || first === "public" ? null : `${f.path} changes search_path, so an unqualified table name may not mean public.`;
+        continue;
+      }
+      if (/^RESET\s+search_path\b/i.test(s)) {
+        pathChanged = null;
+        continue;
+      }
       if ((m = CREATE_TABLE.exec(s))) {
         if (m[1] && /^TEMP/i.test(m[1])) continue; // a temporary table is not part of the schema (UNLOGGED ones are)
-        const t = table(...qualified(m[2]!));
+        const t = named(m[2]!, true);
         t.evidence.push(ev);
+        if (eventTrigger) makeUnknown(t, eventTrigger);
       } else if ((m = CREATE_VIEW.exec(s))) {
-        const t = table(...qualified(m[1]!));
+        const t = named(m[1]!, true);
         t.evidence.push(ev);
         makeUnknown(t, "This is a view: whether RLS applies depends on its underlying tables and its security_invoker setting.");
       } else if ((m = ALTER_TABLE.exec(s))) {
-        const [schema, name] = qualified(m[1]!);
+        const [schema, name, isQualified] = qualified(m[1]!);
         const rest = m[2]!;
         const rename = re(String.raw`^RENAME\s+TO\s+(${ID})\s*$`).exec(rest);
         const move = re(String.raw`^SET\s+SCHEMA\s+(${ID})\s*$`).exec(rest);
@@ -219,44 +304,46 @@ export function readMigrations(files: { path: string; text: string | null }[]): 
           if (!old) continue;
           tables.delete(keyOf(schema, name));
           const to = rename ? { schema, name: ident(rename[1]!) } : { schema: ident(move![1]!), name };
-          tables.set(keyOf(to.schema, to.name), { ...old, ...to, evidence: [...old.evidence, ev] });
+          const t = { ...old, ...to, evidence: [...old.evidence, ev] };
+          tables.set(keyOf(to.schema, to.name), t);
+          if (!isQualified && pathChanged) makeUnknown(t, pathChanged);
           continue;
         }
         let last: string | null = null;
         for (const a of rest.matchAll(RLS_ACTION)) last = a[1]!.toUpperCase();
         if (!last) continue;
-        const t = table(schema, name);
+        const t = tables.get(keyOf(schema, name)) ?? table(schema, name);
         t.enabled = last === "ENABLE" ? "yes" : "no";
+        if (!isQualified && pathChanged) makeUnknown(t, pathChanged);
         t.evidence.push(ev);
       } else if ((m = CREATE_POLICY.exec(s))) {
-        const t = table(...qualified(m[2]!));
+        const t = named(m[2]!);
         t.policies.add(ident(m[1]!));
         t.evidence.push(ev);
       } else if ((m = DROP_POLICY.exec(s))) {
-        const t = tables.get(keyOf(...qualified(m[2]!)));
+        const t = tables.get(keyOf(...(qualified(m[2]!).slice(0, 2) as [string, string])));
         if (!t) continue;
         t.policies.delete(ident(m[1]!));
         t.evidence.push(ev);
       } else if ((m = RENAME_POLICY.exec(s))) {
-        const t = tables.get(keyOf(...qualified(m[2]!)));
+        const t = tables.get(keyOf(...(qualified(m[2]!).slice(0, 2) as [string, string])));
         if (!t || !t.policies.delete(ident(m[1]!))) continue;
         t.policies.add(ident(m[3]!));
       } else if ((m = DROP_TABLE.exec(s))) {
-        for (const part of m[1]!.match(new RegExp(QN, "g")) ?? []) tables.delete(keyOf(...qualified(part)));
-      } else if ((m = CREATE_FUNCTION.exec(s))) {
-        const key = keyOf(...qualified(m[1]!));
-        if (!functions.has(key)) functions.set(key, f.path);
+        for (const part of m[1]!.match(new RegExp(QN, "gu")) ?? []) {
+          const [schema, name, isQualified] = qualified(part);
+          if (!isQualified && pathChanged) continue; // which schema it dropped from is unknown: keep, as unknown
+          tables.delete(keyOf(schema, name));
+        }
+      } else if ((m = DROP_SCHEMA.exec(s))) {
+        const gone = new Set((m[1]!.match(new RegExp(ID, "gu")) ?? []).map(ident));
+        for (const [key, t] of tables) if (gone.has(t.schema)) tables.delete(key);
       } else if (/^DO\b/i.test(s)) {
-        const body = st.bodies.join("\n");
-        if (!TOUCHES_RLS.test(body)) continue;
-        // The tables it names in ALTER TABLE / POLICY … ON. When it builds SQL at run time (EXECUTE), also every
-        // existing table whose name appears anywhere in it; if it names none, every table that exists by then.
-        const affected = new Set<TableState>([...body.matchAll(new RegExp(BODY_TABLE.source, "gi"))].map((x) => table(...qualified(x[1]!))));
-        if (/\bEXECUTE\b/i.test(body)) {
-          const words = new Set((body.toLowerCase().match(/[a-z_][a-z0-9_$]*/g) ?? []));
-          const mentioned = [...tables.values()].filter((t) => words.has(t.name.toLowerCase()));
-          for (const t of mentioned.length ? mentioned : tables.values()) affected.add(t);
-        } else if (affected.size === 0) for (const t of tables.values()) affected.add(t);
+        if (!TOUCHES_RLS.test(inner)) continue;
+        // The tables it names in ALTER TABLE / POLICY … ON; when it runs SQL built at run time (EXECUTE), or names
+        // none, every table that exists by then.
+        const affected = new Set<TableState>([...inner.matchAll(new RegExp(BODY_TABLE, "giu"))].map((x) => named(x[1]!)));
+        if (/\bEXECUTE\b/i.test(inner) || affected.size === 0) for (const t of tables.values()) affected.add(t);
         for (const t of affected) {
           t.evidence.push(ev);
           makeUnknown(t, `A DO block in ${f.path} changes RLS or policies in a way gitviz can't follow.`);

@@ -21,7 +21,12 @@ export type Skipped = { kind: "excluded" | "symlink-skipped" | "too-large" | "mi
  * (the tsconfig and package.json files above the scope) to resolve imports and contexts the way a full scan would.
  * Reads go through the same rules: no symlinks, nothing outside the repository, nothing over the size cap.
  */
-export type Outside = { paths: ReadonlySet<string>; read: (path: string) => Buffer | null };
+export type Outside = {
+  paths: ReadonlySet<string>;
+  read: (path: string) => Buffer | null;
+  /** Symlinks outside the scope: not read, but a reader that needs one (a migration) must know it exists. */
+  symlinks: ReadonlySet<string>;
+};
 
 export type Gathered = { files: RawFile[]; skipped: Skipped[]; dirty: boolean; outside: Outside };
 
@@ -34,7 +39,7 @@ export type GatherOptions = {
   maxTotalBytes: number;
 };
 
-const NO_OUTSIDE: Outside = { paths: new Set(), read: () => null };
+const NO_OUTSIDE: Outside = { paths: new Set(), read: () => null, symlinks: new Set() };
 const HASH_CAP = 256 * 1024 * 1024; // larger files get no content hash
 const MAX_PATH = 4096; // the schema's limit for a path
 const O_NOFOLLOW = constants.O_NOFOLLOW ?? 0;
@@ -65,9 +70,10 @@ export function gatherCommit(root: string, commit: string, opts: GatherOptions):
   const skipped: Skipped[] = [];
   const blobs: { path: string; oid: string }[] = [];
   const outsideBlobs = new Map<string, string>();
+  const outsideLinks = new Set<string>();
   for (const e of listTree(root, commit)) {
     if (!inScope(e.path, opts)) {
-      if (e.ok && e.type === "blob" && e.mode !== "120000" && !excluded(e.path, opts)) outsideBlobs.set(e.path, e.oid);
+      if (e.ok && e.type === "blob" && !excluded(e.path, opts)) (e.mode === "120000" ? outsideLinks.add(e.path) : outsideBlobs.set(e.path, e.oid));
       continue;
     }
     if (unusable(e)) skipped.push({ kind: "excluded", path: example(e.path) });
@@ -99,8 +105,9 @@ export function gatherCommit(root: string, commit: string, opts: GatherOptions):
     }
     return { path: w.path, bytes: w.size, content: content.get(w.oid) ?? Buffer.alloc(0), contentHash: w.oid };
   });
-  const outside: Outside = outsideBlobs.size === 0 ? NO_OUTSIDE : {
+  const outside: Outside = outsideBlobs.size === 0 && outsideLinks.size === 0 ? NO_OUTSIDE : {
     paths: new Set(outsideBlobs.keys()),
+    symlinks: outsideLinks,
     read: (path) => {
       const oid = outsideBlobs.get(path);
       const size = oid ? sizes.get(oid) : null;
@@ -129,9 +136,10 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
   const candidates: Candidate[] = [];
   const indexed = new Set<string>();
   const outsidePaths = new Set<string>();
+  const outsideLinks = new Set<string>();
   for (const e of listIndex(root)) {
     if (!inScope(e.path, opts)) {
-      if (e.ok && e.mode !== "160000" && e.mode !== "120000" && !excluded(e.path, opts)) outsidePaths.add(e.path);
+      if (e.ok && e.mode !== "160000" && !excluded(e.path, opts)) (e.mode === "120000" ? outsideLinks.add(e.path) : outsidePaths.add(e.path));
       continue;
     }
     if (unusable(e)) {
@@ -254,8 +262,9 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
     for (const b of bigHashless) if (headSizes.get(headTree.get(b.path) ?? "") !== b.size) dirty = true;
   }
 
-  const outside: Outside = outsidePaths.size === 0 ? NO_OUTSIDE : {
+  const outside: Outside = outsidePaths.size === 0 && outsideLinks.size === 0 ? NO_OUTSIDE : {
     paths: outsidePaths,
+    symlinks: outsideLinks,
     read: (path) => {
       if (!outsidePaths.has(path)) return null;
       const abs = join(root, path);

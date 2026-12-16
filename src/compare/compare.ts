@@ -147,9 +147,13 @@ function diffFindings(a: Snapshot, b: Snapshot): Comparison["findings"] {
   const factsA = new Map(a.facts.map((f) => [f.id, f]));
   const resolved: Finding[] = [];
   const noLongerDetected: Finding[] = [];
+  // A file outside the later scan's scope (a migration, read for RLS) was never going to be in its inventory; what it
+  // says shows in the finding itself (an unreadable migration makes RLS unknown, which keeps the finding).
+  const scope = b.source.scope;
+  const inScope = (p: string) => scope === "." || p.startsWith(scope + "/");
   for (const f of a.findings) {
     if (B.has(f.id)) continue;
-    const files = filesOf(f, factsA);
+    const files = new Set([...filesOf(f, factsA)].filter(inScope));
     const configs = [...files].flatMap((p) => governingConfigs(p, inventoryB));
     const ok = files.size > 0 && [...files].every((p) => analysedInB.has(p)) && configs.every((c) => c.status === "ok");
     (ok ? resolved : noLongerDetected).push(f);

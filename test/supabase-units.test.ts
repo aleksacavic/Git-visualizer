@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { ts } from "ts-morph";
 import { readMigrations, splitStatements } from "../src/analyse/sql.ts";
-import { classifyKey, enclosingName, isSupabaseSpecifier, nameKind } from "../src/analyse/supabase.ts";
+import { enclosingName, isSupabaseSpecifier } from "../src/analyse/supabase.ts";
+import { classifyKey, nameKind } from "../src/analyse/supabase-keys.ts";
 import { scan } from "../src/analyse/scan.ts";
 import { makeRepo } from "./helpers/repo.ts";
 
@@ -96,7 +97,7 @@ describe("Supabase keys", () => {
   it("tells a legacy JWT key by its role claim, without keeping it", () => {
     expect(keyOf(`createClient(u, "${jwt("service_role")}")`)).toEqual(["service_role", "literal-prefix"]);
     expect(keyOf(`createClient(u, "${jwt("anon")}")`)).toEqual(["anon", "literal-prefix"]);
-    expect(keyOf(`createClient(u, "eyJ.not-json.x")`)).toEqual(["unknown", "literal-prefix"]);
+    expect(keyOf(`createClient(u, "eyJ.not-json.x")`)).toEqual(["unknown", "unknown"]); // not recognised: no evidence (P3-19)
   });
 
   it("reads environment variables in every common form, and follows a constant", () => {

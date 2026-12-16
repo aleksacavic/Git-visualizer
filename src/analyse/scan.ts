@@ -10,7 +10,7 @@ import { ANALYSER_VERSION, RULESET_VERSION, SCHEMA_VERSION } from "../version.ts
 import { gatherCommit, gatherWorkingTree, type GatherOptions } from "./files.ts";
 import { buildInventory } from "./inventory.ts";
 import { categoryOf, CODE_LANGS } from "./classify.ts";
-import { assignContexts } from "./context.ts";
+import { assignContexts, type Via } from "./context.ts";
 import { buildGraph, findCycles } from "./graph.ts";
 import { Resolver } from "./imports.ts";
 import { collectLimitations } from "./limitations.ts";
@@ -114,7 +114,8 @@ export function scan(opts: ScanOptions): Snapshot {
     },
   });
   const graph = buildGraph(parsed, resolver);
-  const contexts = assignContexts({ inventory, parsed, workspaces, frameworksByWorkspace: pkg.frameworksByWorkspace, edges: graph.runtime });
+  const via: Via = new Map();
+  const contexts = assignContexts({ inventory, parsed, workspaces, frameworksByWorkspace: pkg.frameworksByWorkspace, edges: graph.runtime }, via);
   const unparsed = new Set([...pkg.unparsed, ...resolver.unparsed, ...[...parsed.values()].filter((p) => p.unparsed).map((p) => p.path)]);
   for (const f of inventory) {
     if (unparsed.has(f.path) && f.status === "ok") f.status = "unparsed";
@@ -125,6 +126,17 @@ export function scan(opts: ScanOptions): Snapshot {
 
   // Supabase (phase 3). Contexts are final by now. The migrations decide RLS for the whole database, so a scoped scan
   // reads them wherever they are in the repository, as it does the configs above its scope.
+  // Workspace packages of this repository that use Supabase (`@acme/db`): importing one is using Supabase.
+  const supabasePackages = new Set<string>();
+  for (const w of workspaces) {
+    if (!w.manifest || ![...(pkg.declaredByWorkspace.get(w.dir) ?? [])].some((n) => n.startsWith("@supabase/"))) continue;
+    try {
+      const name = (JSON.parse((contentOf(w.manifest)?.toString("utf8") ?? "").replace(/^\uFEFF/, "")) as { name?: unknown }).name;
+      if (typeof name === "string" && name) supabasePackages.add(name);
+    } catch {
+      // an unreadable manifest is already an unparsed limitation
+    }
+  }
   const declared = (path: string) =>
     workspaces.some((w) => (w.dir === "." || path.startsWith(w.dir + "/")) && [...(pkg.declaredByWorkspace.get(w.dir) ?? [])].some((n) => n.startsWith("@supabase/")));
   const code = analyseSupabase({
@@ -135,8 +147,11 @@ export function scan(opts: ScanOptions): Snapshot {
       return r.kind === "local" ? r.path : null;
     },
     declaresSupabase: declared,
+    isSupabaseWorkspacePackage: (spec) => [...supabasePackages].some((n) => spec === n || spec.startsWith(n + "/")),
   });
-  const unread = new Set(gathered.skipped.filter((s) => s.kind === "too-large" || s.kind === "missing-object").map((s) => s.path));
+  // A migration that was skipped (too large, a symlink, missing from a partial clone, excluded) was not read: the
+  // tables it may change are unknown. Only a filtered one (LFS…) is read, as its pointer, and recognised as such.
+  const unread = new Set([...gathered.skipped.filter((s) => s.kind !== "filtered").map((s) => s.path), ...gathered.outside.symlinks]);
   const migrations = [...new Set([...inventory.map((f) => f.path), ...gathered.outside.paths, ...unread])]
     .filter((p) => MIGRATION_PATH.test(p) && ["source", "generated"].includes(categoryOf(p, null)))
     .map((path) => {
@@ -144,11 +159,12 @@ export function scan(opts: ScanOptions): Snapshot {
       const buf = ok ? contentOf(path) : null;
       return { path, text: buf ? buf.toString("utf8") : null };
     });
-  const sb = supabaseResult({ inventory, code, migrations, imports: graph.relationships });
+  const sb = supabaseResult({ inventory, code, migrations, imports: graph.relationships, via, outsidePaths: gathered.outside.paths });
   for (const path of sb.unparsed) {
-    unparsed.add(path);
     const f = inventory.find((x) => x.path === path);
-    if (f && f.status === "ok") f.status = "unparsed";
+    if (!f) continue; // outside the scope: not reported; the tables it may change say so in their unknowns
+    unparsed.add(path);
+    if (f.status === "ok") f.status = "unparsed";
   }
   for (const path of [...unparsed].sort()) limits.push({ kind: "unparsed", example: path });
   for (const path of code.unresolved) limits.push({ kind: "unresolved-call", example: path });

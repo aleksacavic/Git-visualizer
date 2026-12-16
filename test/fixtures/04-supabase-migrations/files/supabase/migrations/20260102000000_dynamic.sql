@@ -1,8 +1,12 @@
 create table public.dynamic_t (id bigint primary key);
 
+-- A DO block naming its table: that table's RLS is unknown (gitviz doesn't follow IF branches). One that runs
+-- EXECUTE would make every table that exists by then unknown.
 do $$
 begin
-  execute format('alter table public.%I enable row level security', 'dynamic_t');
+  if not exists (select 1 from pg_class where relname = 'dynamic_t' and relrowsecurity) then
+    alter table public.dynamic_t enable row level security;
+  end if;
 end
 $$;
 

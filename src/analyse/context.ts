@@ -12,7 +12,9 @@ import { ts } from "ts-morph";
 import { directivesOf, type Parsed } from "./parse.ts";
 import { type Workspace, withinWorkspace, workspaceOf } from "./workspaces.ts";
 
-type Side = "browser" | "server" | "edge";
+export type Side = "browser" | "server" | "edge";
+/** For each file and side, the file it was reached from (null for a seed): the path a context took to get there. */
+export type Via = Map<string, Map<Side, string | null>>;
 
 export type ContextInput = {
   inventory: FileEntry[];
@@ -23,13 +25,16 @@ export type ContextInput = {
   edges: Map<string, string[]>;
 };
 
-export function assignContexts(input: ContextInput): Map<string, Context> {
+export function assignContexts(input: ContextInput, via: Via = new Map()): Map<string, Context> {
   const sides = new Map<string, Set<Side>>();
   const fixed = new Set<string>();
-  const add = (path: string, s: Side) => {
+  const add = (path: string, s: Side, from: string | null = null) => {
     let set = sides.get(path);
     if (!set) sides.set(path, (set = new Set()));
     set.add(s);
+    let v = via.get(path);
+    if (!v) via.set(path, (v = new Map()));
+    if (!v.has(s)) v.set(s, from);
   };
 
   for (const f of input.inventory) {
@@ -57,7 +62,7 @@ export function assignContexts(input: ContextInput): Map<string, Context> {
       for (const to of input.edges.get(from) ?? []) {
         if (seen.has(to) || fixed.has(to) || isTest.has(to)) continue;
         seen.add(to);
-        add(to, side);
+        add(to, side, from);
         queue.push(to);
       }
     }
@@ -97,4 +102,11 @@ function seedOf(path: string, workspaces: Workspace[], fw: Map<string, Set<strin
   }
   if (has.has("vite") && rel.startsWith("src/")) return "browser";
   return null;
+}
+
+/** The files a context came through to reach `path`, from `path` back to its seed (at most 50). */
+export function chainOf(via: Via, path: string, side: Side): string[] {
+  const out: string[] = [];
+  for (let p: string | null | undefined = path; p && out.length < 50 && !out.includes(p); p = via.get(p)?.get(side)) out.push(p);
+  return out;
 }
