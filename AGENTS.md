@@ -1,6 +1,6 @@
 # AGENTS.md: rules for this repository
 
-**gitviz** is a local command-line tool. It scans a TS/JS + Supabase repository the owner has on disk and writes a
+**UnderGit** is a local command-line tool. It scans a TS/JS + Supabase repository the owner has on disk and writes a
 `snapshot.json` and an offline `report.html`. It also compares two snapshots, for example before and after an AI
 agent session. The spec is `docs/04-v0.1-spec.md`. The repositories it scans are private, so **it must never execute
 them, leak them or misreport them.**

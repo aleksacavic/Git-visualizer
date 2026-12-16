@@ -65,7 +65,7 @@ export function inScope(path: string, opts: GatherOptions): boolean {
   return opts.scope === "." || path.startsWith(opts.scope + "/");
 }
 
-/** A path gitviz can't record faithfully: not UTF-8, too long, or with a backslash (spec §3: forward slashes only). */
+/** A path UnderGit can't record faithfully: not UTF-8, too long, or with a backslash (spec §3: forward slashes only). */
 function unusable(p: GitPath): boolean {
   return !p.ok || p.path.length > MAX_PATH || !isRepoPath(p.path.replace(/\/$/, ""));
 }
@@ -76,7 +76,7 @@ function example(path: string): string {
 
 const byPath = <T extends { path: string }>(a: T, b: T) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
-/** Files gitviz reads for facts: code, SQL, JSON, and the deploy and environment files. */
+/** Files UnderGit reads for facts: code, SQL, JSON, and the deploy and environment files. */
 function analysed(path: string): boolean {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
   if (["ts", "tsx", "js", "jsx", "dts", "sql", "json"].includes(languageOf(path))) return true;
@@ -291,7 +291,7 @@ export function gatherWorkingTree(root: string, head: string, includeUntracked: 
       continue;
     }
     if (filtered) {
-      // What git stores is the filter's output, which gitviz won't produce: no hash, no comparison.
+      // What git stores is the filter's output, which UnderGit won't produce: no hash, no comparison.
       files.push({ path: w.path, bytes: raw.length, content: raw, contentHash: null });
       continue;
     }

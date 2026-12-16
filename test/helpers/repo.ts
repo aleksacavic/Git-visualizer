@@ -22,7 +22,7 @@ export type Repo = {
   cleanup: () => void;
 };
 
-export function tempDir(prefix = "gitviz-test-"): string {
+export function tempDir(prefix = "undergit-test-"): string {
   return mkdtempSync(join(tmpdir(), prefix));
 }
 

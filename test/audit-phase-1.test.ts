@@ -15,7 +15,7 @@ const CLI = join(ROOT, "src", "cli.ts");
 const GIT_ENV = {
   ...process.env,
   GIT_AUTHOR_NAME: "F", GIT_AUTHOR_EMAIL: "f@example.invalid", GIT_COMMITTER_NAME: "F", GIT_COMMITTER_EMAIL: "f@example.invalid",
-  GIT_CONFIG_NOSYSTEM: "1", HOME: tempDir("gitviz-home-"),
+  GIT_CONFIG_NOSYSTEM: "1", HOME: tempDir("undergit-home-"),
 };
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: GIT_ENV, encoding: "utf8" }).trim();
 /** Runs the CLI in a child process. */
@@ -27,7 +27,7 @@ function cli(args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {
 describe("phase 1 audit", () => {
   it("F1 (P0): `commits` never runs gpg.program, even with log.showSignature on", () => {
     const repo = makeRepo({ "a.ts": "export {};\n" });
-    const outside = tempDir("gitviz-gpg-");
+    const outside = tempDir("undergit-gpg-");
     try {
       repo.commit("init");
       const tree = repo.git("rev-parse", "HEAD^{tree}");
@@ -50,7 +50,7 @@ describe("phase 1 audit", () => {
   });
 
   it("F2 (P0): a partial clone is scanned without fetching; missing blobs are a limitation", () => {
-    const base = tempDir("gitviz-pc-");
+    const base = tempDir("undergit-pc-");
     try {
       const src = join(base, "src");
       mkdirSync(src);
@@ -76,16 +76,16 @@ describe("phase 1 audit", () => {
   });
 
   it("F3 (P0): output never follows a symlink committed in the repository", () => {
-    const base = tempDir("gitviz-out-");
+    const base = tempDir("undergit-out-");
     try {
       const victim = join(base, "important.txt");
       writeFileSync(victim, "precious user data\n");
       const repo = makeRepo({ "a.ts": "export {};\n" });
-      mkdirSync(join(repo.dir, ".gitviz", "before"), { recursive: true });
-      symlinkSync(victim, join(repo.dir, ".gitviz", "before", "snapshot.json"));
+      mkdirSync(join(repo.dir, ".undergit", "before"), { recursive: true });
+      symlinkSync(victim, join(repo.dir, ".undergit", "before", "snapshot.json"));
       repo.git("add", "-f", ".");
       repo.commit("init");
-      const r = cli(["scan", repo.dir, "--out", join(repo.dir, ".gitviz", "before")]);
+      const r = cli(["scan", repo.dir, "--out", join(repo.dir, ".undergit", "before")]);
       expect(r.code).toBe(1);
       expect(r.err).toMatch(/symlink/i);
       expect(readFileSync(victim, "utf8")).toBe("precious user data\n");
@@ -93,7 +93,7 @@ describe("phase 1 audit", () => {
       const victimDir = join(base, "victimdir");
       mkdirSync(victimDir);
       const repo2 = makeRepo({ "a.ts": "export {};\n" });
-      symlinkSync(victimDir, join(repo2.dir, ".gitviz"));
+      symlinkSync(victimDir, join(repo2.dir, ".undergit"));
       repo2.git("add", "-f", ".");
       repo2.commit("init");
       const r2 = cli(["scan", repo2.dir]);
@@ -108,7 +108,7 @@ describe("phase 1 audit", () => {
 
   it("F4: a `git` inside the scanned repository is never run, even with `.` on PATH", () => {
     const repo = makeRepo({ "a.ts": "export {};\n" });
-    const base = tempDir("gitviz-path-");
+    const base = tempDir("undergit-path-");
     try {
       const marker = join(base, "REPO_GIT_EXECUTED");
       const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
@@ -141,7 +141,7 @@ describe("phase 1 audit", () => {
   });
 
   it("F6: eol conversion and sparse checkouts don't make a clean tree dirty; hashes match git's", () => {
-    const base = tempDir("gitviz-eol-");
+    const base = tempDir("undergit-eol-");
     try {
       const src = join(base, "src");
       mkdirSync(join(src, "apps", "a"), { recursive: true });
@@ -222,7 +222,7 @@ describe("phase 1 audit", () => {
   });
 
   it("F9: the repository id is the first-parent root; merging an unrelated history or a shallow clone doesn't make it red", () => {
-    const base = tempDir("gitviz-root-");
+    const base = tempDir("undergit-root-");
     try {
       const repo = makeRepo({ "a.ts": "export {};\n" });
       const first = repo.commit("first");
@@ -354,7 +354,7 @@ describe("phase 1 audit", () => {
 
   it("F17: an --out given through a symlinked path to the repository is still excluded", () => {
     const repo = makeRepo({ "a.ts": "export {};\n" });
-    const base = tempDir("gitviz-link-");
+    const base = tempDir("undergit-link-");
     try {
       repo.commit("init");
       const link = join(base, "link");
@@ -376,7 +376,7 @@ describe("phase 1 audit", () => {
       const sha = repo.commit("init");
       for (const scope of ["srcc", "src/a.ts", "x/./y"]) expect(() => scan({ dir: repo.dir, commit: "HEAD", scope })).toThrow(/scope/i);
       expect(scan({ dir: repo.dir, commit: "HEAD", scope: "x/y" }).inventory.map((f) => f.path)).toEqual(["x/y/b.ts"]);
-      const out = tempDir("gitviz-cmp-");
+      const out = tempDir("undergit-cmp-");
       const r = cli(["compare", sha, sha, "--repo", repo.dir, "--scope", "src", "--out", out]);
       expect(r.code).toBe(0);
       expect(JSON.parse(readFileSync(join(out, "compare.json"), "utf8")).compatibility.level).toBe("green");
@@ -391,10 +391,10 @@ describe("phase 1 audit", () => {
     expect(gitErrorLine("warning: x\nsomething odd\n")).toBe("something odd");
   });
 
-  it("F20: GIT_* variables from the caller's environment don't leak into gitviz's git commands", () => {
+  it("F20: GIT_* variables from the caller's environment don't leak into UnderGit's git commands", () => {
     const repo = makeRepo({ "a.ts": "export {};\n" });
     const other = makeRepo({});
-    const base = tempDir("gitviz-env-");
+    const base = tempDir("undergit-env-");
     try {
       repo.commit("init");
       const env = { ...process.env, GIT_COMMON_DIR: join(other.dir, ".git"), GIT_OBJECT_DIRECTORY: join(other.dir, ".git", "objects") };
@@ -410,7 +410,7 @@ describe("phase 1 audit", () => {
 
   it("F21: the package's bin points at a file that runs", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-    const bin = join(ROOT, pkg.bin.gitviz);
+    const bin = join(ROOT, pkg.bin.undergit);
     expect(existsSync(bin)).toBe(true);
     expect(readFileSync(bin, "utf8").startsWith("#!/usr/bin/env node")).toBe(true);
   });

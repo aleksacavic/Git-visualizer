@@ -1,17 +1,17 @@
 {
-  "name": "gitviz",
+  "name": "undergit",
   "version": "0.1.0",
   "private": true,
   "description": "A local, offline snapshot of what is inside a TS/JS + Supabase repository, and what changed between two snapshots.",
   "type": "module",
   "bin": {
-    "gitviz": "src/cli.ts"
+    "undergit": "src/cli.ts"
   },
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "gitviz": "node src/cli.ts",
+    "undergit": "node src/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

@@ -5,7 +5,7 @@ import { SCHEMA_VERSION } from "./version.ts";
 
 /**
  * A repository-relative path as git writes it: forward slashes, no `.`/`..`/empty segments, not absolute, no
- * backslash or NUL. Anything else in a snapshot means the file was not written by gitviz.
+ * backslash or NUL. Anything else in a snapshot means the file was not written by UnderGit.
  */
 export function isRepoPath(p: string): boolean {
   return p.length > 0 && p.length <= 4096 && !/[\\\0]/.test(p) && !p.startsWith("/") && !/^[A-Za-z]:\//.test(p) &&

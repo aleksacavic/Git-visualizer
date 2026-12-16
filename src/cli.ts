@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The `gitviz` command (spec §2). Thin: parses arguments, calls scan/compare, writes files, prints a short summary.
+// The `undergit` command (spec §2). Thin: parses arguments, calls scan/compare, writes files, prints a short summary.
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -13,28 +13,28 @@ import { renderReport } from "./report/report.ts";
 import { renderCompare } from "./report/compare-page.ts";
 import type { Snapshot } from "./schema.ts";
 
-const USAGE = `gitviz: what's inside a TS/JS + Supabase repository, and what changed.
+const USAGE = `undergit: what's inside a TS/JS + Supabase repository, and what changed.
 
-  gitviz scan [dir] [--commit <ref>] [--scope <subdir>] [--out <folder>] [--include-untracked]
+  undergit scan [dir] [--commit <ref>] [--scope <subdir>] [--out <folder>] [--include-untracked]
               [--large-file-lines <n>]
       Scan the working tree (default) or one commit. Writes <folder>/snapshot.json
-      (default folder: <repo>/.gitviz/<date-time>). Source files over <n> lines
+      (default folder: <repo>/.undergit/<date-time>). Source files over <n> lines
       (default 400) are flagged as large.
 
-  gitviz compare <a> <b> [--repo <dir>] [--out <folder>] [--allow-unrelated] [--scope <subdir>]
+  undergit compare <a> <b> [--repo <dir>] [--out <folder>] [--allow-unrelated] [--scope <subdir>]
                  [--large-file-lines <n>]
       Compare two states. Each of <a> and <b> is a snapshot.json file or a commit
       (hash, branch or tag) of the repository in --repo (default: the current folder).
       --scope and --large-file-lines apply to sides scanned from commits.
 
-  gitviz commits [dir] [--count <n>] [--ref <ref>]
+  undergit commits [dir] [--count <n>] [--ref <ref>]
       List recent commits, to pick two for compare.
 
-  gitviz open [folder] [--print]
+  undergit open [folder] [--print]
       Open a report or comparison page in the browser: the one in <folder>, or the
-      newest under <repo>/.gitviz. --print only prints its path.
+      newest under <repo>/.undergit. --print only prints its path.
 
-gitviz never runs the repository's code and makes no network calls.`;
+undergit never runs the repository's code and makes no network calls.`;
 
 type Parsed = { positionals: string[]; flags: Set<string>; options: Map<string, string> };
 
@@ -118,7 +118,7 @@ function cmdScan(argv: string[]): void {
   const file = join(out, "snapshot.json");
   writeJson(file, snapshot);
   writeText(join(out, "report.html"), renderReport(snapshot));
-  say(`gitviz scan · ${snapshot.source.repoName} · ${describeSource(snapshot.source)}`);
+  say(`undergit scan · ${snapshot.source.repoName} · ${describeSource(snapshot.source)}`);
   for (const l of metricsLines(computeMetrics(snapshot.inventory))) say(l);
   say(`Facts: ${snapshot.facts.length} · imports: ${snapshot.relationships.length} · findings: ${snapshot.findings.length}`);
   for (const f of snapshot.findings) say(`  ${f.status.toUpperCase()} ${f.ruleId}: ${f.title}`);
@@ -160,7 +160,7 @@ function cmdCompare(argv: string[]): void {
 }
 
 function printComparison(c: Comparison): void {
-  say(`gitviz compare · ${c.b.repoName}`);
+  say(`undergit compare · ${c.b.repoName}`);
   say(`  A: ${describeSource(c.a)}`);
   say(`  B: ${describeSource(c.b)}`);
   say(`Compatibility: ${c.compatibility.level.toUpperCase()}${c.compatibility.reasons.length ? " — " + c.compatibility.reasons.join(" ") : ""}`);
@@ -220,7 +220,7 @@ export function main(argv: string[]): number {
     }
   } catch (e) {
     const err = e as Error;
-    say(`gitviz: ${err.message}`, "err");
+    say(`undergit: ${err.message}`, "err");
     if (err instanceof UsageError) console.error("\n" + USAGE);
     return err instanceof UsageError ? 2 : 1;
   }

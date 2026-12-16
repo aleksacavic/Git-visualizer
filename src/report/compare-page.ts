@@ -8,7 +8,7 @@ import { badge, capped, findingCard, footer, more, pathList, section, table, til
 import { page } from "./page.ts";
 
 const BANNER = {
-  green: { word: "Comparable", text: "Same repository, folder, options and gitviz version: every difference below is a change in the code." },
+  green: { word: "Comparable", text: "Same repository, folder, options and UnderGit version: every difference below is a change in the code." },
   amber: { word: "Compare with care", text: "Some differences below may come from how the two scans were made rather than from the code:" },
   red: { word: "Different repositories", text: "These snapshots come from different repositories, so the differences below mean little:" },
 } as const;
@@ -88,7 +88,7 @@ ${tile("JS files remaining", `${num(ma.jsFiles)} → ${num(mb.jsFiles)}`, f.conv
     g.new.length ? html`<h3>New <span class="count">${num(g.new.length)}</span></h3><div class="findings">${[...g.new].sort(byUrgency).map((x) => findingCard(x))}</div>` : "",
     g.changed.length ? html`<h3>Changed status <span class="count">${num(g.changed.length)}</span></h3><div class="findings">${g.changed.map((x) => findingCard(x.after, html`<p>${badge(STATUS_WORD[x.before.status], STATUS_TONE[x.before.status])} <span class="arrow" aria-label="became">→</span> ${badge(STATUS_WORD[x.after.status], STATUS_TONE[x.after.status])}</p>`))}</div>` : "",
     g.resolved.length ? html`<h3>Resolved <span class="count">${num(g.resolved.length)}</span></h3><p class="note">Gone from B, and B still analysed their files.</p><div class="findings">${[...g.resolved].sort(byUrgency).map((x) => findingCard(x))}</div>` : "",
-    g.noLongerDetected.length ? html`<h3>No longer detected <span class="count">${num(g.noLongerDetected.length)}</span></h3><p class="note">Gone from B, but one of their files was removed, couldn't be read or is out of scope, so gitviz can't say they were fixed.</p><div class="findings">${[...g.noLongerDetected].sort(byUrgency).map((x) => findingCard(x))}</div>` : "",
+    g.noLongerDetected.length ? html`<h3>No longer detected <span class="count">${num(g.noLongerDetected.length)}</span></h3><p class="note">Gone from B, but one of their files was removed, couldn't be read or is out of scope, so UnderGit can't say they were fixed.</p><div class="findings">${[...g.noLongerDetected].sort(byUrgency).map((x) => findingCard(x))}</div>` : "",
   ];
   const hasFindings = g.new.length + g.changed.length + g.resolved.length + g.noLongerDetected.length > 0;
   const groups = GROUPS.map((gr) => {
@@ -100,7 +100,7 @@ ${tile("JS files remaining", `${num(ma.jsFiles)} → ${num(mb.jsFiles)}`, f.conv
   const nav: [string, string][] = [["findings", "Findings"], ["changes", "Changes"], ["files", "Files"]];
   const body = html`${topBar(`${name}: compare`, nav)}
 <main class="main">
-<div class="hero"><p class="eyebrow">gitviz compare</p><h1>${name}</h1><dl class="sides"><dt>A</dt><dd>${describeSource(c.a)} · scanned ${c.a.scannedAt}</dd><dt>B</dt><dd>${describeSource(c.b)} · scanned ${c.b.scannedAt}</dd></dl></div>
+<div class="hero"><p class="eyebrow">UnderGit compare</p><h1>${name}</h1><dl class="sides"><dt>A</dt><dd>${describeSource(c.a)} · scanned ${c.a.scannedAt}</dd><dt>B</dt><dd>${describeSource(c.b)} · scanned ${c.b.scannedAt}</dd></dl></div>
 <div class="banner banner-${c.compatibility.level}" role="status">${badge(banner.word, BANNER_TONE[c.compatibility.level])}<div><p>${banner.text}</p>${c.compatibility.reasons.length ? html`<ul class="plain">${c.compatibility.reasons.map((r) => html`<li>${r}</li>`)}</ul>` : ""}</div></div>
 ${tiles}
 ${section("findings", "Findings", "", hasFindings ? join(findingSections) : html`<p class="empty">No finding appeared, changed or went away.</p>`)}
@@ -114,5 +114,5 @@ ${fileList(`Converted to TypeScript (${num(f.converted.length)})`, f.converted.l
 ${f.added.length + f.removed.length + f.modified.length + f.renamed.length + f.converted.length === 0 ? html`<p class="empty">No file changed.</p>` : ""}`)}
 </main>
 ${footer(c.b.analyser, c.b.scannedAt)}`;
-  return page(`${name}: gitviz compare`, body);
+  return page(`${name}: UnderGit compare`, body);
 }

@@ -1,4 +1,4 @@
-// Checks that a page holds only gitviz's own markup: shared by the report tests and the audit tests.
+// Checks that a page holds only UnderGit's own markup: shared by the report tests and the audit tests.
 import { createHash } from "node:crypto";
 import { expect } from "vitest";
 

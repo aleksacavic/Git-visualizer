@@ -39,7 +39,7 @@ export function html(parts: TemplateStringsArray, ...values: Value[]): Html {
   return make(out);
 }
 
-/** Text gitviz itself wrote and checked (the stylesheet, the page script). Never call it with repository text. */
+/** Text UnderGit itself wrote and checked (the stylesheet, the page script). Never call it with repository text. */
 export function trusted(text: string): Html {
   return make(text);
 }

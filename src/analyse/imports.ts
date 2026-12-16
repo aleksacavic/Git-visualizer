@@ -229,7 +229,7 @@ export class Resolver {
       }
     }
     const m = PKG_NAME.exec(specifier);
-    if (!m || specifier.startsWith("#")) return { kind: "missing" }; // @/x, ~/x, #x: an alias gitviz couldn't follow
+    if (!m || specifier.startsWith("#")) return { kind: "missing" }; // @/x, ~/x, #x: an alias UnderGit couldn't follow
     const pkg = m[1] as string;
     const own = this.input.workspacePackages?.get(pkg);
     if (own) {

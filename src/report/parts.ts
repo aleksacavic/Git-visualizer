@@ -55,13 +55,13 @@ function refText(r: Ref): string {
   return r.type === "file" ? r.path : r.id;
 }
 
-/** One finding: its summary line, and on opening what it rests on and what gitviz could not tell. */
+/** One finding: its summary line, and on opening what it rests on and what UnderGit could not tell. */
 export function findingCard(f: Finding, extra: Value = ""): Html {
   const rule = RULE_TEXT[f.ruleId];
   const evidence = f.evidence.length
     ? html`<h4>Evidence</h4>${capped(f.evidence, (e) => html`<li><code>${where(e)}</code></li>`)}`
     : "";
-  const unknowns = f.unknowns.length ? html`<h4>What gitviz couldn't tell</h4>${capped(f.unknowns, (u) => html`<li>${u}</li>`, "plain")}` : "";
+  const unknowns = f.unknowns.length ? html`<h4>What UnderGit couldn't tell</h4>${capped(f.unknowns, (u) => html`<li>${u}</li>`, "plain")}` : "";
   const evidenceFiles = new Set(f.evidence.map((e) => e.file));
   const refs = f.refs.filter((r) => r.type !== "file" || !evidenceFiles.has(r.path));
   const related = refs.length ? html`<h4>Also involved</h4>${capped(refs, (r) => html`<li><code>${refText(r)}</code></li>`)}` : "";
@@ -69,7 +69,7 @@ export function findingCard(f: Finding, extra: Value = ""): Html {
 }
 
 export function footer(s: Snapshot["analyser"], scannedAt: string): Html {
-  return html`<footer class="footer"><p>Made by gitviz ${ANALYSER_VERSION} (analyser ${s.version}, ruleset ${s.rulesetVersion}) from a scan at ${scannedAt}. gitviz reads the repository as text: it never runs its code and sends nothing anywhere. This page fetches nothing either.</p></footer>`;
+  return html`<footer class="footer"><p>Made by UnderGit ${ANALYSER_VERSION} (analyser ${s.version}, ruleset ${s.rulesetVersion}) from a scan at ${scannedAt}. UnderGit reads the repository as text: it never runs its code and sends nothing anywhere. This page fetches nothing either.</p></footer>`;
 }
 
 export const table = (head: Value[], rows: Html[], numeric: number[] = []): Html =>

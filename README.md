@@ -1,4 +1,4 @@
-# gitviz
+# UnderGit
 
 A local, offline answer to **"What's inside my app, and what changed?"** for TS/JS + Supabase projects built with AI
 coding agents.
@@ -8,18 +8,18 @@ The tool scans a repository on your machine. It never executes the code and neve
 session, to see what changed.
 
 > Status: phases 1 (inventory, compare), 2 (project facts, contexts, import graph), 3 (Supabase: clients, keys,
-> table/bucket access, RLS from migrations) and 4 (report.html, compare.html, `gitviz open`) are built and
+> table/bucket access, RLS from migrations) and 4 (report.html, compare.html, `undergit open`) are built and
 > independently audited, with every finding fixed (`docs/audits/`). Phase 5 (the owner's own repositories) has run:
-> what it showed gitviz getting wrong is fixed and audited (`docs/audits/phase-5.md`); the owner's validation is next.
+> what it showed UnderGit getting wrong is fixed and audited (`docs/audits/phase-5.md`); the owner's validation is next.
 > See `docs/04-v0.1-spec.md`.
 
 ```bash
 npm ci
-npm run gitviz -- scan /path/to/repo --out .gitviz/before
+npm run undergit -- scan /path/to/repo --out .undergit/before
 # … work …
-npm run gitviz -- scan /path/to/repo --out .gitviz/after
-npm run gitviz -- compare .gitviz/before/snapshot.json .gitviz/after/snapshot.json
-npm run gitviz -- open      # the newest report.html or compare.html, in your browser
+npm run undergit -- scan /path/to/repo --out .undergit/after
+npm run undergit -- compare .undergit/before/snapshot.json .undergit/after/snapshot.json
+npm run undergit -- open      # the newest report.html or compare.html, in your browser
 ```
 
 Each scan writes `report.html` beside `snapshot.json`; each comparison writes `compare.html`. Both are single files

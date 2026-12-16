@@ -31,7 +31,7 @@ describe.skipIf(!chromium)("the pages in Chromium", () => {
     const a = scan({ dir: repo.dir, commit: repo.commit("one") });
     repo.write({ "src/extra.ts": "export const x = 1;\n" });
     const b = scan({ dir: repo.dir, commit: repo.commit("two") });
-    const out = tempDir("gitviz-browser-");
+    const out = tempDir("undergit-browser-");
     writeFileSync(join(out, "report.html"), renderReport(a));
     writeFileSync(join(out, "compare.html"), renderCompare(compareSnapshots(a, b)));
     pages.push(join(out, "report.html"), join(out, "compare.html"));

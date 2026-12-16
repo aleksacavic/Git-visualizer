@@ -4,7 +4,7 @@ The brief below the line reaches Codex through a pull request (D-12): `docs/revi
 
 ---
 
-You are reviewing **gitviz**, a local, offline analyser for TypeScript/JavaScript + Supabase repositories. It reads a
+You are reviewing **UnderGit**, a local, offline analyser for TypeScript/JavaScript + Supabase repositories. It reads a
 git clone (never runs anything from it), writes a JSON snapshot, and renders `report.html` / `compare.html`: a
 plain-language overview, findings with evidence, a layered map (app UI → shared → server → edge functions →
 Supabase), and a comparison of any two commits.
@@ -26,7 +26,7 @@ owner's decisions, verbatim).
    Symlinks are never followed out of the root. Secret values never reach a snapshot, report or log.
 2. HTML escaping and the CSP (`src/report/html.ts`, `page.ts`, `test/helpers/html-safety.ts`). Try to get
    repository text (file, table, package or env names, a migration) to become markup, a URL or a style.
-3. `gitviz open` (`src/open.ts`): it must never open a page someone else wrote (tracked, under a symlink, inside a
+3. `undergit open` (`src/open.ts`): it must never open a page someone else wrote (tracked, under a symlink, inside a
    submodule).
 4. Correctness of the Supabase rules (`SB-KEY-BROWSER`, `SB-RLS-BROWSER`) and of RLS read from migrations (spec §6,
    D-8). Look for false "safe" answers more than false alarms.

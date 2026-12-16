@@ -21,7 +21,7 @@ describe("fixture 08: hostile repository", () => {
   let treeSnap: Snapshot;
 
   beforeAll(() => {
-    outside = tempDir("gitviz-outside-");
+    outside = tempDir("undergit-outside-");
     writeFileSync(join(outside, "secret.txt"), "TOP SECRET\n");
     marker = join(outside, "EXECUTED");
     const evil = join(outside, "evil.sh");
@@ -49,7 +49,7 @@ describe("fixture 08: hostile repository", () => {
     // A submodule entry, without a real submodule behind it.
     repo.git("update-index", "--add", "--cacheinfo", `160000,${sha},vendor-sub`);
     repo.git("commit", "-q", "-m", "add gitlink");
-    // Config that would run evil.sh if gitviz let git use it.
+    // Config that would run evil.sh if UnderGit let git use it.
     repo.git("config", "core.fsmonitor", evil);
     repo.git("config", "filter.evil.clean", evil);
     repo.git("config", "filter.evil.smudge", evil);
@@ -80,7 +80,7 @@ describe("fixture 08: hostile repository", () => {
     for (const s of [commitSnap, treeSnap]) {
       const big = s.inventory.find((f) => f.path === "big.js")!;
       expect(big).toMatchObject({ status: "too-large", lines: 0, bytes: 1_500_000 });
-      // In the commit, the blob id. In the working tree every file falls under `filter=evil`, which gitviz never
+      // In the commit, the blob id. In the working tree every file falls under `filter=evil`, which UnderGit never
       // runs, so what git would store is unknown: no hash, and a "filtered" limitation.
       if (s === commitSnap) expect(big.contentHash).toBe(repo.git("rev-parse", "HEAD:big.js"));
       else {

@@ -1,6 +1,6 @@
 create table public.dynamic_t (id bigint primary key);
 
--- A DO block naming its table: that table's RLS is unknown (gitviz doesn't follow IF branches). One that runs
+-- A DO block naming its table: that table's RLS is unknown (UnderGit doesn't follow IF branches). One that runs
 -- EXECUTE would make every table that exists by then unknown.
 do $$
 begin

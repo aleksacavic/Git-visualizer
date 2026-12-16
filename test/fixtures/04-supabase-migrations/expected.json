@@ -193,7 +193,7 @@
       "status": "unknown",
       "confidence": "low",
       "unknowns": [
-        "A DO block in supabase/migrations/20260102000000_dynamic.sql changes RLS or policies in a way gitviz can't follow."
+        "A DO block in supabase/migrations/20260102000000_dynamic.sql changes RLS or policies in a way UnderGit can't follow."
       ],
       "relationshipIds": [
         "accesses-table:src/data.ts:public.dynamic_t"

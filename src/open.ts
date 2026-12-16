@@ -1,6 +1,6 @@
-// `gitviz open [folder]` (spec §2): finds the report or comparison page gitviz wrote and opens it in the default
+// `undergit open [folder]` (spec §2): finds the report or comparison page UnderGit wrote and opens it in the default
 // browser. It opens only a regular file that git doesn't track, so a page committed to the repository by someone else
-// is never opened as if gitviz had written it.
+// is never opened as if UnderGit had written it.
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
@@ -25,7 +25,7 @@ function pageIn(dir: string): { path: string; time: number } | null {
 
 /**
  * The page to open: `target` itself when it is an .html file; the page in `target` when it holds one; otherwise the
- * newest page in the folders directly under it (such as `.gitviz/`).
+ * newest page in the folders directly under it (such as `.undergit/`).
  */
 export function findPage(target: string): string {
   if (target.endsWith(".html")) {
@@ -33,7 +33,7 @@ export function findPage(target: string): string {
     if (!st.isFile()) throw new Error(`Not a regular file (a symlink is never opened): ${target}`);
     return target;
   }
-  if (!existsSync(target)) throw new Error(`No such folder: ${target}. Run gitviz scan first.`);
+  if (!existsSync(target)) throw new Error(`No such folder: ${target}. Run undergit scan first.`);
   const here = pageIn(target);
   if (here) return here.path;
   let best: { path: string; time: number } | null = null;
@@ -42,13 +42,13 @@ export function findPage(target: string): string {
     const p = pageIn(join(target, e.name));
     if (p && (!best || p.time > best.time)) best = p;
   }
-  if (!best) throw new Error(`No report.html or compare.html in ${target}. Run gitviz scan first.`);
+  if (!best) throw new Error(`No report.html or compare.html in ${target}. Run undergit scan first.`);
   return best.path;
 }
 
 /**
- * Refuses a page gitviz can't have written: one reached through a symlink, one the repository tracks, or one inside a
- * submodule (or any nested repository recorded as a gitlink). gitviz never commits its output, so someone else wrote it.
+ * Refuses a page UnderGit can't have written: one reached through a symlink, one the repository tracks, or one inside a
+ * submodule (or any nested repository recorded as a gitlink). UnderGit never commits its output, so someone else wrote it.
  */
 export function refuseForeign(page: string, repoRoot: string | null): void {
   if (!repoRoot) {
@@ -61,11 +61,11 @@ export function refuseForeign(page: string, repoRoot: string | null): void {
   const parts = relative(root, abs).split(sep);
   for (let i = 1; i <= parts.length; i++) {
     const rel = parts.slice(0, i).join("/");
-    if (lstatSync(join(root, ...parts.slice(0, i))).isSymbolicLink()) throw new Error(`${rel} is a symlink, so gitviz didn't write ${page}. Not opening it.`);
+    if (lstatSync(join(root, ...parts.slice(0, i))).isSymbolicLink()) throw new Error(`${rel} is a symlink, so UnderGit didn't write ${page}. Not opening it.`);
     const entries = git(root, ["ls-files", "-z", "-s", "--", rel]).toString("utf8").split("\0").filter(Boolean);
     const exact = entries.some((e) => e.slice(e.indexOf("\t") + 1) === rel);
     if (i === parts.length ? entries.length > 0 : exact)
-      throw new Error(`${rel} is committed to the repository${i < parts.length ? " (a submodule)" : ""}, so gitviz didn't write ${page}. Not opening it.`);
+      throw new Error(`${rel} is committed to the repository${i < parts.length ? " (a submodule)" : ""}, so UnderGit didn't write ${page}. Not opening it.`);
   }
 }
 

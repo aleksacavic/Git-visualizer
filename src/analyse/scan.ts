@@ -1,4 +1,4 @@
-// `gitviz scan`: one repository state in, one validated snapshot out (spec §2–§3). Deterministic: the same input
+// `undergit scan`: one repository state in, one validated snapshot out (spec §2–§3). Deterministic: the same input
 // gives the same snapshot apart from `scannedAt`.
 import { createHash } from "node:crypto";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
@@ -27,7 +27,7 @@ export type ScanOptions = {
   commit?: string | undefined;
   scope?: string | undefined;
   includeUntracked?: boolean;
-  /** Folders to leave out (absolute or relative to the working directory): gitviz's own outputs. */
+  /** Folders to leave out (absolute or relative to the working directory): UnderGit's own outputs. */
   outputDirs?: string[];
   maxFileBytes?: number;
   maxFiles?: number;
@@ -44,13 +44,13 @@ export const DEFAULTS = {
   maxTotalBytes: 512 * 1024 * 1024,
   largeFileLines: DEFAULT_LARGE_FILE_LINES,
 } as const;
-export const OUTPUT_DIR = ".gitviz";
+export const OUTPUT_DIR = ".undergit";
 
 export function scan(opts: ScanOptions): Snapshot {
   const root = findRoot(resolve(opts.dir));
   const scope = normaliseScope(opts.scope ?? ".");
   const includeUntracked = !!opts.includeUntracked && !opts.commit;
-  // A commit holds no gitviz output, so only `.gitviz/` is left out of it; the working tree also leaves out the
+  // A commit holds no UnderGit output, so only `.undergit/` is left out of it; the working tree also leaves out the
   // output folders, which must not hold tracked files (or the scan would silently drop part of the project).
   const outputs = opts.commit ? [] : excludesFor(root, opts.outputDirs ?? []);
   const gather: GatherOptions = {
@@ -76,7 +76,7 @@ export function scan(opts: ScanOptions): Snapshot {
   } else {
     mode = "working-tree";
     baseCommitSha = headCommit(root);
-    if (!baseCommitSha) throw new Error("This repository has no commits yet: gitviz needs at least one.");
+    if (!baseCommitSha) throw new Error("This repository has no commits yet: UnderGit needs at least one.");
     gathered = gatherWorkingTree(root, baseCommitSha, includeUntracked, gather);
   }
   if (scope !== "." && gathered.files.length === 0 && !gathered.skipped.some((s) => s.path.startsWith(scope + "/")))
@@ -103,7 +103,7 @@ export function scan(opts: ScanOptions): Snapshot {
   const pkg = packageFacts(workspaces, contentOf, (p) => status.get(p), (w) => w.manifest !== null && status.has(w.manifest));
   const parsed = parseCodeFiles(inventory, contentOf);
   // The repository's own workspace packages (`@acme/ui`): importing one by name is importing its files. A name two
-  // folders share is left to the package manager: gitviz resolves neither.
+  // folders share is left to the package manager: UnderGit resolves neither.
   const workspacePackages = new Map<string, WorkspacePackage | null>();
   for (const [dir, manifest] of pkg.manifests) {
     const name = manifest["name"];
@@ -265,7 +265,7 @@ function realOf(p: string): string {
   }
 }
 
-/** Options that change what a scan sees. Output folders are not among them: they are gitviz's own files. */
+/** Options that change what a scan sees. Output folders are not among them: they are UnderGit's own files. */
 function configHash(cfg: Record<string, unknown>): string {
   const canonical = JSON.stringify(Object.keys(cfg).sort().map((k) => [k, cfg[k]]));
   return createHash("sha256").update(canonical).digest("hex").slice(0, 16);

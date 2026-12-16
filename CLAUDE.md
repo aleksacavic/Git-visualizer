@@ -1,4 +1,4 @@
-# Git Visualizer (gitviz): instructions for Claude
+# Git Visualizer (UnderGit): instructions for Claude
 
 You plan, build and keep the documents true. Light process (owner, 2026-12-16, D-6).
 

@@ -1,4 +1,4 @@
-// Phase 5: what scanning the owner's real repositories showed gitviz getting wrong (D-10). The repositories are
+// Phase 5: what scanning the owner's real repositories showed UnderGit getting wrong (D-10). The repositories are
 // private, so each case is rebuilt here from generic code with the same shape.
 import { describe, expect, it } from "vitest";
 import { readMigrations } from "../src/analyse/sql.ts";
@@ -69,7 +69,7 @@ SELECT public.open_up();
   });
 });
 
-describe("phase 5: the total read cap is spent on what gitviz analyses first", () => {
+describe("phase 5: the total read cap is spent on what UnderGit analyses first", () => {
   const files = {
     // Sorted first by path, and big enough to use up the whole budget on their own.
     "docs/shots/a.png": Buffer.alloc(49_990, 1),
@@ -177,7 +177,7 @@ describe("phase 5: imports of the repository's own workspace packages are follow
   });
 });
 
-describe("phase 5: a database function called by a name gitviz can't read still reaches the map", () => {
+describe("phase 5: a database function called by a name UnderGit can't read still reaches the map", () => {
   it("draws the call to the one RPC box, and says how many names weren't read", () => {
     const repo = makeRepo({
       "package.json": JSON.stringify({ name: "w", dependencies: { vite: "7.0.0", "@supabase/supabase-js": "2.50.0" } }),

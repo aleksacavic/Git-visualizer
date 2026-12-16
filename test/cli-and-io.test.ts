@@ -6,7 +6,7 @@ import { main } from "../src/cli.ts";
 import { readSnapshot } from "../src/io.ts";
 import { FIXTURES, makeRepo, readTree, tempDir, type Repo } from "./helpers/repo.ts";
 
-describe("gitviz CLI", () => {
+describe("UnderGit CLI", () => {
   let repo: Repo;
   let v1: string, v2: string;
   let out: string;
@@ -14,7 +14,7 @@ describe("gitviz CLI", () => {
     repo = makeRepo(readTree(join(FIXTURES, "07-two-versions", "v1")));
     v1 = repo.commit("v1");
     v2 = repo.replaceAndCommit(readTree(join(FIXTURES, "07-two-versions", "v2")), "v2");
-    out = tempDir("gitviz-out-");
+    out = tempDir("undergit-out-");
   });
   afterAll(() => repo.cleanup());
 
@@ -76,7 +76,7 @@ describe("gitviz CLI", () => {
 });
 
 describe("readSnapshot", () => {
-  const dir = tempDir("gitviz-io-");
+  const dir = tempDir("undergit-io-");
   const write = (name: string, value: unknown) => {
     const p = join(dir, name);
     writeFileSync(p, typeof value === "string" ? value : JSON.stringify(value));
@@ -91,7 +91,7 @@ describe("readSnapshot", () => {
     main(["scan", repo.dir, "--out", tmp]);
     const good = JSON.parse(readFileSync(join(tmp, "snapshot.json"), "utf8"));
     expect(readSnapshot(write("good.json", good)).inventory).toHaveLength(1);
-    expect(() => readSnapshot(write("extra.json", { ...good, injected: "<script>" }))).toThrow(/not a valid gitviz snapshot/);
+    expect(() => readSnapshot(write("extra.json", { ...good, injected: "<script>" }))).toThrow(/not a valid UnderGit snapshot/);
     repo.cleanup();
   });
 });

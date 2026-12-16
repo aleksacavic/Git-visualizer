@@ -1,4 +1,4 @@
-// Every git command gitviz runs goes through here. Read-only plumbing only: no command that can run hooks, filters,
+// Every git command UnderGit runs goes through here. Read-only plumbing only: no command that can run hooks, filters,
 // an fsmonitor, a signature verifier or a fetch from the scanned repository's config (AGENTS.md P0: never execute
 // anything from a scanned repo; no network calls).
 import { spawnSync } from "node:child_process";
@@ -18,7 +18,7 @@ const SAFE_CONFIG = [
 /**
  * The environment for git: the caller's, minus every GIT_* variable (GIT_DIR, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY,
  * GIT_EXEC_PATH, GIT_CONFIG_*…: any of them would point git somewhere other than the repository being scanned),
- * plus the few settings gitviz needs.
+ * plus the few settings UnderGit needs.
  */
 const ENV: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith("GIT_")));
 Object.assign(ENV, {

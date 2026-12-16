@@ -8,7 +8,7 @@ export function rlsLabel(rls: Table["data"]["rls"]): { text: string; tone: "ok" 
   switch (rls.enabled) {
     case "yes":
       // Spec §3.3 has five display states; on with an unknown policy count is "Unknown", and the note says RLS is on.
-      if (rls.policyCount === null) return { text: "Unknown", tone: "neutral", note: "RLS is on, but a migration changes policies in a way gitviz can't follow, so which policies apply is unknown." };
+      if (rls.policyCount === null) return { text: "Unknown", tone: "neutral", note: "RLS is on, but a migration changes policies in a way UnderGit can't follow, so which policies apply is unknown." };
       return rls.policyCount > 0
         ? { text: "Protected by policies", tone: "ok", note: `RLS is on, with ${rls.policyCount} ${rls.policyCount === 1 ? "policy" : "policies"}. A policy being there doesn't mean it is right.` }
         : { text: "Enabled, no policies (deny all)", tone: "info", note: "RLS is on with no policy, so only server keys can read it. This may be intentional." };
@@ -17,7 +17,7 @@ export function rlsLabel(rls: Table["data"]["rls"]): { text: string; tone: "ok" 
     case "undeclared":
       return { text: "No RLS in migrations", tone: "warn", note: "The migrations never turn RLS on. It may be set in the Supabase dashboard." };
     case "unknown":
-      return { text: "Unknown", tone: "neutral", note: "A migration changes RLS in a way gitviz can't follow, or couldn't be read." };
+      return { text: "Unknown", tone: "neutral", note: "A migration changes RLS in a way UnderGit can't follow, or couldn't be read." };
   }
 }
 
@@ -61,7 +61,7 @@ export const CONTEXT_WORD: Record<Context, string> = {
 };
 
 export const LIMITATION_TEXT: Record<Limitation["kind"], string> = {
-  excluded: "Couldn't be listed or read: a path gitviz can't record, a submodule or nested repository, something that isn't a file, or past the 100,000-file limit",
+  excluded: "Couldn't be listed or read: a path UnderGit can't record, a submodule or nested repository, something that isn't a file, or past the 100,000-file limit",
   unparsed: "Couldn't be parsed, so their imports and calls are unknown",
   "dynamic-import": "Import a module whose name is computed at run time",
   "unresolved-call": "Call Supabase with a name computed at run time",

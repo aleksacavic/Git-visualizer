@@ -69,10 +69,10 @@ describe("scope, outputs and limits", () => {
     expect(() => scan({ dir: repo.dir, scope: "/etc" })).toThrow(/inside the repository/);
   });
 
-  it("leaves out .gitviz/ and any output folder inside the repository", () => {
+  it("leaves out .undergit/ and any output folder inside the repository", () => {
     repo = makeRepo(base);
     repo.commit("init");
-    for (const d of [".gitviz/old", "reports/run1"]) {
+    for (const d of [".undergit/old", "reports/run1"]) {
       mkdirSync(join(repo.dir, d), { recursive: true });
       writeFileSync(join(repo.dir, d, "snapshot.json"), "{}");
     }

@@ -9,7 +9,7 @@ import { edgeFunctions, edgeFunctionsAt, type SupabaseCode } from "./supabase.ts
 /** A migration: a top-level .sql file of `supabase/migrations/`, or any .sql file under `supabase/schemas/`. */
 export const MIGRATION_PATH = /^(?:(.*)\/)?supabase\/(?:migrations\/[^/]+|schemas\/.+)\.sql$/;
 const DASHBOARD = "RLS may be set in the Supabase dashboard.";
-const AMBIGUOUS = "This repository has several Supabase projects, and gitviz can't tell which one this code uses.";
+const AMBIGUOUS = "This repository has several Supabase projects, and UnderGit can't tell which one this code uses.";
 
 export type SupabaseResult = {
   facts: Fact[];
@@ -205,7 +205,7 @@ function rlsFindings(
     } else if (enabled === "undeclared") {
       out.push({ ...base, status: "warn", confidence: "medium", title: `${name} is used from ${where} code and the migrations don't enable RLS on it`, unknowns: [DASHBOARD] });
     } else {
-      out.push({ ...base, status: "unknown", confidence: "low", title: `${name} is used from ${where} code and gitviz can't tell whether its RLS is on`, unknowns: unknownsOf.get(id) ?? [] });
+      out.push({ ...base, status: "unknown", confidence: "low", title: `${name} is used from ${where} code and UnderGit can't tell whether its RLS is on`, unknowns: unknownsOf.get(id) ?? [] });
     }
   }
   return out;

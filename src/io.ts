@@ -1,7 +1,7 @@
-// Reading and writing gitviz's own files. A snapshot read back is checked against the schema before use, since it
+// Reading and writing UnderGit's own files. A snapshot read back is checked against the schema before use, since it
 // is a file on disk that anything could have changed (spec §3; Codex round 2: validate structures and sizes).
 // Writing never follows a symlink that lives inside the scanned repository: a hostile repository could commit
-// `.gitviz` or `.gitviz/before/snapshot.json` as a link to a file of the user's (AGENTS.md P0).
+// `.undergit` or `.undergit/before/snapshot.json` as a link to a file of the user's (AGENTS.md P0).
 import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { basename, dirname, join, parse, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -82,7 +82,7 @@ export function writeText(path: string, text: string): void {
 
 export function readSnapshot(path: string): Snapshot {
   const size = statSync(path).size;
-  if (size > MAX_SNAPSHOT_BYTES) throw new Error(`${path} is too large to be a gitviz snapshot.`);
+  if (size > MAX_SNAPSHOT_BYTES) throw new Error(`${path} is too large to be a UnderGit snapshot.`);
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(path, "utf8"));
@@ -91,8 +91,8 @@ export function readSnapshot(path: string): Snapshot {
   }
   const version = (raw as { schemaVersion?: unknown } | null)?.schemaVersion;
   if (version !== SCHEMA_VERSION)
-    throw new Error(`${path} has snapshot schema ${JSON.stringify(version)}; this gitviz reads schema ${SCHEMA_VERSION}. Scan again with this version.`);
+    throw new Error(`${path} has snapshot schema ${JSON.stringify(version)}; this UnderGit reads schema ${SCHEMA_VERSION}. Scan again with this version.`);
   const parsed = Snapshot.safeParse(raw);
-  if (!parsed.success) throw new Error(`${path} is not a valid gitviz snapshot: ${parsed.error.issues[0]?.message ?? "unknown problem"}.`);
+  if (!parsed.success) throw new Error(`${path} is not a valid UnderGit snapshot: ${parsed.error.issues[0]?.message ?? "unknown problem"}.`);
   return parsed.data;
 }

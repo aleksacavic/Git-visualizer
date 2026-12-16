@@ -43,10 +43,10 @@ const VITE = JSON.stringify({ dependencies: { vite: "7.0.0", "@supabase/supabase
 
 describe("phase 4 audit", () => {
   it("P4-1: open refuses a tracked page given by its own path", () => {
-    const repo = makeRepo({ ".gitviz/x/report.html": "<script>1</script>", "docs/report.html": "<script>1</script>" });
+    const repo = makeRepo({ ".undergit/x/report.html": "<script>1</script>", "docs/report.html": "<script>1</script>" });
     try {
       repo.commit("x");
-      for (const p of [".gitviz/x/report.html", "docs/report.html"]) {
+      for (const p of [".undergit/x/report.html", "docs/report.html"]) {
         const r = run("open", join(repo.dir, p), "--print");
         expect(r.code, p).toBe(1);
         expect(r.err).toContain("committed to the repository");
@@ -60,25 +60,25 @@ describe("phase 4 audit", () => {
     const repo = makeRepo({ "a.ts": "export {};\n" });
     try {
       repo.commit("x");
-      // A nested repository at .gitviz, recorded in the outer one as a gitlink (what a submodule checkout leaves).
-      const inner = join(repo.dir, ".gitviz");
+      // A nested repository at .undergit, recorded in the outer one as a gitlink (what a submodule checkout leaves).
+      const inner = join(repo.dir, ".undergit");
       mkdirSync(join(inner, "zz"), { recursive: true });
       writeFileSync(join(inner, "zz", "report.html"), "<script>document.title='attacker'</script>");
       const g = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "x", GIT_AUTHOR_EMAIL: "x@x.invalid", GIT_COMMITTER_NAME: "x", GIT_COMMITTER_EMAIL: "x@x.invalid" } }).trim();
       g(inner, "init", "-q");
       g(inner, "add", "-A");
       g(inner, "commit", "-q", "-m", "s");
-      repo.git("update-index", "--add", "--cacheinfo", `160000,${g(inner, "rev-parse", "HEAD")},.gitviz`);
+      repo.git("update-index", "--add", "--cacheinfo", `160000,${g(inner, "rev-parse", "HEAD")},.undergit`);
       repo.git("commit", "-q", "-m", "submodule");
       expect(run("open", repo.dir, "--print").err).toContain("committed to the repository");
 
       const other = makeRepo({ "a.ts": "export {};\n" });
       try {
         other.commit("x");
-        const elsewhere = tempDir("gitviz-elsewhere-");
+        const elsewhere = tempDir("undergit-elsewhere-");
         mkdirSync(join(elsewhere, "x"));
         writeFileSync(join(elsewhere, "x", "report.html"), "<script>1</script>");
-        symlinkSync(elsewhere, join(other.dir, ".gitviz"));
+        symlinkSync(elsewhere, join(other.dir, ".undergit"));
         expect(run("open", other.dir, "--print").err).toContain("symlink");
       } finally {
         other.cleanup();
@@ -102,7 +102,7 @@ describe("phase 4 audit", () => {
 
   it("P4-4: application files of unknown context are counted one way everywhere (.d.ts left out)", () => {
     const page = renderReport(scanOf({ "package.json": VITE, "src/a.ts": "export {};\n", "src/types.d.ts": "export {};\n", "src/env.d.ts": "export {};\n", "bin/tool.ts": "export {};\n" }));
-    expect(page).toContain("1 application file whose context gitviz couldn't tell is not drawn");
+    expect(page).toContain("1 application file whose context UnderGit couldn't tell is not drawn");
     expect(page).toContain("1 application file whose context (browser, server or edge) couldn't be told");
     expect(page).toMatch(/<span class="ctx ctx-unknown">Unknown<\/span><\/td><td class="num">1<\/td>/);
   });

@@ -102,7 +102,7 @@ export function buildMap(s: Snapshot): MapModel {
     if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: "RPC functions", detail: "", title: "Database functions called with .rpc()", weight: 0 });
     return id;
   };
-  // Call sites (one evidence line each) of .rpc(), and those whose function name gitviz couldn't read: still calls to
+  // Call sites (one evidence line each) of .rpc(), and those whose function name UnderGit couldn't read: still calls to
   // a database function.
   let rpcCalls = 0, unnamedRpc = 0;
   const nodeOfFact = (fact: Fact): string | null => {
@@ -164,7 +164,7 @@ export function buildMap(s: Snapshot): MapModel {
   for (const n of nodes.values()) {
     if (n.id !== "supabase:rpc") continue;
     n.detail = plural(rpcCalls, "call") + (unnamedRpc === 0 ? "" : `, ${num(unnamedRpc)} unnamed`);
-    if (unnamedRpc > 0) n.title += `; ${plural(unnamedRpc, "call")} by a name gitviz couldn't read`;
+    if (unnamedRpc > 0) n.title += `; ${plural(unnamedRpc, "call")} by a name UnderGit couldn't read`;
   }
   // Two code boxes never share a label (apps/web/lib and apps/web/src/lib): keep src/, then show the whole path.
   for (const longer of [(n: Node) => shortName(n.title, workspaces, true), (n: Node) => n.title]) {
@@ -301,7 +301,7 @@ function rowOrder(m: MapModel): Map<string, number> {
 }
 
 export function renderMap(m: MapModel, g: MapGeometry = (geometry ??= mapGeometry())): Html {
-  if (m.nodes.length === 0) return html`<p class="note">Nothing to draw: gitviz found no application code whose context (browser, server or edge) it could tell, and no Supabase table, bucket or function.</p>`;
+  if (m.nodes.length === 0) return html`<p class="note">Nothing to draw: UnderGit found no application code whose context (browser, server or edge) it could tell, and no Supabase table, bucket or function.</p>`;
   const { column: COL_W, gapX: GAP_X, node: NODE_H, gapY: GAP_Y, head: HEAD, pad: PAD, line: LINE } = g;
   const STEP = PAD; // the distance between two parallel runs
   const RADIUS = (PAD * 3) / 4; // a corner's

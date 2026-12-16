@@ -36,9 +36,9 @@ ${tile("Test files", num(tests.length), tests.length ? `${num(tests.filter((t) =
   const nav: [string, string][] = [["attention", "Attention"], ["map", "Map"], ["supabase", "Supabase"], ["code", "Code"], ["deps", "Dependencies"], ["tests", "Tests"], ["deploy", "Deploy"], ["unseen", "Not seen"]];
   const body = html`${topBar(s.source.repoName, nav)}
 <main class="main">
-<div class="hero"><p class="eyebrow">gitviz report</p><h1>${s.source.repoName}</h1><p class="hero-source">${describeSource(s.source)} · scanned ${s.source.scannedAt}</p><p class="hero-summary">${summary(s, m.files, c.tsShareOfLines, frameworks.map((f) => f.data.name), attention.length)}</p></div>
+<div class="hero"><p class="eyebrow">UnderGit report</p><h1>${s.source.repoName}</h1><p class="hero-source">${describeSource(s.source)} · scanned ${s.source.scannedAt}</p><p class="hero-summary">${summary(s, m.files, c.tsShareOfLines, frameworks.map((f) => f.data.name), attention.length)}</p></div>
 ${tiles}
-${section("attention", "Needs attention", attention.length ? "Most serious first. Open one to see the evidence and what gitviz couldn't tell." : "", attention.length ? html`<div class="findings">${attention.map((f) => findingCard(f))}</div>` : html`<p class="empty">No findings. gitviz checks only the rules listed in its spec, so this is not a clean bill of health.</p>`)}
+${section("attention", "Needs attention", attention.length ? "Most serious first. Open one to see the evidence and what UnderGit couldn't tell." : "", attention.length ? html`<div class="findings">${attention.map((f) => findingCard(f))}</div>` : html`<p class="empty">No findings. UnderGit checks only the rules listed in its spec, so this is not a clean bill of health.</p>`)}
 ${mapSection(s)}
 ${supabaseSection(s)}
 ${codeSection(s, m)}
@@ -48,7 +48,7 @@ ${deploySection(s)}
 ${unseenSection(s)}
 </main>
 ${footer(s.analyser, s.source.scannedAt)}`;
-  return page(`${s.source.repoName}: gitviz report`, body);
+  return page(`${s.source.repoName}: UnderGit report`, body);
 }
 
 function summary(s: Snapshot, files: number, tsShare: number | null, frameworks: string[], attention: number): string {
@@ -62,7 +62,7 @@ function summary(s: Snapshot, files: number, tsShare: number | null, frameworks:
 
 function mapSection(s: Snapshot): Html {
   const model = buildMap(s);
-  const off = model.offMap ? html` ${plural(model.offMap, "application file")} whose context gitviz couldn't tell ${model.offMap === 1 ? "is" : "are"} not drawn.` : "";
+  const off = model.offMap ? html` ${plural(model.offMap, "application file")} whose context UnderGit couldn't tell ${model.offMap === 1 ? "is" : "are"} not drawn.` : "";
   return section("map", "How the code connects", html`Each box is a folder; arrows carry how many imports or calls cross from one layer to another (imports inside a layer are not drawn). Hover an arrow or a box for details.${off}`,
     html`<div class="card map-card"><div class="map-legend"><span class="legend-item"><span class="swatch swatch-imports"></span>imports</span><span class="legend-item"><span class="swatch swatch-data"></span>Supabase calls (tables, buckets, RPC)</span><span class="legend-item"><span class="swatch swatch-invokes"></span>edge function calls</span></div><div class="map-scroll">${renderMap(model)}</div></div>${more("The map as a table", renderMapTable(model))}`);
 }
@@ -109,7 +109,7 @@ function supabaseSection(s: Snapshot): Html {
   const rpcs = factsOf(s, "supabase.rpc");
   const buckets = factsOf(s, "supabase.bucket");
   if (!tables.length && !clients.length && !fns.length && !rpcs.length && !buckets.length)
-    return section("supabase", "Supabase", "", html`<p class="empty">gitviz found no Supabase client, table or function here.</p>`);
+    return section("supabase", "Supabase", "", html`<p class="empty">UnderGit found no Supabase client, table or function here.</p>`);
   const byTable = accessesByTable(s);
   const projects = new Set(tables.map((t) => projectOf(t.id)));
   const tableRows = tables.map((t) => {
@@ -167,7 +167,7 @@ function testsSection(s: Snapshot): Html {
     by.set(k, (by.get(k) ?? 0) + 1);
   }
   const rows = [...by].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([k, n]) => html`<tr><td>${k}</td><td class="num">${num(n)}</td></tr>`);
-  return section("tests", "Tests", "Test files found by name and folder. gitviz doesn't run them, so it can't say whether they pass.",
+  return section("tests", "Tests", "Test files found by name and folder. UnderGit doesn't run them, so it can't say whether they pass.",
     html`${table(["Kind · runner", "Files"], rows, [1])}${more(`The ${plural(tests.length, "test file")}`, pathList(tests.map((t) => t.data.path)))}`);
 }
 
@@ -193,13 +193,13 @@ function unseenSection(s: Snapshot): Html {
     return i === -1 ? r.id : r.id.slice(i + from.length + 2);
   };
   const unresolvedRows = unresolved.map((r) => html`<li>${KIND[r.kind]} <code>${what(r)}</code> <span class="muted">in <code>${r.evidence[0] ? where(r.evidence[0]) : (r.from as { path: string }).path}</code></span></li>`);
-  return section("unseen", "What the analyser couldn't see", "Everything above is only as complete as what gitviz could read. These are the gaps it knows about.", html`
+  return section("unseen", "What the analyser couldn't see", "Everything above is only as complete as what UnderGit could read. These are the gaps it knows about.", html`
 ${rows.length ? table(["Files that", "Count", "Examples"], rows, [1]) : html`<p class="note">Every file was read.</p>`}
 <ul class="plain gaps">
-<li>${plural(unresolved.length, "import or call", "imports and calls")} gitviz couldn't follow to a file or a table.</li>
+<li>${plural(unresolved.length, "import or call", "imports and calls")} UnderGit couldn't follow to a file or a table.</li>
 <li>${plural(unknownCtx.length, "application file")} whose context (browser, server or edge) couldn't be told.</li>
 <li>RLS set in the Supabase dashboard, environment values, and anything that happens only at run time are never visible to a scan.</li>
 </ul>
-${unresolved.length ? more("The imports and calls gitviz couldn't follow", capped(unresolvedRows, (x) => x)) : ""}
+${unresolved.length ? more("The imports and calls UnderGit couldn't follow", capped(unresolvedRows, (x) => x)) : ""}
 ${unknownCtx.length ? more("The application files of unknown context", pathList(unknownCtx)) : ""}`);
 }

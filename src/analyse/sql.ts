@@ -286,7 +286,7 @@ export function readMigrations(files: { path: string; text: string | null }[]): 
       }
       const called = NOT_A_CALL.test(s) ? null : callsRoutine(`${s}\n${inner}`);
       if (called) {
-        everyTable(`${f.path} calls ${called}(), which changes RLS or policies in a way gitviz can't follow.`, ev);
+        everyTable(`${f.path} calls ${called}(), which changes RLS or policies in a way UnderGit can't follow.`, ev);
         continue;
       }
       if ((m = SET_PATH.exec(s)) || (/\bset_config\s*\(/i.test(s) && st.strings.includes("search_path"))) {
@@ -365,10 +365,10 @@ export function readMigrations(files: { path: string; text: string | null }[]): 
         const switchesRls = /ROW\s+LEVEL\s+SECURITY/i.test(inner);
         for (const t of affected) {
           t.evidence.push(ev);
-          if (switchesRls) makeUnknown(t, `A DO block in ${f.path} changes RLS or policies in a way gitviz can't follow.`);
+          if (switchesRls) makeUnknown(t, `A DO block in ${f.path} changes RLS or policies in a way UnderGit can't follow.`);
           else {
             t.policiesUnknown = true;
-            const why = `A DO block in ${f.path} creates or drops policies in a way gitviz can't follow.`;
+            const why = `A DO block in ${f.path} creates or drops policies in a way UnderGit can't follow.`;
             if (!t.unknowns.includes(why)) t.unknowns.push(why);
           }
         }

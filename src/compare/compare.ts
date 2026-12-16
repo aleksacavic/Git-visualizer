@@ -1,4 +1,4 @@
-// `gitviz compare`: two snapshots in, one comparison out (spec §5). Reads only snapshots, never the repository.
+// `undergit compare`: two snapshots in, one comparison out (spec §5). Reads only snapshots, never the repository.
 import type { Fact, FileEntry, Finding, Snapshot } from "../schema.ts";
 import { computeMetrics, isConversionEligible, type Metrics } from "../analyse/metrics.ts";
 import { JS_LANGS, TS_LANGS } from "../analyse/classify.ts";
@@ -31,9 +31,9 @@ export function compatibilityOf(a: Snapshot, b: Snapshot): Compatibility {
     return { level: "red", reasons: ["The two snapshots come from different repositories (their first commits differ)."] };
   const reasons: string[] = [];
   if (a.source.repoId === null || b.source.repoId === null)
-    reasons.push("A shallow clone can't see its first commit, so gitviz can't confirm both sides are the same repository.");
+    reasons.push("A shallow clone can't see its first commit, so UnderGit can't confirm both sides are the same repository.");
   if (a.analyser.version !== b.analyser.version)
-    reasons.push(`Made by different gitviz versions (${a.analyser.version} vs ${b.analyser.version}).`);
+    reasons.push(`Made by different UnderGit versions (${a.analyser.version} vs ${b.analyser.version}).`);
   if (a.analyser.rulesetVersion !== b.analyser.rulesetVersion)
     reasons.push(`Made with different rulesets (${a.analyser.rulesetVersion} vs ${b.analyser.rulesetVersion}): a finding may change because a rule changed.`);
   if (a.source.scope !== b.source.scope) reasons.push(`Different scopes ("${a.source.scope}" vs "${b.source.scope}").`);

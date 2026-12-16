@@ -134,7 +134,7 @@ describe("labels", () => {
 describe("the CLI writes the pages", () => {
   it("scan writes report.html beside the snapshot, compare writes compare.html", () => {
     const repo = makeRepo(readTree(join(FIXTURES, "07-two-versions", "v1")));
-    const out = tempDir("gitviz-out-");
+    const out = tempDir("undergit-out-");
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       const v1 = repo.commit("v1");
@@ -151,7 +151,7 @@ describe("the CLI writes the pages", () => {
   });
 });
 
-describe("gitviz open", () => {
+describe("UnderGit open", () => {
   const run = (...args: string[]) => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -163,29 +163,29 @@ describe("gitviz open", () => {
     }
   };
 
-  it("finds the newest page under .gitviz, or the one in a folder", () => {
+  it("finds the newest page under .undergit, or the one in a folder", () => {
     const repo = makeRepo({ "a.ts": "export {};\n" });
     try {
       repo.commit("x");
-      expect(run("scan", repo.dir, "--out", join(repo.dir, ".gitviz", "one")).code).toBe(0);
+      expect(run("scan", repo.dir, "--out", join(repo.dir, ".undergit", "one")).code).toBe(0);
       const r = run("open", repo.dir, "--print");
       expect(r.code).toBe(0);
-      expect(r.out).toBe(join(repo.dir, ".gitviz", "one", "report.html"));
-      expect(run("open", join(repo.dir, ".gitviz", "one"), "--print").out).toBe(join(repo.dir, ".gitviz", "one", "report.html"));
+      expect(r.out).toBe(join(repo.dir, ".undergit", "one", "report.html"));
+      expect(run("open", join(repo.dir, ".undergit", "one"), "--print").out).toBe(join(repo.dir, ".undergit", "one", "report.html"));
     } finally {
       repo.cleanup();
     }
   });
 
   it("never opens a page the repository commits, or a symlink", () => {
-    const repo = makeRepo({ ".gitviz/x/report.html": "<script>evil()</script>", "a.ts": "export {};\n" });
+    const repo = makeRepo({ ".undergit/x/report.html": "<script>evil()</script>", "a.ts": "export {};\n" });
     try {
       repo.commit("x");
       const r = run("open", repo.dir, "--print");
       expect(r.code).toBe(1);
       expect(r.err).toContain("committed to the repository");
-      const out = tempDir("gitviz-open-");
-      symlinkSync(join(repo.dir, ".gitviz", "x", "report.html"), join(out, "report.html"));
+      const out = tempDir("undergit-open-");
+      symlinkSync(join(repo.dir, ".undergit", "x", "report.html"), join(out, "report.html"));
       expect(run("open", join(out, "report.html"), "--print").err).toContain("symlink is never opened");
       expect(run("open", out, "--print").err).toContain("No report.html");
     } finally {

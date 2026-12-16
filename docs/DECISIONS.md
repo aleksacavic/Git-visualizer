@@ -168,3 +168,16 @@ the owner said:
 
 So D-13 is relaxed: the hosted gitviz may analyse on a server, as long as the server is on the owner's own account and
 serves only the owner (locked to them; no other users). Where exactly it runs is still to be chosen.
+
+## D-15 · The name: UnderGit (2026-12-16)
+
+The working name "gitviz" was too close to an existing product (GitVizz). "Underhood" was checked and is taken by a
+close competitor (an npm package and GitHub project scanning codebases for people who build with AI agents).
+"UnderGit" was free on npm, had only a few tiny GitHub repositories and no product of that name; the one near name is
+the Git interface "ungit". The owner said:
+
+> "Yes, I wanted to rename to under Git. You can log that"
+
+So the product is **UnderGit**, the command `undergit`, the output folder `.undergit/`. Records written before this
+(the audits, reviews, the earlier decisions and briefs) keep the old name as they were written. The repository is still
+called Git-visualizer; renaming it on GitHub is the owner's to do.

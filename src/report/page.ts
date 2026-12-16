@@ -88,7 +88,7 @@ export function page(title: string, body: Html): string {
 <meta http-equiv="Content-Security-Policy" content="${a.csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="generator" content="gitviz">
+<meta name="generator" content="undergit">
 <title>${title}</title>
 <script>${trusted(a.scripts[0]!)}</script>
 <style>${trusted(a.style)}</style>
