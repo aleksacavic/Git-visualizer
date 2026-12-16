@@ -58,23 +58,32 @@ The same pattern as the owner's PreCon Intelligence app, which they asked to cop
   browser on that device, after closing the tab or the browser. It is gone when:
   - the visitor clicks **Forget token**;
   - the visitor clears the site's data in their browser;
-  - the token expires on GitHub's side.
+  - (When the token expires on GitHub's side it stops working, but the stored copy stays until one of the above.)
   
   On another device or another browser, they enter it again. With the box unticked, the token lasts until the tab is
   closed.
-- The token is filed under the signed-in email, so two people sharing a browser don't see each other's token.
+- The token is filed under the signed-in email. That only keeps apart two people who share a browser; it is no
+  protection against a script running on the page (Codex review 2, point 4).
 - What anything kept in a browser risks: a script running on the page can read it. That's why the site loads no
-  third-party scripts, keeps the CSP strict, and escapes all repository text, as the report already does.
+  third-party scripts, keeps the CSP strict, and escapes all repository text, as the report already does. The report
+  is also drawn in a sandboxed frame that can't reach the token (Codex review 2, point 4).
+- Saved scans live in the browser, so clearing the browser's data deletes them. Each scan can be downloaded as a
+  `snapshot.json` and loaded again.
 
 ## 5. Privacy: what we can truthfully say
 
 The owner asked whether "we do not look at or hold your data" can be stated.
 
-**True, if step 6a confirms the browser can fetch straight from GitHub:**
+**True, if step 6a confirms the browser can fetch straight from GitHub** (GitHub's API allows it, Authorization
+header included; step 6a still has to show it works for private files, commit lists and large repositories):
 
-- "Your code is downloaded from GitHub straight into your browser and analysed there. It never reaches our servers."
-- "Your GitHub token stays in your browser. It is never sent to us."
+- "Your code is analysed locally in your browser. It comes straight from GitHub and does not pass through our servers."
+- "Your GitHub token stays in your browser. It is never sent to us. It is sent to GitHub, which it is for."
 - "Your reports and saved scans stay in your browser."
+- If the AI layer is ever added: "If you switch on AI explanations, what is sent goes to the AI provider you chose,
+  with your key. The page shows you exactly what before it is sent."
+
+Not to be said: a broad "your code never leaves your browser" (Codex review 2, point 4).
 
 **If GitHub forces a relay** (a small Cloudflare function between the browser and GitHub), the code and the token
 would pass through it. It would keep nothing and log nothing, but then only "we don't store it" is true, not "we don't
@@ -90,6 +99,9 @@ see it". The privacy notice will say which of the two applies.
   
   The log never holds a repository name, a link, a file path, code or a token. Even a repository name can be private.
 - Cloudflare's own sign-in records (email, time, country, allowed or refused), and Cloudflare's normal request logs.
+
+The report must also say what it can't see: row-level security is read from the repository's migrations, not from
+the live database, so a policy changed only in the Supabase dashboard is missed.
 
 The privacy notice and the terms will be drafted plainly. A lawyer should check them before strangers sign up.
 
@@ -129,7 +141,9 @@ The privacy notice and the terms will be drafted plainly. A lawyer should check 
 | **6f** | Privacy notice and terms; limits (repository size, files per scan) | The texts match what the code does | ½ day |
 | **Audit** | An independent audit of phase 6, every finding fixed | As for every phase (D-6) | ½ day |
 
-About 5–6 days in all.
+About 5–6 days in all. That is for a working version used by the owner and a few people they invite. Codex review 2
+(point 5) calls it optimistic for a launch to strangers with private repositories, which is fair: that launch would
+need more testing time after the audit.
 
 **Added by the owner (2026-12-16): a better interface.** On the site, the page is drawn in the browser from the
 scan's `snapshot.json`, not from a finished HTML file, so it can react to the visitor. To be sized once the list is
@@ -171,5 +185,10 @@ so:
 `undergit.pages.dev`.)
 
 
-- **"Remember on this device" ticked by default?** The plan says yes.
+- **"Remember on this device" ticked by default?** The plan said yes; Codex review 2 says off. Recommended now: off,
+  with the box one click away.
+- **What the first version holds.** The plan as written, or Codex's smaller first version: scan and compare only,
+  invitations handled by hand in Cloudflare, with the owner portal and the compute numbers coming second.
+- **The licence,** before the site opens to others: AGPL-3.0 (recommended by both), MIT, or closed.
+- **One page or tabs** for the web app's report (§8, recommended: tabs).
 - **Size limits:** proposed at most 5,000 files and 50 MB per scan, to start with.
