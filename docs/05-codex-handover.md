@@ -1,6 +1,6 @@
 # Handover to Codex (after phase 4, updated in phase 5)
 
-Paste everything below the line into Codex.
+The brief below the line reaches Codex through a pull request (D-12): `docs/reviews/codex-1/handoff.md` points here.
 
 ---
 

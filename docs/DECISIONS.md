@@ -132,3 +132,29 @@ category: listed in the inventory, but left out of the TypeScript share, the cou
 `LARGE-FILE`. Being outside the application, they are also left out of the import graph, the map and the Supabase
 calls. A `tools/` folder inside `src/` stays application code, and so does a tooling file the application imports
 (it ships with the app; phase 5 audit, P5-1).
+
+## D-12 · How the Codex handover reaches Codex (2026-12-16)
+
+The owner, in the session chat:
+
+> "you can submit handover to Codex, see how this is done on Sterling. I created the environment so you can basically
+> push it through Git and get your feedback."
+
+Asked whether to create `main` for the pull request, the owner chose:
+
+> "Create main (Recommended)"
+
+So: `main` is created at the repository's first commit, only as the base of a draft pull request from the work branch.
+Nothing is merged into it without the owner's explicit "merge". The handover is a committed file under `docs/reviews/`;
+one pull request comment mentioning Codex points at it, and Codex's review comes back as a pull request comment. This
+replaces the pastable snippet of D-6 as the way the handover is delivered; it is still one review, not review rounds.
+
+## D-13 · Where a hosted gitviz analyses a repository (2026-12-16)
+
+The owner doesn't want to run a command ("I don't want to run Git feeds") and wants a web page to paste a GitHub link
+into. Asked where the code should be analysed, the owner chose:
+
+> "In your browser (Recommended)"
+
+So the site (on Cloudflare) signs in with GitHub, downloads the repository into the visitor's browser and runs gitviz
+there. The private code never reaches gitviz's server, and nothing is stored.
