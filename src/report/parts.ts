@@ -55,8 +55,11 @@ function refText(r: Ref): string {
   return r.type === "file" ? r.path : r.id;
 }
 
-/** One finding: its summary line, and on opening what it rests on and what UnderGit could not tell. */
-export function findingCard(f: Finding, extra: Value = ""): Html {
+/**
+ * One finding: its summary line, and on opening what it rests on and what UnderGit could not tell. `extra` goes first
+ * in its body, `after` after why it matters (the viewer's "what to do" and "Copy as a prompt").
+ */
+export function findingCard(f: Finding, extra: Value = "", after: Value = ""): Html {
   const rule = RULE_TEXT[f.ruleId];
   const evidence = f.evidence.length
     ? html`<h4>Evidence</h4>${capped(f.evidence, (e) => html`<li><code>${where(e)}</code></li>`)}`
@@ -65,7 +68,7 @@ export function findingCard(f: Finding, extra: Value = ""): Html {
   const evidenceFiles = new Set(f.evidence.map((e) => e.file));
   const refs = f.refs.filter((r) => r.type !== "file" || !evidenceFiles.has(r.path));
   const related = refs.length ? html`<h4>Also involved</h4>${capped(refs, (r) => html`<li><code>${refText(r)}</code></li>`)}` : "";
-  return html`<details class="finding"><summary><span class="finding-badge">${badge(STATUS_WORD[f.status], STATUS_TONE[f.status])}</span><span class="finding-main"><span class="finding-rule">${rule?.name ?? f.ruleId}</span><span class="finding-title">${f.title}</span></span><span class="finding-meta">${f.confidence} confidence</span></summary><div class="finding-body">${extra}${rule ? html`<p>${rule.why}</p>` : ""}${evidence}${unknowns}${related}<p class="finding-id">Rule <code>${f.ruleId}</code> · id <code>${f.id}</code></p></div></details>`;
+  return html`<details class="finding"><summary><span class="finding-badge">${badge(STATUS_WORD[f.status], STATUS_TONE[f.status])}</span><span class="finding-main"><span class="finding-rule">${rule?.name ?? f.ruleId}</span><span class="finding-title">${f.title}</span></span><span class="finding-meta">${f.confidence} confidence</span></summary><div class="finding-body">${extra}${rule ? html`<p>${rule.why}</p>` : ""}${after}${evidence}${unknowns}${related}<p class="finding-id">Rule <code>${f.ruleId}</code> · id <code>${f.id}</code></p></div></details>`;
 }
 
 export function footer(s: Snapshot["analyser"], scannedAt: string): Html {

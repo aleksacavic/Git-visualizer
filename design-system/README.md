@@ -44,6 +44,14 @@ in the same layers (marked `[gv]` in `meaning.css`):
 - **map tokens** (`--map-*` in `component.css`): boxes and one categorical hue per kind of arrow, from the validated
   `--viz-1…3` chart hues in their fixed order.
 
+## The website's viewer (phase 6, step C)
+
+The viewer (`src/web/viewer/viewer.css`, docs/architecture.md §7) draws its own parts (tabs, search, the large-file
+slider, folding sections, the map's tools and highlight, a page per thing, "Copy as a prompt") on top of
+`src/report/report.css`, under the same rules: tokens only, no primitive, every token it reads defined, layout
+changes at 760 and 1100 only (`test/ui-tokens.test.ts`). It adds no token: it reads meaning and component tokens that
+already exist. Its build inlines the same three layers, `report.css` and `viewer.css`, with the fonts as `data:` URLs.
+
 ## Fonts
 
 `fonts/`: Bricolage Grotesque 700 (display), Figtree 400 and 600 (text), JetBrains Mono 500 (code), as Latin-subset

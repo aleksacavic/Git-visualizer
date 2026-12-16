@@ -14,7 +14,8 @@
     "undergit": "node src/cli.ts",
     "test": "vitest run",
     "golden:update": "node test/golden/record.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/web/tsconfig.json",
+    "build": "node src/web/build/build.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {

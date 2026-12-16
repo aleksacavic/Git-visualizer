@@ -56,6 +56,14 @@ export const RULE_TEXT: Record<string, { name: string; why: string }> = {
   },
 };
 
+/** What to do about a rule's finding, in plain words: the viewer shows it on each finding and in "Copy as a prompt". */
+export const RULE_FIX: Record<string, string> = {
+  "SB-KEY-BROWSER": "Move the code that uses this key to the server or an edge function, use the publishable (anon) key in the browser, and rotate the exposed key in the Supabase dashboard.",
+  "SB-RLS-BROWSER": "Turn row level security on for this table in a migration, with policies that allow only what the browser needs; or move these calls to the server.",
+  CYCLE: "Break the loop: move what the files share into a new file that none of them imports back, or make one of the imports lazy.",
+  "LARGE-FILE": "Split the file by responsibility into smaller modules, keeping its exports where they are so the files that import it don't change.",
+};
+
 export const CONTEXT_WORD: Record<Context, string> = {
   browser: "Browser", server: "Server", edge: "Edge function", shared: "Shared (browser and server)", unknown: "Unknown",
 };

@@ -23,7 +23,8 @@ export const EDGE_WORD: Record<EdgeKind, [string, string]> = {
   invokes: ["function call", "function calls"],
 };
 
-type Node = { id: string; tier: TierKey; label: string; detail: string; title: string; weight: number };
+/** A box. `files` are the application files drawn in it (the viewer opens them on a click); none for Supabase's. */
+type Node = { id: string; tier: TierKey; label: string; detail: string; title: string; weight: number; files?: string[] };
 type Edge = { from: string; to: string; kind: EdgeKind; count: number };
 
 const MAX_PER_TIER = 9;
@@ -90,15 +91,16 @@ export function buildMap(s: Snapshot): MapModel {
     }
     const folder = folderOf(f.path, workspaces);
     const id = `${tier}:${folder}`;
-    const n = nodes.get(id) ?? { id, tier, label: shortName(folder, workspaces), detail: "", title: folder, weight: 0 };
+    const n = nodes.get(id) ?? { id, tier, label: shortName(folder, workspaces), detail: "", title: folder, weight: 0, files: [] };
     n.weight++;
+    (n.files ??= []).push(f.path);
     nodes.set(id, n);
     nodeOfFile.set(f.path, id);
   }
   const facts = new Map(s.facts.map((f) => [f.id, f]));
   const rpcNode = () => {
     const id = "supabase:rpc";
-    if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: "RPC functions", detail: "", title: "Database functions called with .rpc()", weight: 0 });
+    if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: "RPC functions", detail: "", title: "Database functions called with .rpc()", weight: 0, files: [] });
     return id;
   };
   // Call sites (one evidence line each) of .rpc(), and those whose function name UnderGit couldn't read: still calls to
@@ -111,20 +113,20 @@ export function buildMap(s: Snapshot): MapModel {
         if (!nodes.has(id)) {
           const name = fact.data.schema === "public" ? fact.data.name : `${fact.data.schema}.${fact.data.name}`;
           const rls = rlsLabel(fact.data.rls).text.replace(" (deny all)", "");
-          nodes.set(id, { id, tier: "supabase", label: name, detail: rls, title: `Table ${fact.data.schema}.${fact.data.name}: ${rls}`, weight: 0 });
+          nodes.set(id, { id, tier: "supabase", label: name, detail: rls, title: `Table ${fact.data.schema}.${fact.data.name}: ${rls}`, weight: 0, files: [] });
         }
         return id;
       }
       case "supabase.bucket": {
         const id = `supabase:${fact.id}`;
-        if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: fact.data.name, detail: "Storage bucket", title: `Storage bucket ${fact.data.name}`, weight: 0 });
+        if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: fact.data.name, detail: "Storage bucket", title: `Storage bucket ${fact.data.name}`, weight: 0, files: [] });
         return id;
       }
       case "supabase.rpc":
         return rpcNode();
       case "supabase.edge-function": {
         const id = `edge:${folderOf(`${fact.data.path}/index.ts`)}`;
-        if (!nodes.has(id)) nodes.set(id, { id, tier: "edge", label: shortName(folderOf(`${fact.data.path}/index.ts`)), detail: "", title: folderOf(`${fact.data.path}/index.ts`), weight: 0 });
+        if (!nodes.has(id)) nodes.set(id, { id, tier: "edge", label: shortName(folderOf(`${fact.data.path}/index.ts`)), detail: "", title: folderOf(`${fact.data.path}/index.ts`), weight: 0, files: [] });
         return id;
       }
       default:
@@ -188,7 +190,7 @@ function fold(m: MapModel): MapModel {
       const id = `${t.key}:(more)`;
       for (const n of rest) keep.set(n.id, id);
       const what = t.key === "supabase" ? "item" : "folder";
-      out.push({ id, tier: t.key, label: `${plural(rest.length, `more ${what}`, `more ${what}s`)}`, detail: "", title: rest.map((n) => n.label).join(", "), weight: 0 });
+      out.push({ id, tier: t.key, label: `${plural(rest.length, `more ${what}`, `more ${what}s`)}`, detail: "", title: rest.map((n) => n.label).join(", "), weight: 0, files: rest.flatMap((n) => n.files ?? []).sort() });
     }
   }
   const edges = new Map<string, Edge>();
@@ -291,12 +293,17 @@ function rowOrder(m: MapModel): Map<string, number> {
   return row;
 }
 
-export function renderMap(m: MapModel, g: MapGeometry): Html {
+/**
+ * The map as SVG. `indexed` (the viewer's) marks each box with its index in `m.nodes` and each arrow with the indexes of
+ * its two boxes, as numbers only, so the viewer can open a box and light up its arrows; the command line's map has none.
+ */
+export function renderMap(m: MapModel, g: MapGeometry, indexed = false): Html {
   if (m.nodes.length === 0) return html`<p class="note">Nothing to draw: UnderGit found no application code whose context (browser, server or edge) it could tell, and no Supabase table, bucket or function.</p>`;
   const { column: COL_W, gapX: GAP_X, node: NODE_H, gapY: GAP_Y, head: HEAD, pad: PAD, line: LINE } = g;
   const STEP = PAD; // the distance between two parallel runs
   const RADIUS = (PAD * 3) / 4; // a corner's
   const byId = new Map(m.nodes.map((n) => [n.id, n]));
+  const indexOf = new Map(m.nodes.map((n, i) => [n.id, i]));
   const colOf = (id: string) => TIER_INDEX.get(byId.get(id)!.tier)!;
   const rowOf = rowOrder(m);
   const rows = Math.max(1, ...TIERS.map((t) => m.nodes.filter((n) => n.tier === t.key).length));
@@ -469,11 +476,12 @@ export function renderMap(m: MapModel, g: MapGeometry): Html {
       pills.push(p);
       pill = html`<rect class="map-count-bg" x="${p.x}" y="${p.y}" width="${w}" height="${LINE}" rx="${LINE / 2}"/><text class="map-count" x="${Math.round(spot.x)}" y="${Math.round(spot.y) + PAD / 2}" text-anchor="middle">${label}</text>`;
     }
-    return html`<g class="map-edge map-edge-${r.e.kind}"><title>${title}</title><path class="map-hit" d="${d}"/><path class="map-line" d="${d}"${r.e.back ? html` marker-start="url(#gv-arrow-${r.e.kind})"` : ""} marker-end="url(#gv-arrow-${r.e.kind})"/>${pill}</g>`;
+    const ends = indexed ? html` data-from="${indexOf.get(r.e.from)}" data-to="${indexOf.get(r.e.to)}"` : "";
+    return html`<g class="map-edge map-edge-${r.e.kind}"${ends}><title>${title}</title><path class="map-hit" d="${d}"/><path class="map-line" d="${d}"${r.e.back ? html` marker-start="url(#gv-arrow-${r.e.kind})"` : ""} marker-end="url(#gv-arrow-${r.e.kind})"/>${pill}</g>`;
   });
-  const nodes = m.nodes.map((n) => {
+  const nodes = m.nodes.map((n, i) => {
     const p = pos.get(n.id)!;
-    return html`<g class="map-node map-node-${n.tier}"><title>${n.title}</title><rect x="${p.x}" y="${p.y}" width="${COL_W}" height="${heightOf.get(n.id)!}" rx="${g.radius}"/><text class="map-node-label" x="${p.x + g.inset}" y="${p.y + LINE + 1}">${clip(n.label, 22)}</text><text class="map-node-detail" x="${p.x + g.inset}" y="${p.y + 2 * LINE}">${clip(n.detail, 26)}</text></g>`;
+    return html`<g class="map-node map-node-${n.tier}"${indexed ? html` data-node="${i}" tabindex="0" role="button"` : ""}><title>${n.title}</title><rect x="${p.x}" y="${p.y}" width="${COL_W}" height="${heightOf.get(n.id)!}" rx="${g.radius}"/><text class="map-node-label" x="${p.x + g.inset}" y="${p.y + LINE + 1}">${clip(n.label, 22)}</text><text class="map-node-detail" x="${p.x + g.inset}" y="${p.y + 2 * LINE}">${clip(n.detail, 26)}</text></g>`;
   });
   const markers = (["imports", "data", "invokes"] as const).map((k) =>
     html`<marker id="gv-arrow-${k}" class="map-arrow-${k}" viewBox="0 0 ${g.arrow} ${g.arrow}" refX="${g.arrow}" refY="${g.arrow / 2}" markerUnits="userSpaceOnUse" markerWidth="${g.arrow}" markerHeight="${g.arrow}" orient="auto-start-reverse"><path d="M0 0 L${g.arrow} ${g.arrow / 2} L0 ${g.arrow} z"/></marker>`);

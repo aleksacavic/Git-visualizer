@@ -11,6 +11,7 @@ const PRIMITIVES = noComments(read("design-system/primitives.css"));
 const MEANING = noComments(read("design-system/meaning.css"));
 const COMPONENT = noComments(read("design-system/component.css"));
 const SCREEN = noComments(read("src/report/report.css"));
+const VIEWER = noComments(read("src/web/viewer/viewer.css")); // the viewer's own parts, on top of report.css
 const CODE = readdirSync(new URL("../src/report/", import.meta.url)).filter((f) => f.endsWith(".ts") || f.endsWith(".js"))
   .map((f) => read(`src/report/${f}`)).join("\n");
 
@@ -55,6 +56,18 @@ describe("design tokens", () => {
 
   it("the report's stylesheet uses no raw colour, size, timing, easing or font: tokens only", () => {
     expect(rawValues(SCREEN)).toEqual([]);
+  });
+
+  it("the viewer's stylesheet follows the same rules: tokens only, every one defined, no primitive, the two widths", () => {
+    expect(rawValues(VIEWER)).toEqual([]);
+    expect(VIEWER.match(COLOUR)?.[0]).toBeUndefined();
+    const all = new Set([...declared(PRIMITIVES), ...declared(MEANING), ...declared(COMPONENT)]);
+    for (const v of used(VIEWER)) {
+      expect(v, `viewer.css reads ${v}`).not.toMatch(/^--(bb|swatch|viz)-/);
+      expect(all.has(v), `viewer.css reads ${v}, which no layer defines`).toBe(true);
+    }
+    const widths = new Set([...VIEWER.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1])));
+    expect([...widths].sort((a, b) => a - b)).toEqual([760, 1100]);
   });
 
   it("the raw-value check catches what it should (audit P4-10)", () => {

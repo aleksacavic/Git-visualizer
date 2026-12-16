@@ -1,6 +1,6 @@
 // report.html (spec §7): the overview of one snapshot. Reads only the snapshot; every number comes from the snapshot
 // or from computeMetrics, the one owner of the inventory's numbers.
-import type { Category, Context, Snapshot } from "../core/schema.ts";
+import type { Category, Context, Finding, Snapshot } from "../core/schema.ts";
 import { computeMetrics, isConversionEligible } from "../core/analyse/metrics.ts";
 import { html, join, type Html } from "./html.ts";
 import { CONTEXT_WORD, LIMITATION_TEXT, byUrgency, describeSource, num, pct, plural, rlsLabel } from "./labels.ts";
@@ -15,7 +15,11 @@ const CATEGORY_WORD: Record<Category, string> = {
   source: "Application code", test: "Tests", generated: "Generated", config: "Config", asset: "Assets", vendored: "Vendored", tooling: "Tooling (scripts, tools, docs)", other: "Other",
 };
 
-export function renderReport(s: Snapshot, assets: ReportAssets): string {
+/** What the viewer adds to the report's parts; the command line passes none. */
+export type ReportOptions = { findingAfter?: (f: Finding) => Html; indexedMap?: boolean };
+
+/** The report's parts, each escaped by construction: the page puts them in order, the viewer puts them in tabs. */
+export function reportParts(s: Snapshot, geometry: MapGeometry, o: ReportOptions = {}) {
   const m = computeMetrics(s.inventory);
   const findings = [...s.findings].sort(byUrgency);
   const attention = findings.filter((f) => f.status === "fail" || f.status === "warn" || f.status === "unknown");
@@ -35,22 +39,40 @@ ${tile("Files", num(m.files), `${num(m.byCategory.source.files)} application · 
 ${tile("Supabase tables", num(tables.length), tables.length ? `${num(browserTables.length)} used from browser code` : "none found")}
 ${tile("Test files", num(tests.length), tests.length ? `${num(tests.filter((t) => t.data.type === "e2e").length)} end-to-end` : "none found")}
 </div>`;
+  const card = (f: Finding) => findingCard(f, "", o.findingAfter ? o.findingAfter(f) : "");
+  return {
+    attentionFindings: attention,
+    hero: html`<div class="hero"><p class="eyebrow">UnderGit report</p><h1>${s.source.repoName}</h1><p class="hero-source">${describeSource(s.source)} · scanned ${s.source.scannedAt}</p><p class="hero-summary">${summary(s, m.files, c.tsShareOfLines, frameworks.map((f) => f.data.name), attention.length)}</p></div>`,
+    tiles,
+    attention: section("attention", "Needs attention", attention.length ? "Most serious first. Open one to see the evidence and what UnderGit couldn't tell." : "", attention.length ? html`<div class="findings">${attention.map(card)}</div>` : html`<p class="empty">No findings. UnderGit checks only the rules listed in its spec, so this is not a clean bill of health.</p>`),
+    map: mapSection(s, geometry, o.indexedMap ?? false),
+    supabase: supabaseSection(s),
+    code: codeSection(s, m),
+    deps: depsSection(s),
+    tests: testsSection(s),
+    deploy: deploySection(s),
+    unseen: unseenSection(s),
+    footer: footer(s.analyser, s.source.scannedAt),
+  };
+}
 
+export function renderReport(s: Snapshot, assets: ReportAssets): string {
+  const p = reportParts(s, assets.map);
   const nav: [string, string][] = [["attention", "Attention"], ["map", "Map"], ["supabase", "Supabase"], ["code", "Code"], ["deps", "Dependencies"], ["tests", "Tests"], ["deploy", "Deploy"], ["unseen", "Not seen"]];
   const body = html`${topBar(s.source.repoName, nav)}
 <main class="main">
-<div class="hero"><p class="eyebrow">UnderGit report</p><h1>${s.source.repoName}</h1><p class="hero-source">${describeSource(s.source)} · scanned ${s.source.scannedAt}</p><p class="hero-summary">${summary(s, m.files, c.tsShareOfLines, frameworks.map((f) => f.data.name), attention.length)}</p></div>
-${tiles}
-${section("attention", "Needs attention", attention.length ? "Most serious first. Open one to see the evidence and what UnderGit couldn't tell." : "", attention.length ? html`<div class="findings">${attention.map((f) => findingCard(f))}</div>` : html`<p class="empty">No findings. UnderGit checks only the rules listed in its spec, so this is not a clean bill of health.</p>`)}
-${mapSection(s, assets.map)}
-${supabaseSection(s)}
-${codeSection(s, m)}
-${depsSection(s)}
-${testsSection(s)}
-${deploySection(s)}
-${unseenSection(s)}
+${p.hero}
+${p.tiles}
+${p.attention}
+${p.map}
+${p.supabase}
+${p.code}
+${p.deps}
+${p.tests}
+${p.deploy}
+${p.unseen}
 </main>
-${footer(s.analyser, s.source.scannedAt)}`;
+${p.footer}`;
   return page(`${s.source.repoName}: UnderGit report`, body, assets.page);
 }
 
@@ -63,11 +85,11 @@ function summary(s: Snapshot, files: number, tsShare: number | null, frameworks:
   return `${what} with ${plural(files, "file")}${ts}.${sb}${att}`;
 }
 
-function mapSection(s: Snapshot, geometry: MapGeometry): Html {
+function mapSection(s: Snapshot, geometry: MapGeometry, indexed: boolean): Html {
   const model = buildMap(s);
   const off = model.offMap ? html` ${plural(model.offMap, "application file")} whose context UnderGit couldn't tell ${model.offMap === 1 ? "is" : "are"} not drawn.` : "";
   return section("map", "How the code connects", html`Each box is a folder; arrows carry how many imports or calls cross from one layer to another (imports inside a layer are not drawn). Hover an arrow or a box for details.${off}`,
-    html`<div class="card map-card"><div class="map-legend"><span class="legend-item"><span class="swatch swatch-imports"></span>imports</span><span class="legend-item"><span class="swatch swatch-data"></span>Supabase calls (tables, buckets, RPC)</span><span class="legend-item"><span class="swatch swatch-invokes"></span>edge function calls</span></div><div class="map-scroll">${renderMap(model, geometry)}</div></div>${more("The map as a table", renderMapTable(model))}`);
+    html`<div class="card map-card"><div class="map-legend"><span class="legend-item"><span class="swatch swatch-imports"></span>imports</span><span class="legend-item"><span class="swatch swatch-data"></span>Supabase calls (tables, buckets, RPC)</span><span class="legend-item"><span class="swatch swatch-invokes"></span>edge function calls</span></div><div class="map-scroll">${renderMap(model, geometry, indexed)}</div></div>${more("The map as a table", renderMapTable(model))}`);
 }
 
 type Access = Extract<Snapshot["facts"][number], { kind: "supabase.table-access" }>;
@@ -76,7 +98,7 @@ type Access = Extract<Snapshot["facts"][number], { kind: "supabase.table-access"
  * Each table's accesses. An access names its table as schema.name; which project's table that is comes from the
  * accesses-table relationship of the same file (one database per supabase/ folder, spec §4).
  */
-function accessesByTable(s: Snapshot): Map<string, Access[]> {
+export function accessesByTable(s: Snapshot): Map<string, Access[]> {
   const tableOf = new Map<string, string>();
   const facts = new Map(s.facts.map((f) => [f.id, f]));
   for (const r of s.relationships) {

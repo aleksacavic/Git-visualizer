@@ -1,0 +1,74 @@
+/* The viewer's own parts (docs/architecture.md §7), on top of the report's stylesheet (src/report/report.css): tabs,
+ * search, the large-file slider, folding sections, the map's tools and highlight, a page per thing, "Copy as a prompt".
+ * Tokens only, as in report.css (design-system/README.md): no raw colour, size, timing or font, and no primitive.
+ * test/ui-tokens.test.ts checks it. Layout changes at the report's two widths only, 760 and 1100. */
+
+.viewer-notice { max-width: var(--page-max-width); margin: var(--space-12) auto; padding: 0 var(--gutter); font: var(--type-reading); color: var(--text-quiet); }
+
+/* The bar: title, tabs, search, theme. It wraps instead of hiding the tabs. */
+.viewer-bar .top-bar-inner { height: auto; min-height: var(--top-bar-height); flex-wrap: wrap; padding-top: var(--space-1-5); padding-bottom: var(--space-1-5); gap: var(--space-2) var(--space-4); }
+.tabs { display: flex; gap: var(--space-1); margin-left: auto; overflow-x: auto; }
+.tab { font: var(--type-small); color: var(--text-quiet); background: none; border: 0; padding: var(--space-1-5) var(--space-2-5); border-radius: var(--radius-pill); white-space: nowrap; cursor: pointer; }
+.tab:hover { color: var(--text); box-shadow: var(--state-layer-hover); }
+.tab[aria-selected="true"] { color: var(--text); background: var(--segmented-background); }
+.search { position: relative; }
+.search-input { font: var(--type-small); color: var(--text); background: var(--page-background); border: var(--border-strong); border-radius: var(--radius-pill); height: var(--control-compact); padding: 0 var(--space-3); width: var(--layout-tile-min); }
+.search-results { position: absolute; right: 0; top: 100%; margin-top: var(--space-1); width: var(--layout-cell-note); max-width: 100%; max-height: var(--layout-map-min); overflow-y: auto; background: var(--panel-background); box-shadow: var(--elev-thumb); border-radius: var(--panel-radius); padding: var(--space-1); display: flex; flex-direction: column; }
+.search-result { display: flex; gap: var(--space-2); align-items: baseline; text-align: left; font: var(--type-small); color: var(--text); background: none; border: 0; border-radius: var(--radius-inner); padding: var(--space-1-5) var(--space-2); cursor: pointer; overflow-wrap: anywhere; }
+.search-result:hover { box-shadow: var(--state-layer-hover); }
+.search-results[hidden] { display: none; }
+.search-kind { font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); flex: none; }
+.search-none { margin: 0; padding: var(--space-2); font: var(--type-small); color: var(--text-quiet); }
+
+/* Panels: one tab at a time */
+.panel { padding-bottom: var(--space-4); }
+
+/* The large-file slider */
+.viewer-tools { margin: 0 0 var(--space-4); }
+.slider { display: inline-flex; align-items: center; gap: var(--space-3); font: var(--type-small); color: var(--text-quiet); flex-wrap: wrap; }
+.slider-input { accent-color: var(--accent-text); width: var(--layout-tile-min); }
+.slider-value { font: var(--type-small-strong); color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Sections fold under their heading, which shows a count */
+.section-toggle { display: inline-flex; align-items: baseline; gap: var(--space-2); font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.section-toggle::before { content: "▾"; font: var(--type-small); color: var(--text-quiet); }
+.section-toggle[aria-expanded="false"]::before { content: "▸"; }
+
+/* A finding's "what to do" and its prompt */
+.finding-fix { margin: var(--space-2) 0; }
+.finding-actions { display: flex; align-items: center; gap: var(--space-3); }
+.copy-prompt, .back, .map-tool { font: var(--type-small-strong); color: var(--link); background: var(--chip-background); border: var(--chip-border); border-radius: var(--radius-pill); height: var(--control-compact); padding: 0 var(--space-3); cursor: pointer; }
+.copy-prompt:hover, .back:hover, .map-tool:hover { box-shadow: var(--state-layer-hover); }
+.copy-status { font: var(--type-caption); color: var(--text-quiet); }
+
+/* Things that open a page */
+.link-button { font: inherit; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: var(--space-0-5); overflow-wrap: anywhere; }
+.page-head { padding: var(--space-6) 0 var(--space-4); }
+.page-head h2 { margin: var(--space-2) 0 0; font: var(--type-title); letter-spacing: var(--track-title); overflow-wrap: anywhere; }
+.page-head .eyebrow { margin-top: var(--space-4); }
+.panel[data-panel="page"] h3 { margin: var(--space-6) 0 var(--space-3); font: var(--type-heading); letter-spacing: var(--track-heading); }
+
+/* The map you can work with */
+.map-tools { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); }
+.map-live { cursor: grab; touch-action: none; }
+.map-live .map-node { cursor: pointer; }
+.map-live .map-node:focus-visible { outline: none; }
+.map-live .map-node:focus-visible rect { stroke: var(--focus-ring); stroke-width: var(--focus-width); }
+.map-focus .map-edge:not(.map-lit) .map-line { stroke: var(--map-node-border); }
+.map-focus .map-edge.map-lit .map-line { stroke-width: var(--map-line-width-hover); }
+.map-node.map-lit rect { stroke: var(--map-node-border-hover); stroke-width: var(--line-width-strong); }
+
+@media (max-width: 1100px) {
+  .viewer-bar .top-title { margin-right: 0; }
+}
+
+@media (max-width: 760px) {
+  .tabs { margin-left: 0; width: 100%; }
+  .search { width: 100%; }
+  .search-input { width: 100%; }
+}
+
+@media print {
+  .tabs, .search, .viewer-tools, .map-tools, .copy-prompt, .back { display: none; }
+  .panel[hidden] { display: block; }
+}

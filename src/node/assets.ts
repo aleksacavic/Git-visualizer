@@ -22,18 +22,25 @@ const ASSET_URL: Record<string, URL> = {
   "primitives.css": new URL("primitives.css", DS), "meaning.css": new URL("meaning.css", DS), "component.css": new URL("component.css", DS),
   "theme.js": new URL("theme.js", DS), "report.css": new URL("report.css", HERE), "page.js": new URL("page.js", HERE),
 };
-const readAsset: AssetReader = (name) => readFileSync(ASSET_URL[name]!, "utf8");
+export const readAsset: AssetReader = (name) => readFileSync(ASSET_URL[name]!, "utf8");
+/** The text the HTML parser hashes: line endings as LF (see `lf` above). */
+export const asHashed = lf;
 
 function inlineFonts(css: string): string {
   return css.replace(/url\('fonts\/([A-Za-z-]+\.woff2)'\)/g, (_, file: string) =>
     `url('data:font/woff2;base64,${readFileSync(new URL(`fonts/${file}`, DS)).toString("base64")}')`);
 }
 
+/** The named stylesheets, joined and minified, with the fonts inlined as data: URLs. */
+export function inlineStylesheet(files: string[], read: AssetReader = readAsset): string {
+  const style = inlineFonts(minify(files.map((f) => lf(read(f))).join("\n")));
+  if (/url\((?!'data:)/.test(style)) throw new Error("The report stylesheet refers to a file it doesn't inline.");
+  return style;
+}
+
 /** The stylesheet, the two scripts and the CSP that allows exactly them. */
 export function buildAssets(read: AssetReader = readAsset): Assets {
-  const css = ["primitives.css", "meaning.css", "component.css", "report.css"].map((f) => lf(read(f)));
-  const style = inlineFonts(minify(css.join("\n")));
-  if (/url\((?!'data:)/.test(style)) throw new Error("The report stylesheet refers to a file it doesn't inline.");
+  const style = inlineStylesheet(["primitives.css", "meaning.css", "component.css", "report.css"], read);
   const scripts = [lf(read("theme.js")), lf(read("page.js"))];
   const hash = (s: string) => `'sha256-${createHash("sha256").update(s, "utf8").digest("base64")}'`;
   const csp = [

@@ -563,6 +563,67 @@ CSP (§9). One public repository (UnderGit's own), no token.
 direction-control characters) move to `src/core/report`. They are used by both the command line's single-page
 `report.html` and the viewer. The command line's file stays one page, offline, as today.
 
+**As built in step C, where it differs from the above or adds to it:**
+
+- **Where it is.** The viewer is `src/web/viewer/`: `main.ts` (the handshake), `view.ts` (tabs, folding, slider,
+  search, pages, copy), `map.ts` (the interactive map), `pages.ts` (a page per thing, the search index), `prompt.ts`,
+  `protocol.ts` (the messages and the snapshot checks, zod) and `viewer.css`. The app's side is
+  `src/web/app/viewer-guard.ts` (the handshake as a state machine without DOM) and `viewer-frame.ts` (the frame, its
+  rebuilds and the viewer's messages), which step D builds the app around. `npm run build` (`src/web/build/`) writes
+  `dist/viewer/index.html` and `dist/_headers`.
+- **The renderers stay in `src/report/` (§4 "As built")** and gained what the viewer needs, with the command line's
+  output byte for byte the same (the goldens): `reportParts` and `compareParts` (the pages' parts, which `renderReport`
+  and `renderCompare` put in order), `renderMap(m, g, indexed)` (boxes and arrows marked with numbers only), each map
+  box's `files`, `findingCard`'s `after`, and `RULE_FIX` ("what to do") in `labels.ts`.
+- **The hello's address.** Chromium and Safari tell a frame its parent's origin (`location.ancestorOrigins`); the
+  viewer says hello only there, and only if it is one of the built-in origins (`https://undergit.pages.dev`,
+  `https://undergit.dev`). Where the browser doesn't tell (Firefox), it sends one hello per built-in origin, each with
+  its own channel; the browser delivers only the one addressed to the parent, and the viewer uses the first channel
+  the app answers on.
+- **The challenge** is 32 random bytes in base64url (43 characters). The viewer takes it out of its address
+  (`history.replaceState`) as soon as the hello is sent; from then on the fragment holds a tab's name only.
+- **What invalidates a frame:** a second `load`, and any message from the frame's window other than its one first valid
+  hello: a second hello, a wrong challenge, an origin other than `"null"`, a wrong number of ports, a forged "copy".
+  A copy of the viewer navigated into the frame after initialisation says hello before its `load`, so its hello is
+  what invalidates the frame. Messages from other windows are ignored.
+- **The rebuild limit** counts frames that fail to open in a row: at most two rebuilds, then "Couldn't open the
+  report." with a "Try again" button. A frame that opens (the data was sent) restarts the count, so a replacement
+  after initialisation always gets a new frame.
+- **The messages.** App → viewer: `report` (`snapshot`, `previous` or null, `tab` or null), `compare` (`a`, `b`, `tab`),
+  `tab`, `copied` (`ok`). Viewer → app: `copy` (`text`, at most 20,000 UTF-8 bytes), `tab`, `shown`, `refused`
+  (`invalid` or `too-large`). Before the schema, a snapshot is checked against limits, without recursion: at most
+  5,000,000 values, arrays of 500,000, strings of 8,192 characters, objects of 64 keys, 12 levels.
+- **Copy as a prompt:** the viewer sends only while it has the browser's transient user activation (a real click; a
+  script's click after it has expired is refused), and the app writes only while its own page has it (in Chromium a
+  click in the frame activates the page that holds it). Writing the clipboard is the app's, in step D; the test page
+  records the text. The prompt fences the repository's text between two marked lines, as data, not instructions.
+- **Zod runs without its compiled fast path** (`src/web/jitless.ts`, imported before any schema is made): it uses
+  `new Function`, which the CSPs refuse and report.
+- **The policy.** The response carries `sandbox allow-scripts; default-src 'none'; script-src` (theme.js and the
+  bundle, by hash) `; style-src` (the stylesheet, by hash) `; img-src data:; font-src data:; connect-src 'none';
+  base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors https://undergit.pages.dev
+  https://undergit.dev`. The page repeats it in a `<meta>`, without the sandbox and `frame-ancestors`, which a `<meta>`
+  can't carry. `dist/_headers` sets it for `/viewer/*`, with `nosniff`, the referrer policy, a Permissions-Policy, HSTS,
+  `noindex` and `no-cache`. Whether Pages applies `/viewer/*` to `/viewer/` itself is checked on the deployed site
+  (step E); the middleware sets the same header in any case.
+- **Production-equivalent serving in tests** is Playwright's routing at the real origin (`test/helpers/static-site.ts`),
+  which serves `dist/` as Pages does (a folder's `index.html` at its slash address, `/x` and `/x/index.html` redirected
+  to `/x/`, nothing else) and applies `dist/_headers`; not a local TCP server, so the viewer's built-in origins and
+  `frame-ancestors` are production's. The tests are in `npm test`: `test/viewer.test.ts`, `test/viewer-isolation.test.ts`
+  (Chromium), `test/viewer-guard.test.ts` and `test/viewer-protocol.test.ts` (Node).
+- **The interface, as built:** the tabs (a comparison has Overview, Changes and Files); every section folds under its
+  heading, which shows its count; tables over 10 rows start closed; the slider (10 to 2,000 lines, starting from the
+  threshold the snapshot was made with, read from its LARGE-FILE titles, else 400) recomputes both sides of a
+  comparison alike; the map's zoom (wheel and buttons), pan (drag), hover or focus lighting a box's arrows, and a click
+  or Enter opening the box; search in the report; each finding's why, what to do, evidence and "Copy as a prompt";
+  Overview first, with the plain-words summary and, when the app passes the previous scan, "Since the last scan";
+  pages for a file, a table, an edge function and a box of the map; the limits as the report states them. The viewer
+  has its own Light / Dark / Auto switch; in the sandbox it can't remember a choice.
+- **Not yet, and why:** search and pages in the comparison view (later in phase 6, with the app); a page per API route
+  (the snapshot has no route facts) and which secrets an edge function reads (not in the snapshot): both need new
+  rules; dragging boxes and "tidy up" (as planned); the app's clipboard writing, its address mirroring the tab and its
+  theme passed to the viewer (step D); the landing page's sample (step E).
+
 ## 8. Security
 
 | Threat | Defence |
