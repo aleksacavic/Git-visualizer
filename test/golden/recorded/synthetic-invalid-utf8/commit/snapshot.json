@@ -1,0 +1,239 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "f91863360cc16a31baabb9f91fc100b4ea391dc4",
+    "repoName": "invalid-utf8",
+    "mode": "commit",
+    "commitSha": "beb649ba853a48dd62226bd06361a8d9f372d439",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 101,
+      "contentHash": "589992d805fb7bb8888d0657e6c695ff14e08086"
+    },
+    {
+      "path": "src/d.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 177,
+      "contentHash": "4b1aa5762aaba352fc9c0bbd2c1e340a4f0cc7f1"
+    },
+    {
+      "path": "src/latin1.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 39,
+      "contentHash": "a4bf9bef95f0bc13d23b3a83e5fe5bc13f821950"
+    },
+    {
+      "path": "src/mid.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 92,
+      "contentHash": "60f35a674100ce4357c72082a02e2feb61cbee96"
+    },
+    {
+      "path": "supabase/migrations/1.sql",
+      "category": "source",
+      "language": "sql",
+      "context": null,
+      "status": "ok",
+      "lines": 3,
+      "bytes": 84,
+      "contentHash": "c7416fd0cecf338e54957f32f4c145849775dea3"
+    }
+  ],
+  "facts": [
+    {
+      "id": "dependency:.:@supabase/supabase-js",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:vite",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0",
+        "dev": true
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "framework:.:@supabase/supabase-js",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "framework:.:vite",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:src/d.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "src/d.ts",
+        "keyKind": "anon",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "src/d.ts",
+          "line": 2
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.orders:src/d.ts:go:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.orders",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/d.ts",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.orders",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "orders",
+        "rls": {
+          "enabled": "yes",
+          "policyCount": 0,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/1.sql",
+          "line": 2
+        },
+        {
+          "file": "supabase/migrations/1.sql",
+          "line": 3
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "accesses-table:src/d.ts:public.orders",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/d.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.orders"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/d.ts",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "imports:src/mid.ts:src/latin1.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/mid.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/latin1.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/mid.ts",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    {
+      "kind": "excluded",
+      "count": 2,
+      "examples": [
+        "bad%FE.ts",
+        "bad%FF.ts"
+      ]
+    }
+  ]
+}

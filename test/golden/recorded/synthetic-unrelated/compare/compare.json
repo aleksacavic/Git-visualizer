@@ -1,0 +1,165 @@
+{
+  "compatibility": {
+    "level": "red",
+    "reasons": [
+      "The two snapshots come from different repositories (their first commits differ)."
+    ]
+  },
+  "a": {
+    "repoId": "bd14e176768e4f0a4f9b4cdfba516aa5e10c35a5",
+    "repoName": "left",
+    "mode": "commit",
+    "commitSha": "bd14e176768e4f0a4f9b4cdfba516aa5e10c35a5",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z",
+    "analyser": {
+      "version": "0.1.0",
+      "rulesetVersion": "4"
+    }
+  },
+  "b": {
+    "repoId": "df5ec8c747a96dbffda8eca23e945dbdac85a769",
+    "repoName": "right",
+    "mode": "commit",
+    "commitSha": "df5ec8c747a96dbffda8eca23e945dbdac85a769",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z",
+    "analyser": {
+      "version": "0.1.0",
+      "rulesetVersion": "4"
+    }
+  },
+  "files": {
+    "added": [
+      "src/b.ts"
+    ],
+    "removed": [],
+    "modified": [],
+    "renamed": [
+      {
+        "from": "src/a.ts",
+        "to": "src/a.js"
+      }
+    ],
+    "converted": []
+  },
+  "metrics": {
+    "a": {
+      "files": 1,
+      "lines": 1,
+      "byCategory": {
+        "source": {
+          "files": 1,
+          "lines": 1
+        },
+        "test": {
+          "files": 0,
+          "lines": 0
+        },
+        "generated": {
+          "files": 0,
+          "lines": 0
+        },
+        "config": {
+          "files": 0,
+          "lines": 0
+        },
+        "asset": {
+          "files": 0,
+          "lines": 0
+        },
+        "vendored": {
+          "files": 0,
+          "lines": 0
+        },
+        "tooling": {
+          "files": 0,
+          "lines": 0
+        },
+        "other": {
+          "files": 0,
+          "lines": 0
+        }
+      },
+      "conversion": {
+        "tsFiles": 1,
+        "jsFiles": 0,
+        "tsLines": 1,
+        "jsLines": 0,
+        "tsShareOfFiles": 100,
+        "tsShareOfLines": 100,
+        "uncountedFiles": 0,
+        "jsRemaining": []
+      }
+    },
+    "b": {
+      "files": 2,
+      "lines": 2,
+      "byCategory": {
+        "source": {
+          "files": 2,
+          "lines": 2
+        },
+        "test": {
+          "files": 0,
+          "lines": 0
+        },
+        "generated": {
+          "files": 0,
+          "lines": 0
+        },
+        "config": {
+          "files": 0,
+          "lines": 0
+        },
+        "asset": {
+          "files": 0,
+          "lines": 0
+        },
+        "vendored": {
+          "files": 0,
+          "lines": 0
+        },
+        "tooling": {
+          "files": 0,
+          "lines": 0
+        },
+        "other": {
+          "files": 0,
+          "lines": 0
+        }
+      },
+      "conversion": {
+        "tsFiles": 1,
+        "jsFiles": 1,
+        "tsLines": 1,
+        "jsLines": 1,
+        "tsShareOfFiles": 50,
+        "tsShareOfLines": 50,
+        "uncountedFiles": 0,
+        "jsRemaining": [
+          "src/a.js"
+        ]
+      }
+    }
+  },
+  "facts": {
+    "added": [],
+    "removed": [],
+    "changed": []
+  },
+  "findings": {
+    "new": [],
+    "resolved": [],
+    "noLongerDetected": [],
+    "changed": []
+  }
+}

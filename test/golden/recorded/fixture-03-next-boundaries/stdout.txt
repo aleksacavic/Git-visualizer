@@ -1,0 +1,12 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · 03-next-boundaries · commit 3014173
+Files: 10 (source 9, config 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 20 · imports: 15 · findings: 4
+  FAIL SB-KEY-BROWSER: A service_role key is used in browser code (lib/leaky-admin.ts)
+  WARN SB-KEY-BROWSER: A secret key is used in shared code (lib/shared-secret.ts)
+  WARN SB-RLS-BROWSER: public.invoices is used from browser code and the migrations don't enable RLS on it
+  WARN SB-RLS-BROWSER: public.profiles is used from browser code and the migrations don't enable RLS on it
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html

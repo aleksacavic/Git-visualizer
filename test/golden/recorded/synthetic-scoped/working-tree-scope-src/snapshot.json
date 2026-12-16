@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "af033de3531a43c28cab85f9f1d86a5df21213d3",
+    "repoName": "scoped",
+    "mode": "working-tree",
+    "commitSha": null,
+    "baseCommitSha": "59fc0bb01417076b04b7dd7273bfe3543339e4f6",
+    "dirty": false,
+    "includesUntracked": true,
+    "scope": "apps/web/src",
+    "configHash": "ec12ef6cb0c0c45a",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "apps/web/src/data.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 177,
+      "contentHash": "4b1aa5762aaba352fc9c0bbd2c1e340a4f0cc7f1"
+    },
+    {
+      "path": "apps/web/src/lib/a.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 45,
+      "contentHash": "16c70c47fcbbbe9eeca5bc4035342e7609735f5c"
+    },
+    {
+      "path": "apps/web/src/lib/b.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 52,
+      "contentHash": "d669d39f3023e06f212d70a51db61b57992145e7"
+    }
+  ],
+  "facts": [
+    {
+      "id": "supabase.client:apps/web/src/data.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "apps/web/src/data.ts",
+        "keyKind": "anon",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "apps/web/src/data.ts",
+          "line": 2
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.orders:apps/web/src/data.ts:go:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.orders",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "apps/web/src/data.ts",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.orders",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "orders",
+        "rls": {
+          "enabled": "yes",
+          "policyCount": 0,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/1.sql",
+          "line": 1
+        },
+        {
+          "file": "supabase/migrations/2.sql",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "accesses-table:apps/web/src/data.ts:public.orders",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "apps/web/src/data.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.orders"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "apps/web/src/data.ts",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "imports:apps/web/src/lib/a.ts:apps/web/src/lib/b.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "apps/web/src/lib/a.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "apps/web/src/lib/b.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "apps/web/src/lib/a.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:apps/web/src/lib/b.ts:apps/web/src/lib/a.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "apps/web/src/lib/b.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "apps/web/src/lib/a.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "apps/web/src/lib/b.ts",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "CYCLE:apps/web/src/lib/a.ts,apps/web/src/lib/b.ts",
+      "ruleId": "CYCLE",
+      "status": "warn",
+      "confidence": "high",
+      "title": "Circular imports between 2 files",
+      "refs": [
+        {
+          "type": "file",
+          "path": "apps/web/src/lib/a.ts"
+        },
+        {
+          "type": "file",
+          "path": "apps/web/src/lib/b.ts"
+        }
+      ],
+      "relationshipIds": [
+        "imports:apps/web/src/lib/a.ts:apps/web/src/lib/b.ts",
+        "imports:apps/web/src/lib/b.ts:apps/web/src/lib/a.ts"
+      ],
+      "evidence": [
+        {
+          "file": "apps/web/src/lib/a.ts",
+          "line": 1
+        },
+        {
+          "file": "apps/web/src/lib/b.ts",
+          "line": 1
+        }
+      ],
+      "unknowns": []
+    }
+  ],
+  "limitations": []
+}

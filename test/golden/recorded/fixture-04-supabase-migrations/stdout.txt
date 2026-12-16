@@ -1,0 +1,12 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · 04-supabase-migrations · commit a203130
+Files: 4 (source 3, config 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 22 · imports: 8 · findings: 4
+  UNKNOWN SB-RLS-BROWSER: public.dynamic_t is used from browser code and UnderGit can't tell whether its RLS is on
+  FAIL SB-RLS-BROWSER: public.legacy is used from browser code and its RLS is off
+  WARN SB-RLS-BROWSER: public.notes is used from browser code and the migrations don't enable RLS on it
+  FAIL SB-RLS-BROWSER: public.posts is used from browser code and its RLS is off
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html

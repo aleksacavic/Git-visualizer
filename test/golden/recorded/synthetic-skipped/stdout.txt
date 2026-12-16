@@ -1,0 +1,23 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · skipped · commit d3c2039
+Files: 7 (source 6, config 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 7 · imports: 1 · findings: 1
+  UNKNOWN SB-RLS-BROWSER: public.orders is used from browser code and UnderGit can't tell whether its RLS is on
+Not analysed (excluded): 3
+Not analysed (symlink-skipped): 2
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html
+
+$ undergit scan . --out <out>/working-tree
+undergit scan · skipped · working tree on d3c2039 (uncommitted changes)
+Files: 5 (source 4, config 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 7 · imports: 1 · findings: 1
+  UNKNOWN SB-RLS-BROWSER: public.orders is used from browser code and UnderGit can't tell whether its RLS is on
+Not analysed (excluded): 4
+Not analysed (symlink-skipped): 3
+Snapshot: <out>/working-tree/snapshot.json
+Report:   <out>/working-tree/report.html

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "c7eab9abbb427a1a0782a5d819e13d396bdfb036",
+    "repoName": "shallow-origin",
+    "mode": "commit",
+    "commitSha": "c7eab9abbb427a1a0782a5d819e13d396bdfb036",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 19,
+      "contentHash": "c0478eab27b1ce0598ec0878d4fad22df5b0b8a3"
+    },
+    {
+      "path": "src/a.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 20,
+      "contentHash": "cc798ff50da9473effe8bdb31c8c120fe42b61e3"
+    }
+  ],
+  "facts": [],
+  "relationships": [],
+  "findings": [],
+  "limitations": []
+}

@@ -1,0 +1,576 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "e7e3834032965c76c4a1d961482138da24b2b3f7",
+    "repoName": "02-vite-supabase",
+    "mode": "commit",
+    "commitSha": "e7e3834032965c76c4a1d961482138da24b2b3f7",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 13,
+      "bytes": 221,
+      "contentHash": "b07b359786425ea58e76708ea8ff14ad97642856"
+    },
+    {
+      "path": "src/App.tsx",
+      "category": "source",
+      "language": "tsx",
+      "context": "browser",
+      "status": "ok",
+      "lines": 7,
+      "bytes": 252,
+      "contentHash": "0417e3227ee05381382ea094cca377677a206ab5"
+    },
+    {
+      "path": "src/hooks/useOrders.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 16,
+      "bytes": 457,
+      "contentHash": "7fb747b183507608fe1e4f68cfa3c75b6248b8f5"
+    },
+    {
+      "path": "src/lib/publishable.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 4,
+      "bytes": 259,
+      "contentHash": "c6fe5f347b62ab031ca74ed4280c6bd562cf8960"
+    },
+    {
+      "path": "src/lib/supabase.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 168,
+      "contentHash": "036e10cf9ea3531a2981afd7d4f8176de63a001d"
+    },
+    {
+      "path": "src/uploads.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 15,
+      "bytes": 519,
+      "contentHash": "0d4bd82eadad10e3c28848112ae045306c5b513f"
+    },
+    {
+      "path": "supabase/migrations/20260101000000_init.sql",
+      "category": "source",
+      "language": "sql",
+      "context": null,
+      "status": "ok",
+      "lines": 21,
+      "bytes": 615,
+      "contentHash": "2487aeb4cacd1182ed248b16c5082ca2bede64a1"
+    }
+  ],
+  "facts": [
+    {
+      "id": "dependency:.:@supabase/supabase-js",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:react",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "react",
+        "version": "19.2.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:typescript",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "typescript",
+        "version": "5.9.2",
+        "dev": true
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:vite",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0",
+        "dev": true
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "framework:.:@supabase/supabase-js",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "framework:.:react",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "react",
+        "version": "19.2.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "framework:.:typescript",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "typescript",
+        "version": "5.9.2"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "framework:.:vite",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "supabase.bucket-access:avatars:src/uploads.ts:uploadAvatar:upload#1",
+      "kind": "supabase.bucket-access",
+      "data": {
+        "bucket": "avatars",
+        "operation": "upload",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/uploads.ts",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "supabase.bucket-access:avatars:src/uploads.ts:uploadAvatar:url#1",
+      "kind": "supabase.bucket-access",
+      "data": {
+        "bucket": "avatars",
+        "operation": "url",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/uploads.ts",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "supabase.bucket:avatars",
+      "kind": "supabase.bucket",
+      "data": {
+        "name": "avatars"
+      },
+      "evidence": [
+        {
+          "file": "src/uploads.ts",
+          "line": 5
+        },
+        {
+          "file": "src/uploads.ts",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:src/lib/publishable.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "src/lib/publishable.ts",
+        "keyKind": "publishable",
+        "keyEvidence": "literal-prefix"
+      },
+      "evidence": [
+        {
+          "file": "src/lib/publishable.ts",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:src/lib/supabase.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "src/lib/supabase.ts",
+        "keyKind": "anon",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "src/lib/supabase.ts",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "supabase.rpc:get_totals",
+      "kind": "supabase.rpc",
+      "data": {
+        "name": "get_totals",
+        "declaredIn": "supabase/migrations/20260101000000_init.sql"
+      },
+      "evidence": [
+        {
+          "file": "src/uploads.ts",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.orders:src/hooks/useOrders.ts:addOrder:insert#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.orders",
+        "operation": "insert",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/hooks/useOrders.ts",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.orders:src/hooks/useOrders.ts:addOrder:insert#2",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.orders",
+        "operation": "insert",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/hooks/useOrders.ts",
+          "line": 13
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.orders:src/hooks/useOrders.ts:load:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.orders",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/hooks/useOrders.ts",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.orders",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "orders",
+        "rls": {
+          "enabled": "yes",
+          "policyCount": 2,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/20260101000000_init.sql",
+          "line": 2
+        },
+        {
+          "file": "supabase/migrations/20260101000000_init.sql",
+          "line": 8
+        },
+        {
+          "file": "supabase/migrations/20260101000000_init.sql",
+          "line": 10
+        },
+        {
+          "file": "supabase/migrations/20260101000000_init.sql",
+          "line": 13
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "accesses-bucket:src/uploads.ts:avatars",
+      "kind": "accesses-bucket",
+      "from": {
+        "type": "file",
+        "path": "src/uploads.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.bucket:avatars"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/uploads.ts",
+          "line": 5
+        },
+        {
+          "file": "src/uploads.ts",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:src/hooks/useOrders.ts:<dynamic>",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/hooks/useOrders.ts"
+      },
+      "to": null,
+      "certainty": "unresolved",
+      "evidence": [
+        {
+          "file": "src/hooks/useOrders.ts",
+          "line": 16
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:src/hooks/useOrders.ts:public.orders",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/hooks/useOrders.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.orders"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/hooks/useOrders.ts",
+          "line": 5
+        },
+        {
+          "file": "src/hooks/useOrders.ts",
+          "line": 12
+        },
+        {
+          "file": "src/hooks/useOrders.ts",
+          "line": 13
+        }
+      ]
+    },
+    {
+      "id": "calls-rpc:src/uploads.ts:get_totals",
+      "kind": "calls-rpc",
+      "from": {
+        "type": "file",
+        "path": "src/uploads.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.rpc:get_totals"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/uploads.ts",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "imports:src/App.tsx:src/hooks/useOrders.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/App.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/hooks/useOrders.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/App.tsx",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:src/App.tsx:src/uploads.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/App.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/uploads.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/App.tsx",
+          "line": 2
+        }
+      ]
+    },
+    {
+      "id": "imports:src/hooks/useOrders.ts:src/lib/supabase.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/hooks/useOrders.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/lib/supabase.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/hooks/useOrders.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:src/uploads.ts:src/lib/publishable.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/uploads.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/lib/publishable.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/uploads.ts",
+          "line": 2
+        }
+      ]
+    },
+    {
+      "id": "imports:src/uploads.ts:src/lib/supabase.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/uploads.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/lib/supabase.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/uploads.ts",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    {
+      "kind": "unresolved-call",
+      "count": 1,
+      "examples": [
+        "src/hooks/useOrders.ts"
+      ]
+    }
+  ]
+}

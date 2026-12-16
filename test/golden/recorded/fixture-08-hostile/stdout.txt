@@ -1,0 +1,26 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · 08-hostile · commit 2bbddbc
+Files: 8 (source 4, config 4)
+TypeScript: 100% of application source lines, 75% of files
+JavaScript application files remaining: 1
+Facts: 0 · imports: 2 · findings: 0
+Not analysed (excluded): 1
+Not analysed (symlink-skipped): 2
+Not analysed (too-large): 1
+Not analysed (unparsed): 2
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html
+
+$ undergit scan . --include-untracked --out <out>/working-tree
+undergit scan · 08-hostile · working tree on 2bbddbc + untracked
+Files: 8 (source 4, config 4)
+TypeScript: 100% of application source lines, 75% of files
+JavaScript application files remaining: 1
+Facts: 0 · imports: 2 · findings: 0
+Not analysed (excluded): 1
+Not analysed (symlink-skipped): 2
+Not analysed (too-large): 1
+Not analysed (filtered): 8
+Not analysed (unparsed): 2
+Snapshot: <out>/working-tree/snapshot.json
+Report:   <out>/working-tree/report.html

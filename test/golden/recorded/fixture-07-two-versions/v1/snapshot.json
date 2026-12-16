@@ -1,0 +1,340 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "7ebabd06cb69eadc517e2607ab766dbff6151752",
+    "repoName": "07-two-versions",
+    "mode": "commit",
+    "commitSha": "7ebabd06cb69eadc517e2607ab766dbff6151752",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 9,
+      "bytes": 115,
+      "contentHash": "aefe9171a681bab0d83cda81402a09446f16c6c0"
+    },
+    {
+      "path": "src/a.js",
+      "category": "source",
+      "language": "js",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 20,
+      "contentHash": "cc798ff50da9473effe8bdb31c8c120fe42b61e3"
+    },
+    {
+      "path": "src/cyc-a.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 55,
+      "contentHash": "38d45e6373c3608c861fee69b6cdefacfd9f5931"
+    },
+    {
+      "path": "src/cyc-b.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 55,
+      "contentHash": "1156f2780da2efe9b877c55217dafd02f1b3c42d"
+    },
+    {
+      "path": "src/empty1.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 0,
+      "bytes": 0,
+      "contentHash": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "src/gone.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 26,
+      "contentHash": "3315c1372bff0d5350da7541cf33f9b48ec5b229"
+    },
+    {
+      "path": "src/keep.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 23,
+      "contentHash": "f6bc2b37be33f1d298d7e068beee7e1886de2563"
+    },
+    {
+      "path": "src/loop-x.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 56,
+      "contentHash": "868d0194de1d2a2309c55b6f754a6b7a88d41d29"
+    },
+    {
+      "path": "src/loop-y.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 56,
+      "contentHash": "02df55db4a054b89533f7112f92107cdb7d7ebab"
+    },
+    {
+      "path": "src/old-name.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 53,
+      "contentHash": "8ef19d9a3d1b395c4578dfe3011c6272a6ed0632"
+    },
+    {
+      "path": "src/same.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 33,
+      "contentHash": "7ef831eaec206397085204ad08a0ba3e836ba03f"
+    }
+  ],
+  "facts": [
+    {
+      "id": "dependency:.:react",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "react",
+        "version": "18.3.1",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:vite",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0",
+        "dev": true
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "framework:.:react",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "react",
+        "version": "18.3.1"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "framework:.:vite",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 7
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "imports:src/cyc-a.ts:src/cyc-b.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/cyc-a.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/cyc-b.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/cyc-a.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:src/cyc-b.ts:src/cyc-a.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/cyc-b.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/cyc-a.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/cyc-b.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:src/loop-x.ts:src/loop-y.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/loop-x.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/loop-y.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/loop-x.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:src/loop-y.ts:src/loop-x.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/loop-y.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/loop-x.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/loop-y.ts",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "CYCLE:src/cyc-a.ts,src/cyc-b.ts",
+      "ruleId": "CYCLE",
+      "status": "warn",
+      "confidence": "high",
+      "title": "Circular imports between 2 files",
+      "refs": [
+        {
+          "type": "file",
+          "path": "src/cyc-a.ts"
+        },
+        {
+          "type": "file",
+          "path": "src/cyc-b.ts"
+        }
+      ],
+      "relationshipIds": [
+        "imports:src/cyc-a.ts:src/cyc-b.ts",
+        "imports:src/cyc-b.ts:src/cyc-a.ts"
+      ],
+      "evidence": [
+        {
+          "file": "src/cyc-a.ts",
+          "line": 1
+        },
+        {
+          "file": "src/cyc-b.ts",
+          "line": 1
+        }
+      ],
+      "unknowns": []
+    },
+    {
+      "id": "CYCLE:src/loop-x.ts,src/loop-y.ts",
+      "ruleId": "CYCLE",
+      "status": "warn",
+      "confidence": "high",
+      "title": "Circular imports between 2 files",
+      "refs": [
+        {
+          "type": "file",
+          "path": "src/loop-x.ts"
+        },
+        {
+          "type": "file",
+          "path": "src/loop-y.ts"
+        }
+      ],
+      "relationshipIds": [
+        "imports:src/loop-x.ts:src/loop-y.ts",
+        "imports:src/loop-y.ts:src/loop-x.ts"
+      ],
+      "evidence": [
+        {
+          "file": "src/loop-x.ts",
+          "line": 1
+        },
+        {
+          "file": "src/loop-y.ts",
+          "line": 1
+        }
+      ],
+      "unknowns": []
+    }
+  ],
+  "limitations": []
+}

@@ -1,0 +1,9 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · binary · commit 3e4d4b5
+Files: 6 (source 3, config 2, asset 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 7 · imports: 1 · findings: 1
+  UNKNOWN SB-RLS-BROWSER: public.orders is used from browser code and UnderGit can't tell whether its RLS is on
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html

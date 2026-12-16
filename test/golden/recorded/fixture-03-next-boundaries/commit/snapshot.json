@@ -1,0 +1,870 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "3014173d41fdab57c2758cb6dab2c2c3f5a34e56",
+    "repoName": "03-next-boundaries",
+    "mode": "commit",
+    "commitSha": "3014173d41fdab57c2758cb6dab2c2c3f5a34e56",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "app/actions.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "server",
+      "status": "ok",
+      "lines": 9,
+      "bytes": 383,
+      "contentHash": "d4427ee96a6be11a89923f280f3c104c104a9240"
+    },
+    {
+      "path": "app/client-widget.tsx",
+      "category": "source",
+      "language": "tsx",
+      "context": "browser",
+      "status": "ok",
+      "lines": 16,
+      "bytes": 547,
+      "contentHash": "9112f3bc3b9742368c5917810f51af0687f6e326"
+    },
+    {
+      "path": "app/page.tsx",
+      "category": "source",
+      "language": "tsx",
+      "context": "server",
+      "status": "ok",
+      "lines": 10,
+      "bytes": 400,
+      "contentHash": "8eb5b2976244792d8e9d744f53380e692683bce2"
+    },
+    {
+      "path": "lib/admin-server.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "server",
+      "status": "ok",
+      "lines": 4,
+      "bytes": 221,
+      "contentHash": "cd5bda15f21c6fa9d8f570adba72e5c80b11edd6"
+    },
+    {
+      "path": "lib/browser.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 6,
+      "bytes": 201,
+      "contentHash": "1729b4685b7f3cd38fed5fa2f71a315909273b07"
+    },
+    {
+      "path": "lib/format.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "shared",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 80,
+      "contentHash": "f19b5fe40d74233f1e2be9f9b3653df7097477ad"
+    },
+    {
+      "path": "lib/leaky-admin.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 7,
+      "bytes": 375,
+      "contentHash": "66100cafdd995a584fb7600b0758329e4156cf72"
+    },
+    {
+      "path": "lib/shared-data.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "shared",
+      "status": "ok",
+      "lines": 4,
+      "bytes": 202,
+      "contentHash": "b9ae4de97d61730ea0716c60f39760197e354dce"
+    },
+    {
+      "path": "lib/shared-secret.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "shared",
+      "status": "ok",
+      "lines": 4,
+      "bytes": 272,
+      "contentHash": "a970c749565a5630be9a6645993961df67b840f0"
+    },
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 10,
+      "bytes": 182,
+      "contentHash": "7943614871c9eb5f749770e76a346a6eb9373767"
+    }
+  ],
+  "facts": [
+    {
+      "id": "dependency:.:@supabase/ssr",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/ssr",
+        "version": "0.6.1",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:@supabase/supabase-js",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:next",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "next",
+        "version": "16.0.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:react",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "react",
+        "version": "19.2.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "id": "framework:.:@supabase/ssr",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/ssr",
+        "version": "0.6.1"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "framework:.:@supabase/supabase-js",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "framework:.:next",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "next",
+        "version": "16.0.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "framework:.:react",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "react",
+        "version": "19.2.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:app/actions.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "app/actions.ts",
+        "keyKind": "service_role",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "app/actions.ts",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:lib/admin-server.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "lib/admin-server.ts",
+        "keyKind": "service_role",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "lib/admin-server.ts",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:lib/browser.ts:module:createBrowserClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "lib/browser.ts",
+        "keyKind": "publishable",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "lib/browser.ts",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:lib/leaky-admin.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "lib/leaky-admin.ts",
+        "keyKind": "service_role",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "lib/leaky-admin.ts",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:lib/shared-secret.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "lib/shared-secret.ts",
+        "keyKind": "secret",
+        "keyEvidence": "literal-prefix"
+      },
+      "evidence": [
+        {
+          "file": "lib/shared-secret.ts",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.invoices:app/actions.ts:archive:update#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.invoices",
+        "operation": "update",
+        "context": "server"
+      },
+      "evidence": [
+        {
+          "file": "app/actions.ts",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.invoices:app/client-widget.tsx:load:delete#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.invoices",
+        "operation": "delete",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.invoices:app/page.tsx:Page:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.invoices",
+        "operation": "select",
+        "context": "server"
+      },
+      "evidence": [
+        {
+          "file": "app/page.tsx",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.invoices:lib/shared-data.ts:listInvoiceIds:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.invoices",
+        "operation": "select",
+        "context": "shared"
+      },
+      "evidence": [
+        {
+          "file": "lib/shared-data.ts",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.profiles:app/client-widget.tsx:load:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.profiles",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.invoices",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "invoices",
+        "rls": {
+          "enabled": "undeclared",
+          "policyCount": null,
+          "source": "migrations"
+        }
+      },
+      "evidence": []
+    },
+    {
+      "id": "supabase.table:public.profiles",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "profiles",
+        "rls": {
+          "enabled": "undeclared",
+          "policyCount": null,
+          "source": "migrations"
+        }
+      },
+      "evidence": []
+    }
+  ],
+  "relationships": [
+    {
+      "id": "accesses-table:app/actions.ts:public.invoices",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "app/actions.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.invoices"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/actions.ts",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:app/client-widget.tsx:public.invoices",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "app/client-widget.tsx"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.invoices"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:app/client-widget.tsx:public.profiles",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "app/client-widget.tsx"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.profiles"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:app/page.tsx:public.invoices",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "app/page.tsx"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.invoices"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/page.tsx",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:lib/shared-data.ts:public.invoices",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "lib/shared-data.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.invoices"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "lib/shared-data.ts",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "imports:app/client-widget.tsx:app/actions.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "app/client-widget.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "app/actions.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "imports:app/client-widget.tsx:lib/browser.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "app/client-widget.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "lib/browser.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "imports:app/client-widget.tsx:lib/format.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "app/client-widget.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "lib/format.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 2
+        }
+      ]
+    },
+    {
+      "id": "imports:app/client-widget.tsx:lib/leaky-admin.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "app/client-widget.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "lib/leaky-admin.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "imports:app/client-widget.tsx:lib/shared-data.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "app/client-widget.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "lib/shared-data.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "imports:app/page.tsx:app/client-widget.tsx",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "app/page.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "app/client-widget.tsx"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/page.tsx",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "imports:app/page.tsx:lib/admin-server.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "app/page.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "lib/admin-server.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/page.tsx",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:app/page.tsx:lib/format.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "app/page.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "lib/format.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/page.tsx",
+          "line": 2
+        }
+      ]
+    },
+    {
+      "id": "imports:app/page.tsx:lib/shared-data.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "app/page.tsx"
+      },
+      "to": {
+        "type": "file",
+        "path": "lib/shared-data.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "app/page.tsx",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "imports:lib/shared-data.ts:lib/shared-secret.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "lib/shared-data.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "lib/shared-secret.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "lib/shared-data.ts",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "SB-KEY-BROWSER:lib/leaky-admin.ts:module:createClient#1",
+      "ruleId": "SB-KEY-BROWSER",
+      "status": "fail",
+      "confidence": "high",
+      "title": "A service_role key is used in browser code (lib/leaky-admin.ts)",
+      "refs": [
+        {
+          "type": "fact",
+          "id": "supabase.client:lib/leaky-admin.ts:module:createClient#1"
+        },
+        {
+          "type": "file",
+          "path": "lib/leaky-admin.ts"
+        },
+        {
+          "type": "file",
+          "path": "app/client-widget.tsx"
+        }
+      ],
+      "relationshipIds": [
+        "imports:app/client-widget.tsx:lib/leaky-admin.ts"
+      ],
+      "evidence": [
+        {
+          "file": "lib/leaky-admin.ts",
+          "line": 7
+        },
+        {
+          "file": "app/client-widget.tsx",
+          "line": 3
+        }
+      ],
+      "unknowns": []
+    },
+    {
+      "id": "SB-KEY-BROWSER:lib/shared-secret.ts:module:createClient#1",
+      "ruleId": "SB-KEY-BROWSER",
+      "status": "warn",
+      "confidence": "medium",
+      "title": "A secret key is used in shared code (lib/shared-secret.ts)",
+      "refs": [
+        {
+          "type": "fact",
+          "id": "supabase.client:lib/shared-secret.ts:module:createClient#1"
+        },
+        {
+          "type": "file",
+          "path": "lib/shared-secret.ts"
+        },
+        {
+          "type": "file",
+          "path": "lib/shared-data.ts"
+        },
+        {
+          "type": "file",
+          "path": "app/client-widget.tsx"
+        }
+      ],
+      "relationshipIds": [
+        "imports:lib/shared-data.ts:lib/shared-secret.ts"
+      ],
+      "evidence": [
+        {
+          "file": "lib/shared-secret.ts",
+          "line": 4
+        },
+        {
+          "file": "lib/shared-data.ts",
+          "line": 1
+        }
+      ],
+      "unknowns": [
+        "This file is reached from browser code and from server code; whether the browser bundle keeps the key depends on how it is built."
+      ]
+    },
+    {
+      "id": "SB-RLS-BROWSER:public.invoices",
+      "ruleId": "SB-RLS-BROWSER",
+      "status": "warn",
+      "confidence": "medium",
+      "title": "public.invoices is used from browser code and the migrations don't enable RLS on it",
+      "refs": [
+        {
+          "type": "fact",
+          "id": "supabase.table:public.invoices"
+        },
+        {
+          "type": "fact",
+          "id": "supabase.table-access:public.invoices:app/client-widget.tsx:load:delete#1"
+        },
+        {
+          "type": "fact",
+          "id": "supabase.table-access:public.invoices:lib/shared-data.ts:listInvoiceIds:select#1"
+        },
+        {
+          "type": "file",
+          "path": "app/client-widget.tsx"
+        },
+        {
+          "type": "file",
+          "path": "lib/shared-data.ts"
+        }
+      ],
+      "relationshipIds": [
+        "accesses-table:app/client-widget.tsx:public.invoices",
+        "accesses-table:lib/shared-data.ts:public.invoices"
+      ],
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 11
+        },
+        {
+          "file": "lib/shared-data.ts",
+          "line": 4
+        }
+      ],
+      "unknowns": [
+        "RLS may be set in the Supabase dashboard."
+      ]
+    },
+    {
+      "id": "SB-RLS-BROWSER:public.profiles",
+      "ruleId": "SB-RLS-BROWSER",
+      "status": "warn",
+      "confidence": "medium",
+      "title": "public.profiles is used from browser code and the migrations don't enable RLS on it",
+      "refs": [
+        {
+          "type": "fact",
+          "id": "supabase.table:public.profiles"
+        },
+        {
+          "type": "fact",
+          "id": "supabase.table-access:public.profiles:app/client-widget.tsx:load:select#1"
+        },
+        {
+          "type": "file",
+          "path": "app/client-widget.tsx"
+        }
+      ],
+      "relationshipIds": [
+        "accesses-table:app/client-widget.tsx:public.profiles"
+      ],
+      "evidence": [
+        {
+          "file": "app/client-widget.tsx",
+          "line": 10
+        }
+      ],
+      "unknowns": [
+        "RLS may be set in the Supabase dashboard."
+      ]
+    }
+  ],
+  "limitations": []
+}

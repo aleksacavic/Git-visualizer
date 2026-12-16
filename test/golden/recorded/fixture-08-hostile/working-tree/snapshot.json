@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "e9d07e798594f5b39a95886944ecb7f98110d269",
+    "repoName": "08-hostile",
+    "mode": "working-tree",
+    "commitSha": null,
+    "baseCommitSha": "2bbddbc1e929f3822e6a86d822243296da9352ae",
+    "dirty": false,
+    "includesUntracked": true,
+    "scope": ".",
+    "configHash": "16f12046567fa17b",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": ".gitattributes",
+      "category": "config",
+      "language": "other",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 14,
+      "contentHash": null
+    },
+    {
+      "path": "big.js",
+      "category": "source",
+      "language": "js",
+      "context": "unknown",
+      "status": "too-large",
+      "lines": 0,
+      "bytes": 1500000,
+      "contentHash": null
+    },
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 72,
+      "contentHash": null
+    },
+    {
+      "path": "src/\"><img src=x onerror=alert(1)>.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 11,
+      "contentHash": null
+    },
+    {
+      "path": "src/broken.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "unparsed",
+      "lines": 1,
+      "bytes": 19,
+      "contentHash": null
+    },
+    {
+      "path": "src/escape.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 86,
+      "contentHash": null
+    },
+    {
+      "path": "tsconfig.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "unparsed",
+      "lines": 1,
+      "bytes": 92,
+      "contentHash": null
+    },
+    {
+      "path": "vite.config.js",
+      "category": "config",
+      "language": "js",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 57,
+      "contentHash": null
+    }
+  ],
+  "facts": [],
+  "relationships": [
+    {
+      "id": "imports:src/escape.ts:../../../../../../etc/passwd",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/escape.ts"
+      },
+      "to": null,
+      "certainty": "unresolved",
+      "evidence": [
+        {
+          "file": "src/escape.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:src/escape.ts:@out/secret",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/escape.ts"
+      },
+      "to": null,
+      "certainty": "unresolved",
+      "evidence": [
+        {
+          "file": "src/escape.ts",
+          "line": 2
+        }
+      ]
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    {
+      "kind": "excluded",
+      "count": 1,
+      "examples": [
+        "vendor-sub"
+      ]
+    },
+    {
+      "kind": "symlink-skipped",
+      "count": 2,
+      "examples": [
+        "outside-dir",
+        "secret-link.txt"
+      ]
+    },
+    {
+      "kind": "too-large",
+      "count": 1,
+      "examples": [
+        "big.js"
+      ]
+    },
+    {
+      "kind": "filtered",
+      "count": 8,
+      "examples": [
+        ".gitattributes",
+        "big.js",
+        "package.json",
+        "src/\"><img src=x onerror=alert(1)>.ts",
+        "src/broken.ts",
+        "src/escape.ts",
+        "tsconfig.json",
+        "vite.config.js"
+      ]
+    },
+    {
+      "kind": "unparsed",
+      "count": 2,
+      "examples": [
+        "src/broken.ts",
+        "tsconfig.json"
+      ]
+    }
+  ]
+}

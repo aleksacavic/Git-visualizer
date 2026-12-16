@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "bd14e176768e4f0a4f9b4cdfba516aa5e10c35a5",
+    "repoName": "left",
+    "mode": "commit",
+    "commitSha": "bd14e176768e4f0a4f9b4cdfba516aa5e10c35a5",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "src/a.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 20,
+      "contentHash": "cc798ff50da9473effe8bdb31c8c120fe42b61e3"
+    }
+  ],
+  "facts": [],
+  "relationships": [],
+  "findings": [],
+  "limitations": []
+}

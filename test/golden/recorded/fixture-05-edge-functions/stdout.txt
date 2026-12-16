@@ -1,0 +1,9 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · 05-edge-functions · commit f098251
+Files: 7 (source 5, config 1, other 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 12 · imports: 8 · findings: 0
+Not analysed (unresolved-call): 1
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html

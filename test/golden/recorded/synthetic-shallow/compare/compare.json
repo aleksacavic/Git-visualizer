@@ -1,0 +1,158 @@
+{
+  "compatibility": {
+    "level": "amber",
+    "reasons": [
+      "A shallow clone can't see its first commit, so UnderGit can't confirm both sides are the same repository."
+    ]
+  },
+  "a": {
+    "repoId": "c7eab9abbb427a1a0782a5d819e13d396bdfb036",
+    "repoName": "shallow-origin",
+    "mode": "commit",
+    "commitSha": "c7eab9abbb427a1a0782a5d819e13d396bdfb036",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z",
+    "analyser": {
+      "version": "0.1.0",
+      "rulesetVersion": "4"
+    }
+  },
+  "b": {
+    "repoId": null,
+    "repoName": "shallow",
+    "mode": "commit",
+    "commitSha": "f31e10a9b88addefbbf89886491e8bd1ff208066",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z",
+    "analyser": {
+      "version": "0.1.0",
+      "rulesetVersion": "4"
+    }
+  },
+  "files": {
+    "added": [
+      "src/b.ts"
+    ],
+    "removed": [],
+    "modified": [],
+    "renamed": [],
+    "converted": []
+  },
+  "metrics": {
+    "a": {
+      "files": 2,
+      "lines": 2,
+      "byCategory": {
+        "source": {
+          "files": 1,
+          "lines": 1
+        },
+        "test": {
+          "files": 0,
+          "lines": 0
+        },
+        "generated": {
+          "files": 0,
+          "lines": 0
+        },
+        "config": {
+          "files": 1,
+          "lines": 1
+        },
+        "asset": {
+          "files": 0,
+          "lines": 0
+        },
+        "vendored": {
+          "files": 0,
+          "lines": 0
+        },
+        "tooling": {
+          "files": 0,
+          "lines": 0
+        },
+        "other": {
+          "files": 0,
+          "lines": 0
+        }
+      },
+      "conversion": {
+        "tsFiles": 1,
+        "jsFiles": 0,
+        "tsLines": 1,
+        "jsLines": 0,
+        "tsShareOfFiles": 100,
+        "tsShareOfLines": 100,
+        "uncountedFiles": 0,
+        "jsRemaining": []
+      }
+    },
+    "b": {
+      "files": 3,
+      "lines": 3,
+      "byCategory": {
+        "source": {
+          "files": 2,
+          "lines": 2
+        },
+        "test": {
+          "files": 0,
+          "lines": 0
+        },
+        "generated": {
+          "files": 0,
+          "lines": 0
+        },
+        "config": {
+          "files": 1,
+          "lines": 1
+        },
+        "asset": {
+          "files": 0,
+          "lines": 0
+        },
+        "vendored": {
+          "files": 0,
+          "lines": 0
+        },
+        "tooling": {
+          "files": 0,
+          "lines": 0
+        },
+        "other": {
+          "files": 0,
+          "lines": 0
+        }
+      },
+      "conversion": {
+        "tsFiles": 2,
+        "jsFiles": 0,
+        "tsLines": 2,
+        "jsLines": 0,
+        "tsShareOfFiles": 100,
+        "tsShareOfLines": 100,
+        "uncountedFiles": 0,
+        "jsRemaining": []
+      }
+    }
+  },
+  "facts": {
+    "added": [],
+    "removed": [],
+    "changed": []
+  },
+  "findings": {
+    "new": [],
+    "resolved": [],
+    "noLongerDetected": [],
+    "changed": []
+  }
+}

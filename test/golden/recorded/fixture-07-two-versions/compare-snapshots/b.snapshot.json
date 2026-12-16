@@ -1,0 +1,362 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "7ebabd06cb69eadc517e2607ab766dbff6151752",
+    "repoName": "07-two-versions",
+    "mode": "commit",
+    "commitSha": "188fbdedaba793f27a33260e95d3bf9f25832c67",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 10,
+      "bytes": 154,
+      "contentHash": "2bc8b169154a9a08e5217af54d2e78b627517f47"
+    },
+    {
+      "path": "src/a.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 28,
+      "contentHash": "d8c9a7d7e2359113fbd32756b5faa83f874acc61"
+    },
+    {
+      "path": "src/added.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 27,
+      "contentHash": "4d6969757eccb15b5653fb9857ca47d338f5b0cc"
+    },
+    {
+      "path": "src/cyc-a.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 55,
+      "contentHash": "38d45e6373c3608c861fee69b6cdefacfd9f5931"
+    },
+    {
+      "path": "src/cyc-b.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 46,
+      "contentHash": "d8cc8eab71f4414aa8459427dbeea2d361e750cf"
+    },
+    {
+      "path": "src/empty2.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 0,
+      "bytes": 0,
+      "contentHash": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "src/keep.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 23,
+      "contentHash": "f7277bffbbf71a84a845a2ec4aa76b970c28d1d6"
+    },
+    {
+      "path": "src/loop-x.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 56,
+      "contentHash": "868d0194de1d2a2309c55b6f754a6b7a88d41d29"
+    },
+    {
+      "path": "src/new-name.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 53,
+      "contentHash": "8ef19d9a3d1b395c4578dfe3011c6272a6ed0632"
+    },
+    {
+      "path": "src/orders.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 6,
+      "bytes": 297,
+      "contentHash": "e1ab05218c9df6acb14cd58b545c9238501d19cb"
+    },
+    {
+      "path": "src/same.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 33,
+      "contentHash": "7ef831eaec206397085204ad08a0ba3e836ba03f"
+    }
+  ],
+  "facts": [
+    {
+      "id": "dependency:.:@supabase/supabase-js",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:react",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "react",
+        "version": "19.2.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:vite",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0",
+        "dev": true
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "id": "framework:.:@supabase/supabase-js",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "framework:.:react",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "react",
+        "version": "19.2.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "framework:.:vite",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:src/orders.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "src/orders.ts",
+        "keyKind": "anon",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "src/orders.ts",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.orders:src/orders.ts:listOrders:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.orders",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/orders.ts",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.orders",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "orders",
+        "rls": {
+          "enabled": "undeclared",
+          "policyCount": null,
+          "source": "migrations"
+        }
+      },
+      "evidence": []
+    }
+  ],
+  "relationships": [
+    {
+      "id": "accesses-table:src/orders.ts:public.orders",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/orders.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.orders"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/orders.ts",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "imports:src/cyc-a.ts:src/cyc-b.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/cyc-a.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/cyc-b.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/cyc-a.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:src/loop-x.ts:./loop-y",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/loop-x.ts"
+      },
+      "to": null,
+      "certainty": "unresolved",
+      "evidence": [
+        {
+          "file": "src/loop-x.ts",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "SB-RLS-BROWSER:public.orders",
+      "ruleId": "SB-RLS-BROWSER",
+      "status": "warn",
+      "confidence": "medium",
+      "title": "public.orders is used from browser code and the migrations don't enable RLS on it",
+      "refs": [
+        {
+          "type": "fact",
+          "id": "supabase.table:public.orders"
+        },
+        {
+          "type": "fact",
+          "id": "supabase.table-access:public.orders:src/orders.ts:listOrders:select#1"
+        },
+        {
+          "type": "file",
+          "path": "src/orders.ts"
+        }
+      ],
+      "relationshipIds": [
+        "accesses-table:src/orders.ts:public.orders"
+      ],
+      "evidence": [
+        {
+          "file": "src/orders.ts",
+          "line": 6
+        }
+      ],
+      "unknowns": [
+        "RLS may be set in the Supabase dashboard."
+      ]
+    }
+  ],
+  "limitations": []
+}

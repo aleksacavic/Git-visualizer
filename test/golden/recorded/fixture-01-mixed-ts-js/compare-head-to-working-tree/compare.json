@@ -1,0 +1,172 @@
+{
+  "compatibility": {
+    "level": "amber",
+    "reasons": [
+      "Different scan options (size limits or untracked files).",
+      "One is a commit, the other the working tree."
+    ]
+  },
+  "a": {
+    "repoId": "c94a60f3e0f42b9a8ca7435cc0ebddd77a6bf5a0",
+    "repoName": "01-mixed-ts-js",
+    "mode": "commit",
+    "commitSha": "c94a60f3e0f42b9a8ca7435cc0ebddd77a6bf5a0",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z",
+    "analyser": {
+      "version": "0.1.0",
+      "rulesetVersion": "4"
+    }
+  },
+  "b": {
+    "repoId": "c94a60f3e0f42b9a8ca7435cc0ebddd77a6bf5a0",
+    "repoName": "01-mixed-ts-js",
+    "mode": "working-tree",
+    "commitSha": null,
+    "baseCommitSha": "c94a60f3e0f42b9a8ca7435cc0ebddd77a6bf5a0",
+    "dirty": true,
+    "includesUntracked": true,
+    "scope": ".",
+    "configHash": "16f12046567fa17b",
+    "scannedAt": "2026-01-02T03:04:05.000Z",
+    "analyser": {
+      "version": "0.1.0",
+      "rulesetVersion": "4"
+    }
+  },
+  "files": {
+    "added": [
+      "src/added.ts"
+    ],
+    "removed": [
+      "src/legacy/old.jsx"
+    ],
+    "modified": [
+      "src/util.js"
+    ],
+    "renamed": [],
+    "converted": []
+  },
+  "metrics": {
+    "a": {
+      "files": 29,
+      "lines": 78,
+      "byCategory": {
+        "source": {
+          "files": 12,
+          "lines": 46
+        },
+        "test": {
+          "files": 2,
+          "lines": 3
+        },
+        "generated": {
+          "files": 6,
+          "lines": 13
+        },
+        "config": {
+          "files": 6,
+          "lines": 11
+        },
+        "asset": {
+          "files": 1,
+          "lines": 1
+        },
+        "vendored": {
+          "files": 1,
+          "lines": 1
+        },
+        "tooling": {
+          "files": 0,
+          "lines": 0
+        },
+        "other": {
+          "files": 1,
+          "lines": 3
+        }
+      },
+      "conversion": {
+        "tsFiles": 6,
+        "jsFiles": 4,
+        "tsLines": 27,
+        "jsLines": 14,
+        "tsShareOfFiles": 60,
+        "tsShareOfLines": 65.9,
+        "uncountedFiles": 0,
+        "jsRemaining": [
+          "apps/web/src/page.js",
+          "src/legacy/old.jsx",
+          "src/lib/helper.mjs",
+          "src/util.js"
+        ]
+      }
+    },
+    "b": {
+      "files": 29,
+      "lines": 72,
+      "byCategory": {
+        "source": {
+          "files": 12,
+          "lines": 40
+        },
+        "test": {
+          "files": 2,
+          "lines": 3
+        },
+        "generated": {
+          "files": 6,
+          "lines": 13
+        },
+        "config": {
+          "files": 6,
+          "lines": 11
+        },
+        "asset": {
+          "files": 1,
+          "lines": 1
+        },
+        "vendored": {
+          "files": 1,
+          "lines": 1
+        },
+        "tooling": {
+          "files": 0,
+          "lines": 0
+        },
+        "other": {
+          "files": 1,
+          "lines": 3
+        }
+      },
+      "conversion": {
+        "tsFiles": 7,
+        "jsFiles": 3,
+        "tsLines": 29,
+        "jsLines": 6,
+        "tsShareOfFiles": 70,
+        "tsShareOfLines": 82.9,
+        "uncountedFiles": 0,
+        "jsRemaining": [
+          "apps/web/src/page.js",
+          "src/lib/helper.mjs",
+          "src/util.js"
+        ]
+      }
+    }
+  },
+  "facts": {
+    "added": [],
+    "removed": [],
+    "changed": []
+  },
+  "findings": {
+    "new": [],
+    "resolved": [],
+    "noLongerDetected": [],
+    "changed": []
+  }
+}

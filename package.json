@@ -13,6 +13,7 @@
   "scripts": {
     "undergit": "node src/cli.ts",
     "test": "vitest run",
+    "golden:update": "node test/golden/record.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "license": "UNLICENSED",

@@ -1,0 +1,27 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · 01-mixed-ts-js · commit c94a60f
+Files: 29 (source 12, test 2, generated 6, config 6, asset 1, vendored 1, other 1)
+TypeScript: 65.9% of application source lines, 60% of files
+JavaScript application files remaining: 4
+Facts: 5 · imports: 3 · findings: 0
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html
+
+$ undergit scan . --include-untracked --out <out>/working-tree
+undergit scan · 01-mixed-ts-js · working tree on c94a60f (uncommitted changes) + untracked
+Files: 29 (source 12, test 2, generated 6, config 6, asset 1, vendored 1, other 1)
+TypeScript: 82.9% of application source lines, 70% of files
+JavaScript application files remaining: 3
+Facts: 5 · imports: 4 · findings: 0
+Snapshot: <out>/working-tree/snapshot.json
+Report:   <out>/working-tree/report.html
+
+$ undergit compare HEAD <out>/working-tree/snapshot.json --repo . --out <out>/compare-head-to-working-tree
+undergit compare · 01-mixed-ts-js
+  A: commit c94a60f
+  B: working tree on c94a60f (uncommitted changes) + untracked
+Compatibility: AMBER — Different scan options (size limits or untracked files). One is a commit, the other the working tree.
+Files: +1 added, −1 removed, 1 modified, 0 renamed, 0 converted JS→TS
+TypeScript share of lines: 65.9% → 82.9%; JS files remaining: 4 → 3
+Comparison: <out>/compare-head-to-working-tree/compare.json
+Page:       <out>/compare-head-to-working-tree/compare.html
