@@ -747,7 +747,7 @@ Every response gets these headers:
 | `undergit.pages.dev` | production | the "UnderGit" application: `/app`, `/admin`, `/api` | production | all of the list below |
 | `undergit.dev`, once bought | production, the same deployment | the same application, its hostname added | production | the same |
 | A deployment's own address (`<hash>.undergit.pages.dev`) | refused: 404 from the middleware | covered by Access (`*.undergit.pages.dev`) as well | — | — |
-| Preview branches | none: no Git integration; deployment is a direct upload of the reviewed branch to production only | — | — | — |
+| Preview branches | none: Cloudflare builds production only, from the branch `claude/brave-heisenberg-dyhhjm` (preview deployments off; see "Deployed" below) | — | — | — |
 
 - The middleware keeps a list of allowed hosts (`ALLOWED_HOSTS`) and answers 404 to any other, before anything else.
 - **Pages must fail closed (AR-6):**
@@ -1420,4 +1420,17 @@ resolved earlier.
 
 The review: `docs/reviews/codex-3/review-9.md`, `verdict=APPROVE`. Its one low finding, AR-28 (a removal must never be
 blocked by the allocation), is answered in §9 and §10.
+
+**Deployed (2026-12-17).** Direct upload couldn't work from the build environment: its proxy replaces the upload's own
+token, and Cloudflare refuses it. At the owner's request ("give me the link to connect Cloudflare to GitHub and set it
+up"), the Pages project is linked to this GitHub repository through Cloudflare's GitHub app, which the owner's account
+already had. The direct-upload project (never deployed) was replaced by a Git-linked one of the same name, so the
+address and the Access application stay the same.
+- Cloudflare builds `npm ci && npm run build` into `dist/`, from `claude/brave-heisenberg-dyhhjm`, on every push. It
+  builds production only, with no previews and no pull-request comments. `main` is not used until the owner says
+  "merge".
+- D1 binding, secrets and fail-closed were set again on the new project; `IP_SALT` is new.
+- `migrations/0002_settings.sql` was applied to D1.
+- `test/live/e-deployed-check.ts` passes 45 of 45 signed out. Access gates two odd spellings (`/%61pp/`,
+  `/app/app.js;`) itself, before the middleware sees them; the check accepts either answer.
 

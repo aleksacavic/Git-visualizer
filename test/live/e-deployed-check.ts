@@ -55,7 +55,7 @@ for (const [path, marker] of [["/", "See what is inside"], ["/privacy/", "Privac
   check(`${path} is public, with its headers`, a.status === 200 && base(a) && a.body.includes(marker) && /frame-ancestors 'none'/.test(a.headers["content-security-policy"] ?? ""), `${a.status}`);
 }
 const viewer = ask(`${SITE}/viewer/`);
-check("/viewer/ is served sandboxed, framed by the site only", viewer.status === 200 && base(viewer) && /^sandbox allow-scripts;/.test(viewer.headers["content-security-policy"] ?? "") && /frame-ancestors https:\/\/undergit\.pages\.dev https:\/\/undergit\.dev$/.test(viewer.headers["content-security-policy"] ?? "") && viewer.headers["x-robots-tag"] === "noindex", `${viewer.status} ${viewer.headers["content-security-policy"]}`);
+check("/viewer/ is served sandboxed, framed by the site only", viewer.status === 200 && base(viewer) && /^sandbox allow-scripts;/.test(viewer.headers["content-security-policy"] ?? "") && /frame-ancestors https:\/\/undergit\.pages\.dev$/.test(viewer.headers["content-security-policy"] ?? "") && viewer.headers["x-robots-tag"] === "noindex", `${viewer.status} ${viewer.headers["content-security-policy"]}`);
 for (const path of ["/viewer/evil.html", "/viewer/x/", "/viewer/index.htm"]) {
   const a = ask(SITE + path);
   check(`${path}: nothing else under /viewer/`, a.status === 404, `${a.status}`);
@@ -68,10 +68,12 @@ for (const path of ["/app", "/app/", "/app/index.html", "/app/app.js", "/app/wor
   const a = ask(SITE + path);
   check(`${path} → Access sign-in`, toAccess(a), `${a.status} ${a.headers.location ?? ""}`.slice(0, 80));
 }
-// The spellings Access doesn't read as /app: the middleware refuses them before anything else.
+// Odd spellings: the middleware refuses them, unless Access gates them first.
 for (const path of ["/app%2F", "/app%2Fapp.js", "/%61pp/", "/app;x", "/app/app.js;", "/api%2Fme"]) {
   const a = ask(SITE + path);
-  check(`${path} refused by the middleware (400)`, a.status === 400 && a.body === "", `${a.status}`);
+  // Access reads some of these as /app itself (measured 2026-12-17: `/%61pp/`, `/app/app.js;`) and sends them to
+  // sign-in first; that is gated too. Either answer is safe; anything else is not.
+  check(`${path} refused (400) or sent to Access sign-in`, (a.status === 400 && a.body === "") || toAccess(a), `${a.status}`);
 }
 // Trailing slashes and index.html: redirects to the one address.
 for (const [path, to] of [["/privacy", "/privacy/"], ["/terms", "/terms/"], ["/sample", "/sample/"], ["/index.html", "/"], ["/viewer", "/viewer/"], ["/viewer/index.html", "/viewer/"], ["/privacy/index.html", "/privacy/"]] as const) {
