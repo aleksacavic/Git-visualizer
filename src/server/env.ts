@@ -32,11 +32,26 @@ export type Env = {
   ALLOWED_HOSTS?: string;
   /** The key for hashing IP addresses of access requests. */
   IP_SALT?: string;
-  /** UnderGit's seat allocation (step F). */
+  /** UnderGit's seat allocation: the most people approved, owner included (§9). Not a secret. */
   UNDERGIT_SEATS?: string;
-  /** Step F: the Cloudflare API token for the sign-in list, seats and the portal's numbers. */
+  /** The account's Zero Trust seat limit (50 on the Free plan, which the API can't read here). Not a secret. */
+  ACCOUNT_SEATS?: string;
+  /** The Cloudflare API token for the sign-in list, seats and the portal's numbers (§9 "Secrets"). */
   CF_API_TOKEN?: string;
+  /** The account, the "UnderGit" Access application and its "UnderGit members" policy: the only policy ever written. */
+  CF_ACCOUNT_ID?: string;
+  ACCESS_APP_ID?: string;
+  ACCESS_POLICY_ID?: string;
+  /** The Pages project's production script name, as the analytics name it (`pages-worker--<id>-production`). */
+  PAGES_SCRIPT_NAME?: string;
 };
+
+/** A whole number of seats from a setting, or null when it is missing or isn't one. */
+export function seatSetting(value: string | undefined): number | null {
+  const v = value?.trim() ?? "";
+  if (!/^\d{1,4}$/.test(v)) return null;
+  return Number(v);
+}
 
 /** Emails in one canonical form everywhere (§9): trimmed and lower-cased. */
 export const canonicalEmail = (email: string): string => email.trim().toLowerCase();

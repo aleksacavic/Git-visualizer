@@ -77,6 +77,16 @@ made in the app (the same `gv-theme` key).
 Inside the app or the sample, which hand their theme to the viewer, the viewer hides its own logo and theme switch
 (`[data-embedded]` in `viewer.css`): the page's bar already shows them.
 
+## The owner portal (phase 6, step F)
+
+The portal (`/admin/`, `src/web/admin/admin.css`, docs/architecture.md §9) is served with `primitives.css`,
+`meaning.css`, `component.css`, `report.css` and the app's `app.css` before it, as one file (`/admin/admin.css`), with the
+fonts beside it (`/admin/fonts/`) and `theme.js`. It reuses the report's top bar, navigation, theme switch, sections,
+tiles, tables, badges, banners and folded detail, and the app's fields, buttons and message line; its own stylesheet only
+spaces them (the message line, the tiles, the tables, the add form, the list of what removal does) and hides its
+navigation on a phone. Same rules as the app, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token
+it reads defined, layout changes only at 760. It adds no token.
+
 ## Fonts
 
 `fonts/`: Bricolage Grotesque 700 (display), Figtree 400 and 600 (text), JetBrains Mono 500 (code), as Latin-subset

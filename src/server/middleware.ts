@@ -7,11 +7,12 @@
 //   4. on /admin and /api/admin: the owner, or 404;
 //   5. elsewhere under the gate: the owner (no D1 lookup), or an `active` grant in D1, read now; anyone else gets the
 //      response matrix's refusal, and a D1 error refuses;
-//   6. UnderGit's own endpoints (/api/me, /api/usage, POST /request-access); anything else under /api is 404, and
-//      under /viewer/ only the viewer itself is served;
+//   6. UnderGit's own endpoints (/api/me, /api/usage, POST /request-access, the owner's /api/admin/*, admin.ts);
+//      anything else under /api is 404, and under /viewer/ only the viewer itself is served;
 //   7. the headers of §8 on every response: dist/_headers' rules (the same text Pages has) over the base set, and
 //      `Cache-Control: private, no-store` with `noindex` on everything gated.
 // A refusal never carries application content.
+import { admin } from "./admin.ts";
 import { json, htmlPage, me, requestAccess, usage } from "./api.ts";
 import { allowedHosts, canonicalEmail, type Env } from "./env.ts";
 import { BASE_HEADERS, NONE_CSP, SITE_CSP, gatedArea, headersFor, type Rule } from "./headers.ts";
@@ -24,6 +25,8 @@ export type Deps = {
   rules: Rule[];
   /** Fetches the team's JWKS (the platform's fetch in production). */
   fetcher?: typeof fetch;
+  /** Reaches Cloudflare's API for the portal (the platform's fetch in production). */
+  cloudflare?: typeof fetch;
   now?: () => number;
 };
 
@@ -65,8 +68,13 @@ export function makeMiddleware(d: Deps) {
     // 4. Owner only: everyone else gets 404.
     if (area === "admin" || area === "api-admin") {
       if (!owner) return finish(empty(404), path, area, d);
-      // The portal and its APIs are step F's.
-      return finish(area === "admin" ? await next() : json(404, { error: "not_found" }), path, area, d);
+      if (area === "admin") return finish(await next(), path, area, d);
+      try {
+        const cf = d.cloudflare ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+        return finish(await admin(request, path, { env, fetch: cf, now: () => new Date((d.now ?? Date.now)()) }), path, area, d);
+      } catch {
+        return finish(json(503, { error: "unavailable" }), path, area, d);
+      }
     }
     // 5. Approved: the owner without a lookup, else an active grant read from D1 now. A D1 error refuses.
     if (!owner) {

@@ -1,6 +1,7 @@
 // A stand-in for Cloudflare D1 in the server's tests (docs/architecture.md §10 "Functions"): an in-memory SQLite
 // database (Node's own node:sqlite) behind the part of D1's API UnderGit uses, with the real migrations applied.
-// `failing` makes every statement throw, as a D1 outage would; `log` keeps every statement run.
+// `failing` makes every statement throw, as a D1 outage would; `log` keeps every statement run; `beforeBatch` runs
+// just before a batch, so a test can change the database between a handler's reads and its conditional write.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -14,6 +15,7 @@ export class FakeD1 implements D1Database {
   readonly db = new DatabaseSync(":memory:");
   failing = false;
   readonly log: string[] = [];
+  beforeBatch: ((statements: string[]) => void) | null = null;
 
   constructor() {
     for (const f of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) this.db.exec(readFileSync(join(MIGRATIONS, f), "utf8"));
@@ -24,6 +26,8 @@ export class FakeD1 implements D1Database {
   }
 
   async batch(statements: D1PreparedStatement[]): Promise<D1Result[]> {
+    if (this.failing) throw new Error("D1_ERROR: unavailable");
+    this.beforeBatch?.(statements.map((s) => (s as Statement).text));
     if (this.failing) throw new Error("D1_ERROR: unavailable");
     this.db.exec("BEGIN");
     try {
@@ -45,13 +49,17 @@ export class FakeD1 implements D1Database {
 
 class Statement implements D1PreparedStatement {
   private readonly d: FakeD1;
-  private readonly sql: string;
+  readonly sql: string;
   private readonly values: Value[];
 
   constructor(d: FakeD1, sql: string, values: Value[]) {
     this.d = d;
     this.sql = sql;
     this.values = values;
+  }
+
+  get text(): string {
+    return this.sql;
   }
 
   bind(...values: unknown[]): D1PreparedStatement {
@@ -79,6 +87,8 @@ class Statement implements D1PreparedStatement {
 
   runNow(): D1Result {
     this.check();
+    // A batch returns the rows of a statement that reads, as D1 does.
+    if (/^\s*(SELECT|WITH)\b|\bRETURNING\b/i.test(this.sql)) return { results: this.d.db.prepare(this.sql).all(...this.values) as Record<string, unknown>[], meta: { changes: 0 } };
     const r = this.d.db.prepare(this.sql).run(...this.values);
     return { results: [], meta: { changes: Number(r.changes) } };
   }

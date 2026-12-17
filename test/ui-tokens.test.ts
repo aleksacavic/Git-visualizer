@@ -14,6 +14,7 @@ const SCREEN = noComments(read("src/report/report.css"));
 const VIEWER = noComments(read("src/web/viewer/viewer.css")); // the viewer's own parts, on top of report.css
 const APP = noComments(read("src/web/app/app.css")); // the app page's own parts, on top of report.css
 const SITE_CSS = noComments(read("site/site.css")); // the public site's own parts, on top of report.css
+const ADMIN = noComments(read("src/web/admin/admin.css")); // the owner portal's own parts, on top of report.css and app.css
 const CODE = readdirSync(new URL("../src/report/", import.meta.url)).filter((f) => f.endsWith(".ts") || f.endsWith(".js"))
   .map((f) => read(`src/report/${f}`)).join("\n");
 
@@ -96,6 +97,19 @@ describe("design tokens", () => {
     const widths = [...SITE_CSS.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
     for (const w of widths) expect([760, 1100]).toContain(w);
     expect(SITE_CSS).not.toMatch(/url\(/);
+  });
+
+  it("the owner portal's stylesheet follows the same rules: tokens only, every one defined, no primitive, no other width", () => {
+    expect(rawValues(ADMIN)).toEqual([]);
+    expect(ADMIN.match(COLOUR)?.[0]).toBeUndefined();
+    const all = new Set([...declared(PRIMITIVES), ...declared(MEANING), ...declared(COMPONENT)]);
+    for (const v of used(ADMIN)) {
+      expect(v, `admin.css reads ${v}`).not.toMatch(/^--(bb|swatch|viz)-/);
+      expect(all.has(v), `admin.css reads ${v}, which no layer defines`).toBe(true);
+    }
+    const widths = [...ADMIN.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
+    for (const w of widths) expect([760, 1100]).toContain(w);
+    expect(ADMIN).not.toMatch(/url\(/);
   });
 
   it("the raw-value check catches what it should (audit P4-10)", () => {

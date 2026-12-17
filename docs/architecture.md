@@ -1040,6 +1040,75 @@ None are in the repository.
   assertion, a wrong issuer, no email, an expired token and an unknown key all reach the middleware only through
   Access, which stops them first; a real signed-in session and scan wait on the owner (an email code).
 
+**As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
+written to Cloudflare in step F; deployment waits on the owner.**
+
+- **Where it is.** `src/server/admin.ts` (the `/api/admin/*` routes, the write checks), `src/server/membership.ts` (the
+  membership formula, approve, remove, the sign-in list rewrite, the portal's view of people), `src/server/cloudflare.ts`
+  (every Cloudflare call, each answer checked for shape), the membership statements in `src/server/store.ts`; the page
+  in `src/web/admin/` (`index.html`, `main.ts`, `admin.css`), built by `src/web/build/admin.ts` into `dist/admin/` the
+  way the app is (one script, one stylesheet: the three layers, `report.css`, the app's `app.css` and `admin.css`; the
+  fonts and `theme.js` beside them), with its own `_headers` rule (CSP `default-src 'self'; connect-src 'self'`, no
+  frame, no form; `private, no-store`; `noindex`).
+- **The routes.** `GET requests`, `POST requests/approve {id, version}`, `POST requests/decline {id}`, `GET people`,
+  `POST people/add {email, version}`, `POST people/remove {email, version}`, `POST sign-in-list/rewrite {}`, `GET usage`
+  (the last 30 days by UTC day and by person), `GET cloudflare`. Unknown addresses 404, wrong methods 405, a D1 error
+  503. **Writes** need the request's own `Origin`, `Content-Type: application/json`, the header `X-UnderGit-Portal: 1`
+  (403 / 415 otherwise), a body under 1 KB and exactly the listed fields.
+- **Two version checks.** `version` is the person's grant version as the portal showed it (0 for no row): a change to
+  the same person made since is refused with `changed` (the page reloads). The `membership` revision serializes changes
+  to different people: each batch first writes the grant, guarded by the revision read at the start, that version and,
+  for an approval, the allocation counted again from the rows as they are; then advances the revision only if that
+  write happened. A moved revision is evaluated once more from fresh reads, then refused with `busy` ("someone else
+  changed the list; try again"). Refusals: `owner` 403, `invalid` 400, `changed` / `busy` / `allocation_full` /
+  `no_account_seats` 409, `seats_unknown` / `not_configured` 503.
+- **Seats.** `free = ACCOUNT_SEATS − (Access users with access_seat)`. The account's limit can't be read with the
+  planned permissions, so it is a setting, `ACCOUNT_SEATS` (50 on the Free plan; not a secret). Missing, the seat data or
+  the sign-in list unreadable, or a list holding a rule that isn't one email (it could admit anyone): `seats_unknown`.
+  The approval of a request and its `approved` status are one batch.
+- **The rewrite.** PUT of the whole policy (name "UnderGit members", `allow`, include = the owner plus every `active`
+  grant, nothing excluded or required), then a read-back compared with D1 read again; up to three more writes, then
+  `out-of-step`, left to the hourly run. It answers `in-step`, `out-of-step`, `failed` or `not-configured` (no
+  token, account, application, policy or owner: nothing is written). The policy is addressed only by
+  `ACCESS_POLICY_ID` under `ACCESS_APP_ID` in `CF_ACCOUNT_ID` (hex and hyphens only, so no other path can be named).
+  The hourly Worker runs it every hour, then retention at 03:00 UTC whatever the rewrite did.
+- **The portal's view (AR-26).** `GET people` reads D1, the policy and the Access users when the page loads and gives
+  each person "on the sign-in list" / "not on it" / "unknown" and "holds a seat" / "no seat yet" / "unknown", with the
+  time each was read; warnings for a list out of step, non-members listed, members not listed, rules that aren't
+  emails, fewer free seats than `may_take`, membership above the allocation (AR-28), removed people still holding a
+  seat (with the dashboard step), and either read failing. "Rewrite the sign-in list now" is a button.
+- **New settings,** none in the repository (Pages secrets, and the Worker's secrets for its rewrite): `CF_ACCOUNT_ID`,
+  `ACCESS_APP_ID`, `ACCESS_POLICY_ID`, `PAGES_SCRIPT_NAME` (the project's production script name as the analytics name
+  it, `pages-worker--<id>-production`), and the plain setting `ACCOUNT_SEATS`.
+- **The Cloudflare data, checked from here with one read-only call each (2026-12-17, the session's own credential,
+  which holds Access read permissions and account analytics; the permissions of `CF_API_TOKEN`, not created yet, are
+  not checked):**
+  - Access users (`GET /accounts/{account}/access/users`): **available** (18 users, all holding a seat).
+  - The "UnderGit members" policy (`GET …/access/apps/{app}/policies/{policy}`): **available** (one email include, the
+    owner; nothing excluded or required). Writing it was not tried (no writes in step F).
+  - GraphQL `pagesFunctionsInvocationsAdaptiveGroups` (requests, errors, subrequests, wall time, CPU quantiles; by
+    `scriptName` and date): **available**; history 90 days, at most 32 days per query. UnderGit's script had no rows
+    (the site isn't deployed).
+  - GraphQL `workersInvocationsAdaptive` (the hourly Worker): **available**, same limits; no rows yet.
+  - GraphQL `accessLoginRequestsAdaptiveGroups` (sign-ins by application, let in or refused; it names users by id,
+    not email): **available**; 90 days kept, at most one week per query, so the portal shows the last 7 days. No
+    UnderGit sign-ins yet.
+  - The Access audit log with emails (`GET …/access/logs/access_requests`): **unavailable** to this credential
+    ("Authentication error", 403). The portal reads the last 24 hours and shows "unavailable" until a token with
+    Access audit logs read answers. The account's general audit log (`GET …/audit_logs`) was refused too; not used.
+  Every number the portal shows has its period beside it; a refused or missing one is "unavailable (reason)", never
+  zero.
+- **Tests.** `test/admin.test.ts` (every §10 case for the portal, seats and the sign-in list, through the middleware
+  with a fake D1, fake Access tokens and a mocked Cloudflare API, `test/helpers/fake-cloudflare.ts`, which refuses
+  and records any other address) and `test/admin-page.test.ts` (the built page in Chromium, its APIs answered by the
+  real middleware: stored markup shown as text, approve and remove from the page, the owner refused, no CSP violation,
+  nothing outside the site). `FakeD1` gained `beforeBatch` (to land another change between a handler's reads and its
+  batch) and returns the rows of a reading statement in a batch, as D1 does.
+- **Not done, waiting on the owner:** creating `CF_API_TOKEN` with the four permissions of "Secrets" and checking each
+  against the account (then the audit log may become available); setting the new secrets on the Pages project and the
+  Worker; deploying the site and the Worker; §10's deployed removal test with a second identity of the owner's. The
+  policy PUT, the GraphQL queries' behaviour with that token and Cloudflare's answer at the seat limit are untested.
+
 ## 10. Tests
 
 - **Golden baseline (§4, AR-3):** the current command line's outputs, recorded before the split, reproduced byte for

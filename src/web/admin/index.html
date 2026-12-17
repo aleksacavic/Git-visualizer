@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Owner portal · UnderGit</title>
+<script src="/admin/theme.js"></script>
+<link rel="stylesheet" href="/admin/admin.css">
+<script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+<header class="top-bar"><div class="top-bar-inner">
+  <span class="monogram" aria-hidden="true">ug</span><span class="top-title">UnderGit · Owner portal</span>
+  <nav class="top-nav admin-nav" aria-label="Portal"><a href="#requests">Requests</a><a href="#people">People</a><a href="#usage">Usage</a><a href="#cloudflare">Cloudflare</a><a href="/app/">The app</a></nav>
+  <div class="segmented" role="group" aria-label="Theme"><button type="button" data-theme-choice="system">Auto</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button></div>
+</div></header>
+
+<main class="main app-main admin-main">
+  <p class="app-message admin-message" id="message" role="alert"></p>
+
+  <section class="section" id="requests">
+    <div class="section-head"><h2>Access requests</h2>
+      <p class="lead">From the form on the home page. Approving gives the person access, then adds them to the sign-in list. Declining grants nothing.</p></div>
+    <div id="requests-body"><p class="app-empty">Loading…</p></div>
+  </section>
+
+  <section class="section" id="people">
+    <div class="section-head"><h2>Who can log in</h2>
+      <p class="lead">UnderGit's own list decides who gets in, on every request. The sign-in list in Cloudflare Access only lets those people complete sign-in, so strangers can't take a seat.</p></div>
+    <div id="people-body"><p class="app-empty">Loading…</p></div>
+    <div class="card app-form admin-add">
+      <label class="app-field"><span class="app-label">Add someone by email</span>
+        <input class="app-input" id="add-email" type="email" spellcheck="false" autocomplete="off" maxlength="254"></label>
+      <p class="app-actions"><button type="button" class="app-button app-button-primary" id="add">Add</button>
+        <button type="button" class="app-button" id="rewrite">Rewrite the sign-in list now</button></p>
+    </div>
+    <details class="more"><summary>What removing someone does, and doesn't</summary><div class="more-body">
+      <ul class="admin-points">
+        <li>It stops their access to UnderGit's server at once: the app's pages, its code and its APIs.</li>
+        <li>It can't delete scans already saved in their browser.</li>
+        <li>It can't stop work in an app page they already have open: that page can still scan with a GitHub token they hold, because GitHub is reached directly.</li>
+        <li>It doesn't free their Zero Trust seat if they ever signed in. Only removing the user in Cloudflare's dashboard does that (Zero Trust → Settings → Users → the user → Remove), and it affects all of the account's applications.</li>
+      </ul>
+    </div></details>
+  </section>
+
+  <section class="section" id="usage">
+    <div class="section-head"><h2>Usage</h2><p class="lead" id="usage-lead">The last 30 days, from the app's own reports: scans, comparisons, failures, files scanned and how long scans took.</p></div>
+    <div id="usage-body"><p class="app-empty">Loading…</p></div>
+  </section>
+
+  <section class="section" id="cloudflare">
+    <div class="section-head"><h2>Cloudflare</h2><p class="lead">Read from Cloudflare when the page loads. A number Cloudflare doesn't give is shown as unavailable, never as zero.</p></div>
+    <div id="cloudflare-body"><p class="app-empty">Loading…</p></div>
+  </section>
+</main>
+<footer class="footer"><div class="main"><p class="note">Every value shown here is text as stored or as Cloudflare answered it.</p></div></footer>
+</body>
+</html>

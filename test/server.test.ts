@@ -242,8 +242,8 @@ describe("the middleware: who is let in, and the response matrix", () => {
       expect(r.status, p).toBe(404);
     }
     expect(s.served).toEqual([]);
-    expect((await s.call("/admin/")).status).toBe(200); // the owner: the portal's files (step F)
-    expect((await s.call("/api/admin/requests")).status).toBe(404); // its APIs are step F's
+    expect((await s.call("/admin/")).status).toBe(200); // the owner: the portal's files
+    expect((await s.call("/api/admin/requests")).status).toBe(200); // and its APIs (test/admin.test.ts)
   });
 
   it("refuses when D1 can't be read", async () => {
@@ -479,12 +479,15 @@ describe("retention and the hourly run", () => {
     expect(db.rows("SELECT id, revision FROM membership")).toEqual([{ id: 1, revision: 7 }]);
   });
 
-  it("runs retention once a day, at 03:00 UTC; the sign-in list rewrite is step F's", async () => {
+  it("runs retention once a day, at 03:00 UTC; without Cloudflare's configuration the sign-in list isn't written", async () => {
     const db = new FakeD1();
     const env: Env = { DB: db };
-    expect(await hourly(env, new Date(Date.UTC(2026, 11, 17, 2, 0)))).toEqual({ signInList: "skipped-until-step-f", retention: "not-this-hour" });
+    const refuse: typeof fetch = async () => {
+      throw new Error("no network in this test");
+    };
+    expect(await hourly(env, new Date(Date.UTC(2026, 11, 17, 2, 0)), refuse)).toEqual({ signInList: "not-configured", writes: 0, retention: "not-this-hour" });
     expect(db.log).toEqual([]);
-    expect(await hourly(env, new Date(Date.UTC(2026, 11, 17, 3, 0)))).toEqual({ signInList: "skipped-until-step-f", retention: "ran" });
+    expect(await hourly(env, new Date(Date.UTC(2026, 11, 17, 3, 0)), refuse)).toEqual({ signInList: "not-configured", writes: 0, retention: "ran" });
     expect(db.log.filter((s) => s.startsWith("DELETE"))).toHaveLength(4);
   });
 });
