@@ -104,6 +104,25 @@ The map's parts in the viewer (2026-12-17), all from existing tokens:
 - **full screen**: `.map-full`, the card fixed over the window at `--z-top-bar` on `--page-background`, the map in a
   `--panel-background` panel filling what is left.
 
+The architecture map (D-29, 2026-12-17), again from existing tokens only:
+
+- **the legend's kinds**: `.map-kind` toggles with the chip's border (`--chip-border`), `--control-compact` tall,
+  their swatch in the line's colour; pressed (`aria-pressed`) on `--segmented-background` in `--text`; one no line
+  carries is disabled, its border dashed and its swatch `--map-node-border`; "Show all kinds" is a `.map-tool`;
+- **lines and tier names as buttons**: a focused line draws a `--focus-ring` band under itself and widens to
+  `--map-line-width-hover`, as the chosen one does; a tier's name is `--link`, underlined on hover and focus (focus also
+  takes the focus ring's colour), over a transparent hit area covering both its lines;
+- **the side panel** (`.map-panel`): `--cell-note-width` wide beside the map (`.map-stage`, `--space-4` apart; below
+  760 it goes under the map), at most `--layout-map-min` tall, on `--panel-background` with `--panel-shadow` and
+  `--panel-radius`; its title `--type-heading`; its notes `--text-quiet`; flags are the report's `.badge`s; the sketch
+  (`.map-sketch`) names files in `--type-chart-tick`, `--link` when they are buttons, joined by `--line-width-chart`
+  strokes in the kinds' colours; a row (`.map-row`) is a quiet button with the hover state layer, its kind in
+  `--type-label-small` capitals, and the one marked (`aria-current`) on `--segmented-background`;
+- **layer views** (`.map-layer`): the map's tools give way to "← System map" (a `.map-tool`) and a `--type-heading`
+  title; a code tier's folders are the map's own boxes and lines (`.map-node`, `.map-edge-imports`, counts from 2); the
+  database's tables, functions and buckets are `.map-db-item` buttons in a grid of `--column-min` columns, on
+  `--panel-background` with the chip's border, their RLS as the report's badge, their findings in `--flag-warn-label`.
+
 ## The website's app (phase 6, step D)
 
 The app page (`src/web/app/app.css`, docs/architecture.md §6) is served with `primitives.css`, `meaning.css`,
