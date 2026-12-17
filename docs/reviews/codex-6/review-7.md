@@ -1,0 +1,41 @@
+# Codex review 6, round 7
+
+**Commit reviewed** `ca5732b8c009e502ba548cd9f38690fa56093dd5`  
+**Model** GPT-6.2-Sol, reasoning effort high (D-35), stated on the command line; the run log confirmed both.  
+**Saved verbatim below.**
+
+Reviewed `ca5732b8c009e502ba548cd9f38690fa56093dd5`, including fixes in `38461d8c59b17da54b81a9c36e20bc21031eb378`. Hold approval. The rate tracker can reject a request that a pending reply would allow, and the sample generator can select a different checkout through inherited Git settings.
+
+### BR-52 through BR-56
+
+| Finding | Status | Does the test fail without the fix? |
+|---|---|---|
+| BR-52 | **Partly resolved.** Both original delivery orders are safe. The admission proof has a gap before the first count, and the wait logic can still reject a valid request. | **Yes.** I ran both test bodies in memory. On the parent, the order test admitted a burst with zero left, and the client replay sent four requests where it should send three. Both passed on the reviewed commit. |
+| BR-53 | **Partly resolved.** Reading blobs from a pinned commit removes the working-tree race. Git’s inherited repository settings still leave a source boundary open. | **Yes, by inspection.** With the old reader adapted to the new test API, the swap during enumeration lets it read the outside sentinel, and the named-commit case reads the working copy. The symlink refusal cases also guard behavior the old reader already had. I independently matched all 28 module entries to HEAD’s blobs byte for byte and reproduced the generated module text. |
+| BR-54 | **Resolved.** | **Yes.** In an in-memory round trip, the parent dropped the root `__proto__` entry. The computed key preserved it as an own property with the ordinary object prototype. |
+| BR-55 | **Resolved.** | **Yes.** With a synthetic snapshot, the parent’s readout and table showed a single `index.ts`. The reviewed renderer showed both `a/index.ts` and `b/index.ts` at one place. |
+| BR-56 | **Partly resolved.** The test exercises `buildPublicSite` itself and catches the reported direct read. Module initialization and one filesystem API route still escape the trap. | **Yes, by inspection against the reported mutation.** A direct `readFileSync` inside `buildPublicSite` hits the new trap. The parent test never calls that entry point. |
+
+### Findings
+
+**BR-57 · Medium · Admission can reject while a pending answer would let the scan continue.** I reproduced this through the real client with a fixed allowance of four and no other token user. The old hour reports three left. In the new hour, A reports three without a reset. C reaches GitHub before B and leaves two, but C’s reply is held. B’s dated reply, reporting one left, arrives first. A fourth request fails locally. On the parent it waits, then succeeds when C’s reply arrives. `leftOf()` adds the outstanding requests back to a conservative proof. That result can still be below what another answer will prove. Wait when an outstanding reply could raise the proof, and use a cap that rules out admission for the immediate refusal. Add this delivery order to the client tests. [rate.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/github/rate.ts:70) · [client.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/github/client.ts:164)
+
+**BR-58 · Medium · The first dated response can inherit a cap from the previous hour.** The real client received an undated `1` just before rollover, then its first dated count of `4999` just after rollover. It refused the next metadata request with “0 requests” left and displayed the new reset beside the old count. The first reset assigns the existing undated cap to that window. Keep undated caps separate until there is evidence they belong to the same window, and replay this sequence through the client. [rate.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/github/rate.ts:125)
+
+**BR-59 · Medium · Inherited Git settings can select another checkout’s sample.** A shell with `GIT_DIR` and `GIT_WORK_TREE` set for another checkout can run the generator from UnderGit and put that checkout’s sample bytes into this checkout’s public module. The HEAD comparison inherits the same settings and can agree with the wrong source. Clear repository-selection overrides and anchor both commands to the intended checkout. Test with two local repositories containing different sample text. [sample-bundle.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/build/sample-bundle.ts:27) · [landing-sample-source.test.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/landing-sample-source.test.ts:123)
+
+**BR-60 · Low · A reset-only response discards the cap on inconsistent counts.** With same-window headers reporting `3` and then `100`, the tracker’s floor is `2`. A response carrying only a newer reset raises it to `99`. This is outside the proof’s exact-count model, but it defeats the documented defense against disagreeing counts. Carry the capped floor while the newer window lacks a count, and test the reset-only transition. [rate.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/github/rate.ts:127) · [architecture.md](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/docs/architecture.md:514)
+
+**BR-61 · Low · The independent HEAD check misreads valid filenames.** A committed sample file named `café.ts` can be bundled correctly, while the test reads Git’s quoted listing as the filename and fails the key comparison. Read NUL-delimited names with `ls-tree -z` and cover a non-ASCII filename. [landing-sample-source.test.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/landing-sample-source.test.ts:125)
+
+**BR-62 · Low · The filesystem trap misses reads during module initialization.** A sample read moved to the top level of `site.ts` runs before the trap is armed. A read through `node:fs`’s `promises` property also passes through the copied original object. Arm the trap before a fresh import of the build entry point, wrap that property, and check that both mutations fail. [landing-sample-source.test.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/landing-sample-source.test.ts:44) · [build test](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/landing-sample-source.test.ts:94)
+
+### What checked out
+
+With an accurate count, exclusive use of the quota, a nondecreasing limit, and at most one charge per attempt, subtracting every request that could have been charged later gives a valid lower bound. The in-memory run reproduced **2,299,225 orders**, of which **1,391,735** admitted all three scheduled starts. The model begins with a dated count, uses no comparison reserve, and places a lost reply’s server charge before the client learns of the loss. The permanent charge also covers a later server charge by inspection. Before any count, admission is optimistic. I confirmed that if the first response spends the last request and omits its headers, the client sends the next request and gets a 403. The architecture should state that startup exception explicitly. [rate.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/github/rate.ts:80) · [github-rate-orders.test.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/github-rate-orders.test.ts:63)
+
+I checked SVG and table escaping, the readout’s `textContent` path, the public and viewer CSPs, theme forwarding, the top-bar destinations, and the reduced-motion and off-screen handlers. The settled graph lines and focus rings cleared 3:1 on the tested light and dark token backgrounds. All 33 recorded HTML reports matched the current inline styles, scripts and CSP, including Geist. I also checked the font notices, website token separation, folder fallback limits, worker totals and opening tickets. No source or test file changed by the round-6 fix exceeds 400 lines.
+
+Verification used read-only source inspection and offline probes. The npm suite, Chromium, typecheck and build were unrun. I could not verify the D-35 model and reasoning settings.
+
+verdict=CHANGES
