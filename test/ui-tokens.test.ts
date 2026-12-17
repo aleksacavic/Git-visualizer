@@ -13,7 +13,7 @@ const COMPONENT = noComments(read("design-system/component.css"));
 const SCREEN = noComments(read("src/report/report.css"));
 const VIEWER = noComments(read("src/web/viewer/viewer.css")); // the viewer's own parts, on top of report.css
 const APP = noComments(read("src/web/app/app.css")); // the app page's own parts, on top of report.css
-const SITE_CSS = noComments(read("site/site.css")); // the public site's own parts, on top of report.css
+const SITE_CSS = noComments(["site/site.css", "site/site-landing.css", "site/site-hero.css"].map(read).join("\n")); // the public site's own parts, on top of report.css
 const ADMIN = noComments(read("src/web/admin/admin.css")); // the owner portal's own parts, on top of report.css and app.css
 // The website's layer (design-system/README.md, "The website's tokens"): its tokens, and the parts every page shares.
 const WEB_FILE = "design-system/web.css";

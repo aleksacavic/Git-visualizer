@@ -1,54 +1,22 @@
-<section class="site-hero" aria-labelledby="hero-title">
-  <div class="site-hero-grid">
-    <div class="site-hero-copy">
-      <p class="site-eyebrow"><span class="site-dot" aria-hidden="true"></span>Invite-only · TypeScript and JavaScript apps with Supabase</p>
-      <h1 class="site-display" id="hero-title">See what is inside <span class="site-hl">your app's code</span></h1>
-      <p class="site-lede">UnderGit reads a TypeScript or JavaScript repository with Supabase and shows what is in it: its parts and how they connect, its database tables and their row-level security, its edge functions, and the few things worth a closer look. Pick two commits, such as before and after an AI agent's session, and it shows what changed.</p>
-      <p class="site-actions">
-        <a class="site-button site-button-primary site-button-large" href="/app/">Sign in</a>
-        <a class="site-button site-button-large" href="/#request" data-rq>Request access</a>
-        <a class="site-more" href="/sample/">See a sample report<span aria-hidden="true"> →</span></a>
-      </p>
-      <dl class="site-stats">
-        <div><dt data-count="0">0</dt><dd>lines of your code through UnderGit's servers</dd></div>
-        <div><dt data-count="5">5</dt><dd>tiers in the map, from the screen to the database</dd></div>
-        <div><dt data-count="2">2</dt><dd>commits, compared side by side</dd></div>
-      </dl>
-    </div>
-
-    <figure class="site-scan" id="scan" data-state="report" aria-label="An illustrative example: a scan of a made-up repository, then its report">
-      <div class="site-scan-head">
-        <span class="site-lights" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="site-scan-title">acme/shop <span class="site-scan-ref">main · 3f9c2a1</span></span>
-        <span class="site-live"><span class="site-dot" aria-hidden="true"></span>Example run</span>
-      </div>
-      <div class="site-scan-body">
-        <ol class="site-feed" id="scan-feed" aria-hidden="true"></ol>
-        <div class="site-scan-report" id="scan-report">
-          <div class="site-tiles">
-            <div class="site-tile site-tile-attention"><span class="site-tile-label">Needs attention</span><b class="site-tile-figure">3</b></div>
-            <div class="site-tile"><span class="site-tile-label">TypeScript, by lines</span><b class="site-tile-figure">91%</b><span class="site-share" aria-hidden="true"><span class="site-share-fill" data-share="91"></span></span></div>
-            <div class="site-tile"><span class="site-tile-label">JS files left</span><b class="site-tile-figure">2</b></div>
-            <div class="site-tile"><span class="site-tile-label">Supabase tables</span><b class="site-tile-figure">3</b></div>
-          </div>
-          <ul class="site-findings">
-            <li><span class="badge badge-warn">Warning</span><span class="site-finding-text"><b>Browser reads a table without clear RLS</b><code>public.invoices · No RLS in migrations</code></span></li>
-            <li><span class="badge badge-warn">Warning</span><span class="site-finding-text"><b>Import cycle</b><code>src/lib/cart.js ⇄ src/lib/prices.ts</code></span></li>
-            <li><span class="badge badge-warn">Warning</span><span class="site-finding-text"><b>Large file</b><code>src/components/Checkout.tsx · 612 lines</code></span></li>
-          </ul>
-        </div>
-      </div>
-      <div class="site-progress" aria-hidden="true"><span id="scan-bar"></span></div>
-      <figcaption class="site-scan-caption">Illustrative: a made-up repository. The <a href="/sample/">sample report</a> is a real one.</figcaption>
-    </figure>
+<section class="site-hero" id="hero" aria-labelledby="hero-title">
+  <div class="site-hero-copy">
+    <p class="site-eyebrow"><span class="site-dot" aria-hidden="true"></span>Invite-only · TypeScript and JavaScript apps with Supabase</p>
+    <h1 class="site-display" id="hero-title">See what is inside <span class="site-hl">your app's code</span></h1>
+    <p class="site-lede">Its parts and how they connect, from the screen to the database: imports, Supabase calls and edge functions, row-level security, and the few things worth a closer look. Pick two commits, such as before and after an AI agent's session, and see what changed.</p>
+    <p class="site-actions">
+      <a class="site-button site-button-primary site-button-large" href="/app/">Sign in</a>
+      <a class="site-button site-button-large" href="/#request" data-rq>Request access</a>
+      <a class="site-more" href="/sample/">See a sample report<span aria-hidden="true"> →</span></a>
+    </p>
   </div>
+<!--hero-map-->
 </section>
 
 <section class="site-section" id="tour" aria-labelledby="tour-title">
   <div class="site-section-head">
     <p class="site-eyebrow">What a report shows</p>
     <h2 class="site-h2" id="tour-title">One report, five ways in.</h2>
-    <p class="site-sub">The same tabs the report has. Every finding says why it matters, what to do, and where: a file and a line.</p>
+    <p class="site-sub">The same tabs the report has, each drawn here from real scans. Every finding says why it matters, what to do, and where: a file and a line.</p>
   </div>
   <div class="site-tabs" role="tablist" aria-label="The report's tabs" hidden>
     <button type="button" role="tab" id="tour-tab-overview" aria-controls="tour-overview" aria-selected="true">Overview</button>
@@ -68,14 +36,10 @@
         <li>What it couldn't see, said plainly.</li>
       </ul>
     </div>
-    <div class="site-panel-art" aria-hidden="true">
-      <div class="site-mini-card">
-        <p class="site-mini-title">Needs attention</p>
-        <p class="site-mini-row"><span class="badge badge-fail">Fail</span>Server key in browser code<code>src/lib/admin.ts:4</code></p>
-        <p class="site-mini-row"><span class="badge badge-warn">Warning</span>Browser reads a table without clear RLS<code>public.invoices</code></p>
-        <p class="site-mini-row"><span class="badge badge-warn">Warning</span>Import cycle<code>src/lib/cart.js</code></p>
-      </div>
-    </div>
+    <figure class="site-panel-art">
+      <div class="site-art"><!--art-overview--></div>
+      <figcaption class="site-art-source">From the sample map above.</figcaption>
+    </figure>
   </div>
 
   <div class="site-panel" id="tour-map" role="tabpanel" aria-labelledby="tour-tab-map">
@@ -84,12 +48,14 @@
       <p>The app in layers, from the screen to the database: which parts import which, which call which edge functions, which touch which tables.</p>
       <ul class="site-ticks">
         <li>Hover a box to light up its lines; open it to see its files.</li>
+        <li>Click a line to see its links, a kind to show only that kind.</li>
         <li>Isolate one part, or open the map full screen.</li>
       </ul>
     </div>
-    <div class="site-panel-art" aria-hidden="true">
-      <ol class="site-tiers"><!--tiers--></ol>
-    </div>
+    <figure class="site-panel-art">
+      <div class="site-art"><!--art-map--></div>
+      <figcaption class="site-art-source">From the sample map above.</figcaption>
+    </figure>
   </div>
 
   <div class="site-panel" id="tour-supabase" role="tabpanel" aria-labelledby="tour-tab-supabase">
@@ -100,14 +66,10 @@
         <li>Read from the migrations in the repository, not from the live database.</li>
       </ul>
     </div>
-    <div class="site-panel-art" aria-hidden="true">
-      <div class="site-mini-card">
-        <p class="site-mini-row"><code>public.orders</code><span class="badge badge-ok">Protected by policies</span></p>
-        <p class="site-mini-row"><code>public.profiles</code><span class="badge badge-neutral">Enabled, no policies</span></p>
-        <p class="site-mini-row"><code>public.invoices</code><span class="badge badge-warn">No RLS in migrations</span></p>
-        <p class="site-mini-row"><code>public.audit_log</code><span class="badge badge-fail">RLS off</span></p>
-      </div>
-    </div>
+    <figure class="site-panel-art">
+      <div class="site-art"><!--art-supabase--></div>
+      <figcaption class="site-art-source">From the sample map above.</figcaption>
+    </figure>
   </div>
 
   <div class="site-panel" id="tour-code" role="tabpanel" aria-labelledby="tour-tab-code">
@@ -118,14 +80,10 @@
         <li>Frameworks and dependencies, tests, Docker and CI.</li>
       </ul>
     </div>
-    <div class="site-panel-art" aria-hidden="true">
-      <div class="site-mini-card">
-        <p class="site-mini-title">TypeScript, by lines: 91%</p>
-        <span class="site-share site-share-wide"><span class="site-share-fill" data-share="91"></span></span>
-        <p class="site-mini-row"><code>src/lib/cart.js</code><span class="site-mini-note">JavaScript · 88 lines</span></p>
-        <p class="site-mini-row"><code>src/lib/legacy/format.js</code><span class="site-mini-note">JavaScript · 41 lines</span></p>
-      </div>
-    </div>
+    <figure class="site-panel-art">
+      <div class="site-art"><!--art-code--></div>
+      <figcaption class="site-art-source">From the sample map above.</figcaption>
+    </figure>
   </div>
 
   <div class="site-panel" id="tour-compare" role="tabpanel" aria-labelledby="tour-tab-compare">
@@ -133,14 +91,10 @@
       <h3>Compare</h3>
       <p>Two commits, side by side, such as before and after an AI agent's session: files added, removed and renamed, JavaScript converted, dependencies, Supabase changes, and findings that are new or resolved.</p>
     </div>
-    <div class="site-panel-art" aria-hidden="true">
-      <div class="site-mini-card">
-        <p class="site-mini-row"><span class="badge badge-ok">Comparable</span>3f9c2a1 → 8d01b7e</p>
-        <p class="site-mini-row"><span class="badge badge-warn">New</span>Browser reads a table without clear RLS</p>
-        <p class="site-mini-row"><span class="badge badge-ok">Resolved</span>Import cycle</p>
-        <p class="site-mini-row"><span class="badge badge-neutral">Converted</span><code>cart.js → cart.ts</code></p>
-      </div>
-    </div>
+    <figure class="site-panel-art">
+      <div class="site-art"><!--art-compare--></div>
+      <figcaption class="site-art-source">From UnderGit's test fixture 07: two versions of one small app, compared.</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -164,6 +118,14 @@
     <h2 class="site-h2" id="coverage-title">What it reads today, and what is coming.</h2>
     <p class="site-sub">Today UnderGit reads TypeScript and JavaScript apps that use Supabase. Everything below "Covered today" is what the scanner actually does; "Coming" is what is planned, not yet built.</p>
   </div>
+  <ul class="site-strip" aria-label="At a glance">
+    <li class="site-strip-on"><span class="site-strip-mark" aria-hidden="true">TS</span><b>TypeScript</b><span class="badge badge-ok">Covered</span></li>
+    <li class="site-strip-on"><span class="site-strip-mark" aria-hidden="true">JS</span><b>JavaScript</b><span class="badge badge-ok">Covered</span></li>
+    <li class="site-strip-on"><span class="site-strip-mark" aria-hidden="true">SB</span><b>Supabase</b><span class="badge badge-ok">Covered</span></li>
+    <li class="site-strip-on"><span class="site-strip-mark" aria-hidden="true">SQL</span><b>SQL migrations</b><span class="badge badge-ok">Covered</span></li>
+    <li class="site-strip-off"><span class="site-strip-mark" aria-hidden="true">Py</span><b>Python</b><span class="badge badge-info">Planned</span></li>
+    <li class="site-strip-off"><span class="site-strip-mark" aria-hidden="true">Go</span><b>Go</b><span class="badge badge-info">Planned</span></li>
+  </ul>
 
   <div id="covered">
     <h3 class="site-h3">Covered today</h3>
@@ -188,6 +150,7 @@
           <li><b>Edge functions</b> and the code that invokes them.</li>
           <li><b>Row-level security</b> per table, from the migrations: on or off, and its policies.</li>
         </ul>
+        <p class="site-cover-art" aria-label="Row-level security, as the report labels it"><!--rls--></p>
       </article>
       <article class="site-cover">
         <h4><span class="site-cover-mark site-cover-mark-3" aria-hidden="true">⇄</span>Structure</h4>
@@ -196,6 +159,7 @@
           <li><b>Where code runs</b>: browser, server, edge or shared.</li>
           <li><b>Circular imports</b> and <b>large files</b> (over 400 lines, or your own limit).</li>
         </ul>
+        <p class="site-cover-art site-kinds" aria-label="The map's kinds of line"><!--kinds--></p>
       </article>
       <article class="site-cover">
         <h4><span class="site-cover-mark site-cover-mark-1" aria-hidden="true">{ }</span>Frameworks</h4>
@@ -237,6 +201,18 @@
   </div>
 </section>
 
+<section class="site-section" id="sample" aria-labelledby="sample-title">
+  <div class="site-band">
+    <div class="site-band-copy">
+      <p class="site-eyebrow">A full report</p>
+      <h2 class="site-h2" id="sample-title">Open a real report.</h2>
+      <p class="site-sub">The sample is UnderGit's report of its own test fixture 02, a small Vite app with Supabase, in the same viewer your scans open in: every tab, the map you can open out and isolate, the tables and the findings.</p>
+      <p class="site-actions"><a class="site-button site-button-primary" href="/sample/">Open the sample report</a></p>
+    </div>
+    <div class="site-band-art"><!--sample-thumb--></div>
+  </div>
+</section>
+
 <section class="site-section site-privacy" id="privacy-points" aria-labelledby="privacy-title">
   <div class="site-split">
     <div>
@@ -248,6 +224,11 @@
         <li><b>Your reports stay in your browser,</b> and you can download each one as a file.</li>
         <li><b>It never runs anything from your repository.</b> It only reads files.</li>
       </ul>
+      <dl class="site-stats">
+        <div><dt data-count="0">0</dt><dd>lines of your code through UnderGit's servers</dd></div>
+        <div><dt data-count="5">5</dt><dd>tiers in the map, from the screen to the database</dd></div>
+        <div><dt data-count="2">2</dt><dd>commits, compared side by side</dd></div>
+      </dl>
       <p class="note">What UnderGit keeps, and for how long: <a href="/privacy/">privacy</a>.</p>
     </div>
     <figure class="site-flow" aria-label="Your code and token go only between your browser and GitHub; UnderGit's server sees who signed in and usage counts">

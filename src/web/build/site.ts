@@ -3,22 +3,25 @@
 // fixture 02), the 404 page (Pages serves dist/404.html for any unknown address, so it never falls back to the landing
 // page), the stylesheet (/site/site.css: the design system's three layers, the report's stylesheet, the website's
 // layer and the site's own) with the fonts and theme.js beside it, the site's one script (/site/site.js: the Sign in menu, the theme
-// switch, and on the landing page its request dialog and motion), and dist/_routes.json sending every path through
+// switch, and on the landing page its request dialog and motion), the landing page's map script (/site/hero.js, on
+// that page only: the map's motion, lighting, panel and legend, D-33), and dist/_routes.json sending every path through
 // the middleware (§9, fail closed). Also the site's rules for dist/_headers. The pages hold no inline script or style.
-// The landing page's lists of frameworks, findings and map tiers are written from the code that owns them.
+// The landing page's map, its pictures and its lists of frameworks and findings are written from the code that owns
+// them and from real scans (landing-sample.ts, landing-art.ts).
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { build } from "vite";
 import { favicon, faviconColours, readAsset } from "../../node/assets.ts";
 import { BASE_HEADERS, SITE_CSP, clipboardPermissions, headerRule } from "../../server/headers.ts";
-import { ICON_LINKS, ICON_PATHS, NOTICES_PATH, SITE_FOOTER, SOCIAL_CARD_PATH } from "../../server/links.ts";
+import { ICON_LINKS, ICON_PATHS, LICENCE_LINKS, NOTICES_PATH, SOCIAL_CARD_PATH } from "../../server/links.ts";
 import { copyFonts, copyNotices, bundledCode, KEEP_LEGAL } from "./legal.ts";
 import { webStylesheet } from "./styles.ts";
 import { FRAMEWORKS } from "../../core/analyse/packages.ts";
 import { RULE_TEXT } from "../../report/labels.ts";
-import { TIERS } from "../../report/draw-map-model.ts";
 import { escapeText } from "../../report/html.ts";
+import { heroMap, sampleSnapshot, type HeroMap } from "./landing-sample.ts";
+import { heroFigure, kindSwatches, rlsChips, sampleThumb, tourArt } from "./landing-art.ts";
 import { MARK, faviconStyle } from "../../report/mark.ts";
 import { SITE_ORIGINS, VIEWER_PATH } from "./viewer.ts";
 
@@ -63,13 +66,36 @@ export const TOP_BAR = `<header class="top-bar site-top"><div class="top-bar-inn
 </div></details>
 </div></header>`;
 
-/** The landing page's lists that the code owns, put in place of their markers. Escaped like everything else. */
+/**
+ * The site's footer: the site's own links, then the licence's (as every page of UnderGit's has them). The server's own
+ * pages keep the short footer (src/server/links.ts).
+ */
+export const SITE_PAGE_FOOTER = `<footer class="footer site-footer"><div class="site-footer-inner">
+<div class="site-footer-brand"><a class="site-home" href="/" aria-label="UnderGit, home">${MARK}<span class="top-title">UnderGit</span></a><p>See what is inside your app's code. Invite-only.</p></div>
+<nav class="site-footer-links" aria-label="Footer"><p><b>Product</b><a href="/#hero-map">The map</a><a href="/#tour">What it shows</a><a href="/#coverage">Coverage</a><a href="/sample/">Sample report</a></p><p><b>Access</b><a href="/app/">Sign in</a><a href="/#request" data-rq>Request access</a></p><p><b>About</b><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></p></nav>
+<p class="note site-footer-legal">${LICENCE_LINKS}</p>
+</div></footer>`;
+
+/** The landing page's map, made once per build (landing-sample.ts). */
+let hero: HeroMap | null = null;
+export const landingMap = (): HeroMap => (hero ??= heroMap());
+
+/** The landing page's map, pictures and lists, put in place of their markers. Escaped like everything else. */
 export function fillLanding(body: string): string {
-  const ART: Record<string, string[]> = { browser: ["src/pages", "src/components"], shared: ["src/lib"], server: ["app/api"], edge: ["checkout"], supabase: ["orders", "invoices"] };
+  const m = landingMap();
+  const art = tourArt(sampleSnapshot(), m);
   const fills: Record<string, string> = {
+    "hero-map": heroFigure(m).text,
+    "art-overview": art.overview.text,
+    "art-map": art.tiers.text,
+    "art-supabase": art.supabase.text,
+    "art-code": art.code.text,
+    "art-compare": art.compare.text,
     frameworks: [...new Set(FRAMEWORKS.values())].map((n) => `<span class="chip">${escapeText(n)}</span>`).join(""),
     rules: Object.values(RULE_TEXT).map((r) => `<li>${escapeText(r.name)}</li>`).join(""),
-    tiers: TIERS.map((t) => `<li class="site-tier"><b>${escapeText(t.name)}</b><small>${escapeText(t.note)}</small>${(ART[t.key] ?? []).map((a) => `<span class="site-tier-box">${escapeText(a)}</span>`).join("")}</li>`).join(""),
+    rls: rlsChips().text,
+    kinds: kindSwatches().text,
+    "sample-thumb": sampleThumb().text,
   };
   let out = body;
   for (const [name, text] of Object.entries(fills)) {
@@ -95,7 +121,7 @@ ${p.script ? `<script type="module" src="${p.script}"></script>\n` : ""}</head>
 <body>
 ${TOP_BAR}
 ${p.nav === false ? p.body : `<main class="main site-main" id="main">\n${p.body}</main>`}
-${SITE_FOOTER}
+${SITE_PAGE_FOOTER}
 </body>
 </html>
 `;
@@ -146,7 +172,7 @@ export type SiteBuild = { files: string[]; headers: string };
 export async function buildPublicSite(outDir: string): Promise<SiteBuild> {
   const body = (name: string) => readFileSync(join(SITE, "pages", name), "utf8");
   const pages: Page[] = [
-    { file: "index.html", title: "UnderGit: see what is inside your app's code", body: fillLanding(body("landing.html")), card: true },
+    { file: "index.html", title: "UnderGit: see what is inside your app's code", body: fillLanding(body("landing.html")), card: true, script: "/site/hero.js" },
     { file: "privacy/index.html", title: "Privacy · UnderGit", body: body("privacy.html") },
     { file: "terms/index.html", title: "Terms · UnderGit", body: body("terms.html") },
     { file: "sample/index.html", title: "Sample report · UnderGit", body: body("sample.html"), script: "/sample/sample.js", nav: false },
@@ -154,11 +180,12 @@ export async function buildPublicSite(outDir: string): Promise<SiteBuild> {
   ];
   const files: [string, string][] = pages.map((p) => [p.file, shell(p)]);
   for (const [, html] of files) if (/<script>|<style|style=/.test(html)) throw new Error("A site page holds an inline script or style, which its CSP refuses.");
-  const css = webStylesheet([join(SITE, "site.css")], "site.css");
+  const css = webStylesheet([join(SITE, "site.css"), join(SITE, "site-landing.css"), join(SITE, "site-hero.css")], "site.css");
   files.push(
     ["site/site.css", css],
     ["site/theme.js", readAsset("theme.js")],
     ["site/site.js", await bundle("site.ts", "The site's script")],
+    ["site/hero.js", await bundle("hero.ts", "The landing page's map", { __HERO__: JSON.stringify(landingMap().data) })],
     ["sample/sample.js", await bundle("sample.ts", "The sample", { __SAMPLE__: readFileSync(SAMPLE_SNAPSHOT, "utf8") })],
     ["_routes.json", JSON.stringify(ROUTES) + "\n"],
     [ICON_PATHS.svg.slice(1), favicon()],
