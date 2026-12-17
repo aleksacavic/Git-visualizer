@@ -1,6 +1,6 @@
 // The Access JWT, checked in full (docs/architecture.md §9): from the `Cf-Access-Jwt-Assertion` header; RS256 only;
-// signed by a key of the team's published JWKS (https://<team>.cloudflareaccess.com/cdn-cgi/access/certs), fetched
-// again once on an unknown key; the issuer exactly https://<team>.cloudflareaccess.com; the audience including
+// signed by a key of the team's published JWKS (https://<team>.cloudflareaccess.com/cdn-cgi/access/certs), kept at
+// most ten minutes and fetched again once on an unknown key; the issuer exactly https://<team>.cloudflareaccess.com; the audience including
 // ACCESS_AUD; not expired, and `nbf` / `iat` checked when present; an `email` claim (service tokens and other
 // identities without one are refused). WebCrypto only, the same in Workers and Node.
 
@@ -13,6 +13,11 @@ type Jwk = { kid?: unknown; kty?: unknown; n?: unknown; e?: unknown; alg?: unkno
 const SKEW = 60;
 /** An unknown key fetches the keys again at most this often per isolate (ms), so a forged `kid` can't flood the JWKS. */
 const REFRESH_FLOOR_MS = 10_000;
+/**
+ * How long fetched keys are trusted (ms) before they are fetched again (Codex CR-6): a key the team stops publishing
+ * is refused within this time in every isolate. Past it, the keys must be fetched again before any is accepted.
+ */
+export const KEYS_MAX_AGE_MS = 10 * 60_000;
 
 const decoder = new TextDecoder();
 
@@ -39,9 +44,16 @@ function json(bytes: Uint8Array | null): Record<string, unknown> | null {
   }
 }
 
-/** The team's signing keys, kept per isolate and fetched again once when a token names a key that isn't there. */
+/**
+ * The team's signing keys, kept per isolate for at most KEYS_MAX_AGE_MS, and fetched again once when a token names a
+ * key that isn't there. Expired keys are never used: if they can't be fetched again, the token is refused (fail closed).
+ * Fetches, failed or not, are at most one per REFRESH_FLOOR_MS, so neither a forged `kid` nor an outage floods the JWKS.
+ */
 export class AccessKeys {
   private keys = new Map<string, CryptoKey>();
+  /** When the keys held were fetched (a successful fetch). */
+  private loadedAt = -Infinity;
+  /** When the keys were last asked for, whatever the answer. */
   private fetchedAt = -Infinity;
   private readonly url: string;
   private readonly fetcher: typeof fetch;
@@ -55,15 +67,23 @@ export class AccessKeys {
 
   /** The key named `kid`, or null if the team doesn't publish it (after one refresh). Throws if the keys can't be read. */
   async key(kid: string): Promise<CryptoKey | null> {
-    const known = this.keys.get(kid);
-    if (known) return known;
-    if (this.now() - this.fetchedAt < REFRESH_FLOOR_MS) return null;
+    const now = this.now();
+    const fresh = now - this.loadedAt < KEYS_MAX_AGE_MS;
+    if (fresh) {
+      const known = this.keys.get(kid);
+      if (known) return known;
+    }
+    if (now - this.fetchedAt < REFRESH_FLOOR_MS) {
+      if (!fresh) throw new Error("keys"); // expired, and the last fetch was just now and failed: refused
+      return null;
+    }
     await this.refresh();
     return this.keys.get(kid) ?? null;
   }
 
   private async refresh(): Promise<void> {
     this.fetchedAt = this.now();
+    this.keys = new Map(); // nothing expired survives a failed fetch
     const res = await this.fetcher(this.url, { redirect: "error", headers: { Accept: "application/json" } });
     if (!res.ok) throw new Error("keys");
     const body = (await res.json()) as { keys?: Jwk[] };
@@ -75,6 +95,7 @@ export class AccessKeys {
       next.set(k.kid, key);
     }
     this.keys = next;
+    this.loadedAt = this.fetchedAt;
   }
 }
 

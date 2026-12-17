@@ -168,6 +168,29 @@ describe("access requests", () => {
     expect((await s.call("/api/me", { email: B })).status).toBe(403);
   });
 
+  it("a request declined while its approval waits on Cloudflare grants nothing, and the approval says it changed (Codex CR-1)", async () => {
+    const s = await setup();
+    request(s, A, "");
+    const declined: number[] = [];
+    // The owner's other tab declines the request while this approval is reading the seats from Cloudflare.
+    s.cf.beforeRead = async (part) => {
+      if (part === "users" && !declined.length) declined.push((await s.post("/requests/decline", { id: 1 })).status);
+    };
+    const r = await s.post("/requests/approve", { id: 1, version: 0 });
+    expect(declined).toEqual([200]);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "changed" });
+    expect(s.grants()).toEqual([]);
+    expect(s.revision()).toBe(0);
+    expect(s.db.rows("SELECT status FROM requests")).toEqual([{ status: "declined" }]);
+    expect(s.cf.writes).toEqual([]);
+    expect((await s.call("/api/me", { email: A })).status).toBe(403);
+    // The batch itself: a request that is no longer pending writes nothing, whatever else holds.
+    expect(await commitApproval(s.db, { email: A, version: 0, revision: 0, owner: OWNER, allocation: 10, now: new Date(NOW), requestId: 1 })).toBe(false);
+    expect(s.grants()).toEqual([]);
+    expect(s.revision()).toBe(0);
+  });
+
   it("refuses to approve a request in the owner's name", async () => {
     const s = await setup();
     request(s, OWNER, "");
@@ -389,6 +412,47 @@ describe("seats (§9, §10)", () => {
     expect((await s.add(B)).status).toBe(503);
   });
 
+  it("refuses an approval when a user's Gateway flag is missing: the seat can't be counted (Codex CR-2)", async () => {
+    const s = await setup({}, 47); // 48 of 50 held as the flags say
+    s.cf.users.push({ email: "device@elsewhere.example", access_seat: false }); // no gateway_seat at all
+    const r = await s.add(A);
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: "seats_unknown" });
+    expect(s.grants()).toEqual([]);
+    const v = await s.people();
+    expect(v.warnings).toContain("seats_unreadable");
+    expect(v.seats).toMatchObject({ used: null, free: null });
+    expect((await s.remove(B)).status).toBe(409); // nothing to remove; removals never read seats
+  });
+
+  it("refuses an approval when the listing of users can't be shown complete: paging details missing, wrong or short (Codex CR-2)", async () => {
+    const cases: [string, (b: Record<string, unknown>, page: number) => unknown][] = [
+      ["no result_info", (b) => ({ ...b, result_info: undefined })],
+      ["result_info without numbers", (b) => ({ ...b, result_info: {} })],
+      ["total_pages as text", (b) => ({ ...b, result_info: { ...(b.result_info as object), total_pages: "2" } })],
+      ["one page claimed, more users counted", (b) => ({ ...b, result_info: { ...(b.result_info as object), total_pages: 1 } })],
+      ["no total_count", (b) => { const { total_count: _, ...info } = b.result_info as Record<string, unknown>; return { ...b, result_info: info }; }],
+      ["the second page missing its users", (b, page) => (page === 2 ? { ...b, result: [] } : b)],
+      ["a total that changes between pages", (b, page) => (page === 2 ? { ...b, result_info: { ...(b.result_info as object), total_count: 101 } } : b)],
+    ];
+    for (const [name, answer] of cases) {
+      const s = await setup({ ACCOUNT_SEATS: "500" }, 120); // 121 users: two pages of 100
+      s.cf.usersAnswer = answer;
+      const r = await s.add(A);
+      expect(r.status, name).toBe(503);
+      expect(await r.json(), name).toEqual({ error: "seats_unknown" });
+      expect(s.grants(), name).toEqual([]);
+    }
+    // A single page needs its details too.
+    const s = await setup();
+    s.cf.usersAnswer = (b) => ({ ...b, result_info: undefined });
+    expect((await s.add(A)).status).toBe(503);
+    // And the complete answer passes.
+    const ok = await setup({ ACCOUNT_SEATS: "500" }, 120);
+    expect((await ok.add(A)).status).toBe(200);
+    expect((await ok.people()).seats).toMatchObject({ used: 121 });
+  });
+
   it("the allocation lowered below current membership: a removal succeeds, approvals stay refused", async () => {
     const s = await setup({ UNDERGIT_SEATS: "4" });
     for (const e of [A, B, C]) expect((await s.add(e)).status).toBe(200);
@@ -449,6 +513,35 @@ describe("seats (§9, §10)", () => {
     const v = await s.people();
     expect(v.seats).toMatchObject({ limit: 50, used: 50, free: 0, mayTake: 1 });
     expect(v.warnings).toContain("account_seats_short");
+  });
+});
+
+describe("the Cloudflare client refuses redirects (Codex CR-7)", () => {
+  it("asks fetch to fail on a redirect, for every read and every write, and treats one as Cloudflare unavailable", async () => {
+    const s = await setup();
+    const seen: string[] = [];
+    let redirecting = false;
+    const f = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      seen.push(`${init?.method ?? "GET"} ${init?.redirect ?? "(default)"}`);
+      // What the platform does when redirect is "error" and the answer is a redirect: the fetch rejects.
+      if (redirecting && init?.redirect === "error") throw new TypeError("fetch failed: redirect");
+      if (redirecting) return new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } });
+      return s.cf.fetch(input, init);
+    }) as typeof fetch;
+    const env = s.env;
+    expect(await rewriteSignInList(env, f)).toEqual({ state: "in-step", writes: 1 });
+    const { approve, peopleView } = await import("../src/server/membership.ts");
+    expect(await approve(env, f, { email: A, version: 0 }, new Date(NOW))).toMatchObject({ ok: true });
+    await peopleView(env, f, () => new Date(NOW));
+    const { pagesNumbers, cfConfig, periods } = await import("../src/server/cloudflare.ts");
+    await pagesNumbers(cfConfig(env)!, f, periods(new Date(NOW)).usage);
+    expect(new Set(seen.map((x) => x.split(" ")[0]))).toEqual(new Set(["GET", "PUT", "POST"]));
+    expect(seen.filter((x) => !x.endsWith(" error"))).toEqual([]);
+    // A redirect: the approval can't read the seats, the rewrite fails, and nothing reaches another host.
+    redirecting = true;
+    expect(await approve(env, f, { email: B, version: 0 }, new Date(NOW))).toEqual({ ok: false, error: "seats_unknown" });
+    expect(await rewriteSignInList(env, f)).toEqual({ state: "failed", writes: 0 });
+    expect(s.cf.refused).toEqual([]);
   });
 });
 

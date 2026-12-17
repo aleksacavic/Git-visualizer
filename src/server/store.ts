@@ -99,9 +99,16 @@ export async function readMembership(db: D1Database): Promise<Membership> {
 
 export type Approval = { email: string; version: number; revision: number; owner: string; allocation: number; now: Date; requestId?: number };
 
-/** One conditional batch: the grant becomes `active`, the revision advances, and the request (if any) is approved. True if written. */
+/**
+ * One conditional batch: the grant becomes `active`, the revision advances, and the request (if any) is approved. True
+ * if written. For a request, the grant itself is also conditional on the request being still pending, for this email,
+ * at the time of the write (Codex CR-1): a request declined while the approval read Cloudflare grants nothing.
+ */
 export async function commitApproval(db: D1Database, a: Approval): Promise<boolean> {
   const at = a.now.toISOString();
+  const pending = a.requestId === undefined ? "" : "AND EXISTS (SELECT 1 FROM requests WHERE id = ?7 AND email = ?1 AND status = 'pending')";
+  const binds: unknown[] = [a.email, a.version, at, a.revision, a.owner, a.allocation];
+  if (a.requestId !== undefined) binds.push(a.requestId);
   const statements = [
     db
       .prepare(
@@ -111,9 +118,10 @@ export async function commitApproval(db: D1Database, a: Approval): Promise<boole
            AND COALESCE((SELECT version FROM grants WHERE email = ?1), 0) = ?2
            AND NOT EXISTS (SELECT 1 FROM grants WHERE email = ?1 AND state = 'active')
            AND (SELECT COUNT(*) FROM grants WHERE state = 'active' AND email NOT IN (?1, ?5)) + 2 <= ?6
+           ${pending}
          ON CONFLICT (email) DO UPDATE SET state = 'active', version = grants.version + 1, updated = excluded.updated`,
       )
-      .bind(a.email, a.version, at, a.revision, a.owner, a.allocation),
+      .bind(...binds),
     db
       .prepare("UPDATE membership SET revision = revision + 1 WHERE id = 1 AND revision = ?1 AND (SELECT version FROM grants WHERE email = ?2 AND state = 'active') = ?3")
       .bind(a.revision, a.email, a.version + 1),
@@ -125,7 +133,8 @@ export async function commitApproval(db: D1Database, a: Approval): Promise<boole
         .bind(a.requestId, a.email, a.revision + 1, a.version + 1),
     );
   const r = await db.batch(statements);
-  return (r[0]?.meta?.changes ?? 0) === 1 && (r[1]?.meta?.changes ?? 0) === 1;
+  // All three or none: the request's update can only fail to fire when the grant didn't, as both read the same state.
+  return statements.every((_, i) => (r[i]?.meta?.changes ?? 0) === 1);
 }
 
 export type Removal = { email: string; version: number; revision: number; now: Date };

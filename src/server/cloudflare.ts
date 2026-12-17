@@ -41,8 +41,11 @@ const ANSWER_MAX = 4 * 1024 * 1024;
 async function call(cfg: CfConfig, f: typeof fetch, method: "GET" | "PUT" | "POST", path: string, body?: unknown): Promise<Record<string, unknown>> {
   let res: Response;
   try {
+    // A redirect is refused, never followed (Codex CR-7): the server reaches only the Cloudflare API (§9), and the
+    // token and a policy body holding approved emails go nowhere else. The fetch rejects, so it reads as unreachable.
     res = await f(`${API}${path}`, {
       method,
+      redirect: "error",
       headers: { authorization: `Bearer ${cfg.token}`, "content-type": "application/json", accept: "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -120,27 +123,37 @@ export async function writeSignInList(cfg: CfConfig, f: typeof fetch, emails: st
 
 /**
  * Who holds one of the account's Zero Trust seats now, from the account's Access users (canonical, sorted). A user
- * holds a seat through Access or through Gateway / WARP, counted once (audit P6-3).
+ * holds a seat through Access or through Gateway / WARP, counted once (audit P6-3). Only a listing shown to be
+ * complete counts (Codex CR-2): every user must carry both seat flags, and every page its paging details, the same
+ * total on each page, and the users read must add up to that total. Anything less is an error (`seats_unknown`), never
+ * a smaller count.
  */
 export type Seats = { holding: string[] };
 
 const SEAT_PAGES = 50;
+const SEAT_PER_PAGE = 100;
+const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 export async function readSeats(cfg: CfConfig, f: typeof fetch): Promise<Seats> {
   const holding = new Set<string>();
+  let total: number | null = null;
+  let read = 0;
   for (let page = 1; ; page++) {
-    const j = await call(cfg, f, "GET", `/accounts/${cfg.account}/access/users?page=${page}&per_page=100`);
+    const j = await call(cfg, f, "GET", `/accounts/${cfg.account}/access/users?page=${page}&per_page=${SEAT_PER_PAGE}`);
     if (!Array.isArray(j.result)) throw new CfError("users unreadable");
     for (const u of j.result) {
-      if (!isObject(u) || typeof u.email !== "string" || typeof u.access_seat !== "boolean") throw new CfError("users unreadable");
-      if (u.gateway_seat !== undefined && typeof u.gateway_seat !== "boolean") throw new CfError("users unreadable");
-      if (u.access_seat || u.gateway_seat === true) holding.add(canonicalEmail(u.email));
+      if (!isObject(u) || typeof u.email !== "string" || typeof u.access_seat !== "boolean" || typeof u.gateway_seat !== "boolean") throw new CfError("users unreadable");
+      if (u.access_seat || u.gateway_seat) holding.add(canonicalEmail(u.email));
     }
+    read += j.result.length;
     const info = j.result_info;
-    const pages = isObject(info) && typeof info.total_pages === "number" ? info.total_pages : 1;
-    if (page >= pages) break;
+    if (!isObject(info) || !count(info.total_count) || !count(info.total_pages) || info.total_pages < 1) throw new CfError("users listing incomplete");
+    if (total !== null && info.total_count !== total) throw new CfError("users listing incomplete");
+    total = info.total_count;
+    if (page >= info.total_pages) break;
     if (page >= SEAT_PAGES) throw new CfError("too many users to read");
   }
+  if (read !== total) throw new CfError("users listing incomplete");
   return { holding: [...holding].sort() };
 }
 

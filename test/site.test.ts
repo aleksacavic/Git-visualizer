@@ -107,6 +107,15 @@ describe("the third-party notices and the source link (audit P6-7, P6-12)", () =
   });
 });
 
+describe("what the privacy notice says about removal (Codex CR-8)", () => {
+  it("says access ends on the next checked request, and that the sign-in list is updated separately and retried", () => {
+    const html = read("privacy/index.html").replace(/\s+/g, " ");
+    expect(html).not.toContain("taken off it when they are removed");
+    expect(html).toContain("A removed person loses access to UnderGit on their next request, which is checked against the list above.");
+    expect(html).toContain("Their email is taken off the sign-in list separately: if Cloudflare can't be reached at that moment, the update is tried again every hour until it succeeds, and until then they may still be sent a sign-in code but are refused once signed in.");
+  });
+});
+
 describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, under its production headers", () => {
   let browser: Browser;
   let site: StaticSite;

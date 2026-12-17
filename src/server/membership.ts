@@ -6,7 +6,7 @@
 import { cfConfig, readOtherPolicies, readSeats, readSignInList, writeSignInList, type CfConfig, type Seats, type SignInList } from "./cloudflare.ts";
 import { seatSetting, type Env } from "./env.ts";
 import { canonicalEmail, validEmail } from "./email.ts";
-import { activeEmails, commitApproval, commitRemoval, readMembership, type Grant } from "./store.ts";
+import { activeEmails, commitApproval, commitRemoval, pendingRequest, readMembership, type Grant } from "./store.ts";
 
 /** Rewrites after the first, when the read-back differs from D1 (§9: "up to three times"). */
 export const REWRITE_RETRIES = 3;
@@ -85,6 +85,8 @@ export async function approve(env: Env, f: typeof fetch, input: ApproveInput, no
   const limit = seatSetting(env.ACCOUNT_SEATS);
   const cfg = cfConfig(env);
   for (let attempt = 0; attempt < 2; attempt++) {
+    // A request declined (or approved) meanwhile, in another tab, is a change: nothing more is read or written (CR-1).
+    if (input.requestId !== undefined && !(await pendingRequest(env.DB, input.requestId))) return { ok: false, error: "changed" };
     const m = await readMembership(env.DB);
     const g = m.grants.find((x) => x.email === email);
     if ((g?.version ?? 0) !== input.version || g?.state === "active") return { ok: false, error: "changed" };
@@ -100,6 +102,7 @@ export async function approve(env: Env, f: typeof fetch, input: ApproveInput, no
     const written = await commitApproval(env.DB, { email, version: input.version, revision: m.revision, owner, allocation, now, ...(input.requestId === undefined ? {} : { requestId: input.requestId }) });
     if (written) return { ok: true, revision: m.revision + 1, signInList: await rewriteSignInList(env, f) };
   }
+  if (input.requestId !== undefined && !(await pendingRequest(env.DB, input.requestId))) return { ok: false, error: "changed" };
   return { ok: false, error: "busy" };
 }
 

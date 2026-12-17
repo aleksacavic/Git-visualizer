@@ -1,4 +1,5 @@
-// Which saved scan "since the last scan" compares with (docs/architecture.md §6, §7; audit P6-9). Platform-free, so
+// Which saved scan "since the last scan" compares with (docs/architecture.md §6, §7; audit P6-9), and the order of
+// every comparison the visitor asks for (Codex CR-5). Platform-free, so
 // Node's tests can check it; the saved scans themselves are in ui/saved.ts (IndexedDB).
 
 /** What the choice reads of a saved scan (ui/saved.ts SavedMeta has these and more). */
@@ -24,4 +25,17 @@ export function previousOf<T extends SavedLike>(list: T[], m: Dated & { id?: num
     if (dateOf(x) < at && (best === null || dateOf(x) > dateOf(best))) best = x; // ties keep the list's order: newest saved
   }
   return best;
+}
+
+/** A report as a comparison sees it: its commit's date, if known, and when it was scanned. */
+export type Comparable = { commitDate?: string | null; snapshot: { source: { scannedAt: string } } };
+
+/**
+ * Two scans of the same repository in the order their states are from, the older first (Codex CR-5): by the same
+ * date as "since the last scan" (the commit's date, else the scan time; then the scan time). Every comparison the
+ * visitor asks for (two saved scans ticked, or "compare with") goes through this.
+ */
+export function oldestFirst<T extends Comparable>(x: T, y: T): [T, T] {
+  const at = (v: T) => dateOf({ commitDate: v.commitDate ?? null, scannedAt: v.snapshot.source.scannedAt });
+  return at(x) <= at(y) ? [x, y] : [y, x];
 }

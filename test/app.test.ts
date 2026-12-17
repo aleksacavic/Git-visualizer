@@ -209,6 +209,50 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     await context.close();
   });
 
+  it("never shows the report once access is removed, even when the saved scans are read after the notice (Codex CR-4)", async () => {
+    app.api = { me: "ok", usage: "not_approved" };
+    const context = await app.context();
+    // Holds IndexedDB's getAll answers (the saved scans' list) while armed, until the test releases them.
+    await context.addInitScript(() => {
+      const g = globalThis as any;
+      g.__idbHeld = [];
+      const getAll = g.IDBObjectStore.prototype.getAll;
+      g.IDBObjectStore.prototype.getAll = function (...args: unknown[]) {
+        const r = getAll.apply(this, args);
+        if (!g.__idbHold) return r;
+        let handler: ((e: unknown) => void) | null = null;
+        Object.defineProperty(r, "onsuccess", { configurable: true, get: () => handler, set: (h) => (handler = h) });
+        r.addEventListener("success", (e: unknown) => g.__idbHeld.push(() => handler?.call(r, e)));
+        return r;
+      };
+      g.__idbRelease = () => {
+        g.__idbHold = false;
+        for (const f of g.__idbHeld.splice(0)) f();
+      };
+    });
+    try {
+      const { page } = await app.page(context);
+      await connect(page, { token: "tok-removed" });
+      await page.check(`#commits input[value="${v1}"]`);
+      await page.evaluate(() => ((globalThis as any).__idbHold = true));
+      await page.click("#scan");
+      await page.waitForSelector("#stopped:not([hidden])", { timeout: 60_000 });
+      await page.waitForFunction(() => (globalThis as any).__idbHeld.length > 0);
+      expect(await page.$("iframe.viewer-frame")).toBeNull();
+      await page.evaluate(() => (globalThis as any).__idbRelease());
+      await page.waitForTimeout(1_000);
+      expect(await page.$("iframe.viewer-frame")).toBeNull();
+      expect(await page.isVisible("#report")).toBe(false);
+      expect(await page.isVisible("#home")).toBe(false);
+      expect(await page.isVisible("#question")).toBe(false);
+      expect(await page.isVisible("#stopped")).toBe(true);
+      expect(await page.textContent("#stopped-text")).toBe("Your access was removed.");
+    } finally {
+      app.api = { me: "ok", usage: "ok" };
+      await context.close();
+    }
+  });
+
   it("fits a phone's width, light and dark, without sideways scrolling", async () => {
     const context = await app.context({ viewport: { width: 390, height: 800 } });
     const { page, console } = await app.page(context);

@@ -12,6 +12,7 @@ import type { Env } from "../src/server/env.ts";
 import { NONE_CSP, SITE_CSP, parseHeaders } from "../src/server/headers.ts";
 import { hourly } from "../src/server/hourly.ts";
 import { makeMiddleware, oddPath } from "../src/server/middleware.ts";
+import { KEYS_MAX_AGE_MS } from "../src/server/jwt.ts";
 import { retention } from "../src/server/store.ts";
 import { FakeD1 } from "./helpers/fake-d1.ts";
 import { AUD, FakeJwks, TEAM, claimsFor, makeKey, sign, type Key } from "./helpers/fake-access.ts";
@@ -168,6 +169,35 @@ describe("the middleware: the Access token, in full", () => {
     const third = await makeKey("key-3");
     await refused(await sign(third, claimsFor(OWNER, Math.floor(s.clock.now / 1000))));
     expect(s.jwks.calls).toBe(2);
+  });
+
+  it("stops accepting a key the team no longer publishes once the cached keys are past their lifetime; fails closed when they can't be fetched again (Codex CR-6)", async () => {
+    expect(KEYS_MAX_AGE_MS).toBe(10 * 60_000);
+    const token = () => sign(key, claimsFor(OWNER, Math.floor(s.clock.now / 1000)));
+    expect((await s.call("/api/me", { token: await token() })).status).toBe(200);
+    expect(s.jwks.calls).toBe(1);
+    s.jwks.keys = [other]; // Access withdraws key-1
+    s.clock.now += KEYS_MAX_AGE_MS - 1_000; // still within the cached keys' lifetime: the bound the cache allows
+    expect((await s.call("/api/me", { token: await token() })).status).toBe(200);
+    expect(s.jwks.calls).toBe(1);
+    s.clock.now += 1_000; // the cached keys have expired: fetched again before any is accepted
+    await refused(await token());
+    expect(s.jwks.calls).toBe(2);
+    // The new keys are cached in turn, and serve without a fetch while fresh.
+    expect((await s.call("/api/me", { token: await sign(other, claimsFor(OWNER, Math.floor(s.clock.now / 1000))) })).status).toBe(200);
+    expect(s.jwks.calls).toBe(2);
+    // Expired again, and the keys can't be read: refused, not accepted from the old cache.
+    s.clock.now += KEYS_MAX_AGE_MS;
+    s.jwks.failing = true;
+    await refused(await sign(other, claimsFor(OWNER, Math.floor(s.clock.now / 1000))));
+    expect(s.jwks.calls).toBe(3);
+    // A failed fetch isn't repeated at once (the refresh floor), and the keys come back once they can be read.
+    await refused(await sign(other, claimsFor(OWNER, Math.floor(s.clock.now / 1000))));
+    expect(s.jwks.calls).toBe(3);
+    s.jwks.failing = false;
+    s.clock.now += 11_000;
+    expect((await s.call("/api/me", { token: await sign(other, claimsFor(OWNER, Math.floor(s.clock.now / 1000))) })).status).toBe(200);
+    expect(s.jwks.calls).toBe(4);
   });
 
   it("refuses when the keys can't be read, or the team or audience isn't set", async () => {

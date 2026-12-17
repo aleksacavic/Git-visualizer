@@ -2,7 +2,8 @@
 // Each holds the snapshot, the repository's full name and GitHub's repository id, the commit and the date, and the
 // reason a snapshot's repoId is null when the history was too long to check (§5). Repository names are kept here and
 // nowhere else. At most SAVED_MAX: past it, saving asks which to delete (the page's question); nothing is evicted
-// silently. Two stores, so the list can be shown without reading every snapshot.
+// silently. The limit and the replacement are decided in the transaction that writes, so two tabs can't overrun them
+// (Codex CR-9). Two stores, so the list can be shown without reading every snapshot.
 import type { Snapshot } from "../../../core/schema.ts";
 
 export const SAVED_MAX = 50;
@@ -69,17 +70,30 @@ export class SavedScans {
       ((m.githubRepoId !== null && m.githubRepoId === s.githubRepoId) || (m.githubRepoId === null && s.githubRepoId === null && m.repoId === src.repoId && m.fullName === s.fullName)));
   }
 
-  /** Saves a scan, replacing `replaces` if given, and returns its details. The caller checks the limit first. */
-  async add(s: NewScan, replaces?: number): Promise<SavedMeta> {
+  /**
+   * Saves a scan and returns its details, or "full" when nothing was saved because a saved scan must be deleted first
+   * (the page then asks which, and calls again with `drop`). Everything is decided inside the one transaction that
+   * writes (Codex CR-9), so two tabs saving at once can't both pass the limit, or both add the same scan: the saved
+   * scan of the same repository, commit, scope and settings is replaced; else `drop` is deleted, if it is still there;
+   * then the limit is checked against the scans as they are now.
+   */
+  async add(s: NewScan, drop?: number): Promise<SavedMeta | "full"> {
     const t = this.#db.transaction(["meta", "snapshots"], "readwrite");
     const src = s.snapshot.source;
     const meta: Omit<SavedMeta, "id"> = {
       savedAt: new Date().toISOString(), fullName: s.fullName, githubRepoId: s.githubRepoId, commitSha: s.commitSha, commitDate: s.commitDate ?? null, scannedAt: src.scannedAt,
       repoIdReason: s.repoIdReason, from: s.from, repoId: src.repoId, configHash: src.configHash, scope: src.scope,
     };
-    if (replaces !== undefined) {
-      t.objectStore("meta").delete(replaces);
-      t.objectStore("snapshots").delete(replaces);
+    const list = (await req(t.objectStore("meta").getAll() as IDBRequest<SavedMeta[]>));
+    const gone = this.same(list, s)?.id ?? (drop !== undefined && list.some((m) => m.id === drop) ? drop : undefined);
+    if (gone === undefined && list.length >= SAVED_MAX) {
+      t.abort();
+      await done(t).catch(() => {});
+      return "full";
+    }
+    if (gone !== undefined) {
+      t.objectStore("meta").delete(gone);
+      t.objectStore("snapshots").delete(gone);
     }
     const id = (await req(t.objectStore("meta").add(meta))) as number;
     t.objectStore("snapshots").put(s.snapshot, id);

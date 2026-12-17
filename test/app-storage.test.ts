@@ -8,8 +8,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { scan } from "../src/node/scan.ts";
 import { snapshotText } from "../src/web/app/snapshot-file.ts";
+import { rmSync } from "node:fs";
 import { AppSite, EMAIL, chromium, skipBrowser, connect, stored, viewerFrame } from "./helpers/app-site.ts";
-import { FIXTURES, makeRepo, readTree, type Repo } from "./helpers/repo.ts";
+import { buildCoreBundle } from "./helpers/core-bundle.ts";
+import { FIXTURES, makeRepo, readTree, tempDir, type Repo } from "./helpers/repo.ts";
 
 const TOKEN = "github_pat_memory_only_0123456789";
 const KEPT = "github_pat_remembered_0123456789";
@@ -126,6 +128,74 @@ describe.skipIf(skipBrowser("what the app keeps in the browser"))("what the app 
     await context.close();
   });
 
+  it("forgetting the token while the repository's details are on their way: no request with it follows, in this tab or from another (Codex CR-3)", async () => {
+    for (const where of ["this tab", "another tab"] as const) {
+      const token = `github_pat_forgotten_${where === "this tab" ? "here" : "there"}_0123456789`;
+      const context = await app.context();
+      const { page } = await app.page(context);
+      const { page: other } = await app.page(context);
+      await other.waitForSelector("#home:not([hidden])");
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      app.inject = (req) => (req.path === "/repos/acme/shop" ? held.then(() => undefined) : undefined);
+      try {
+        await connect(page, { token, remember: true });
+        await expect.poll(() => app.log.some((l) => l.url === "https://api.github.com/repos/acme/shop" && l.headers["authorization"] === `Bearer ${token}`)).toBe(true);
+        const from = app.log.length;
+        await (where === "this tab" ? page : other).click("#forget");
+        await page.waitForFunction(() => document.getElementById("token")!.value === "");
+        release();
+        await page.waitForTimeout(500);
+        const after = app.log.slice(from).filter((l) => l.url.startsWith("https://api.github.com/"));
+        expect(after.map((l) => l.url), where).toEqual([]);
+        expect(await page.isVisible("#pick"), where).toBe(false);
+        expect(await page.textContent("#connect-message"), where).toBe("The token was forgotten, so UnderGit stopped reading the repository.");
+        expect(await stored(page), where).not.toContain(token);
+      } finally {
+        release();
+        app.inject = null;
+        await context.close();
+      }
+    }
+  });
+
+  it("compares two saved scans oldest commit first, from the saved list and from \"compare with\", whatever order they were scanned in (Codex CR-5)", async () => {
+    const context = await app.context();
+    const { page } = await app.page(context);
+    await page.waitForSelector("#home:not([hidden])");
+    // v2 is Friday's commit, scanned first; v1 an earlier commit, scanned after it.
+    const later = scan({ dir: repo.dir, commit: v2, now: new Date("2026-12-14T09:00:00Z") });
+    const earlier = scan({ dir: repo.dir, commit: v1, now: new Date("2026-12-14T10:00:00Z") });
+    await page.evaluate(async ([email, rows]: [string, any[]]) => {
+      const g = globalThis as any;
+      const db: any = await new Promise((res) => (g.indexedDB.open(`undergit-scans:${email}`).onsuccess = (e: any) => res(e.target.result)));
+      const t = db.transaction(["meta", "snapshots"], "readwrite");
+      for (const [id, s, commitDate] of rows) {
+        t.objectStore("meta").add({ id, savedAt: s.source.scannedAt, fullName: "acme/shop", githubRepoId: 777, commitSha: s.source.commitSha, commitDate,
+          scannedAt: s.source.scannedAt, repoIdReason: null, from: "github", repoId: s.source.repoId, configHash: s.source.configHash, scope: "." });
+        t.objectStore("snapshots").put(s, id);
+      }
+      await new Promise((res) => (t.oncomplete = res));
+    }, [EMAIL, [[1, later, "2026-12-11T17:00:00.000Z"], [2, earlier, "2026-12-10T12:00:00.000Z"]]]);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll("#saved-list [data-saved]").length === 2);
+    const expected = `acme/shop · ${v1.slice(0, 7)} → ${v2.slice(0, 7)}`;
+    // From the saved list: tick both.
+    await page.check('#saved-list [data-saved="1"] input');
+    await page.check('#saved-list [data-saved="2"] input');
+    await page.click("#saved-compare");
+    await page.waitForFunction(() => /→/.test(document.getElementById("report-title")!.textContent ?? ""));
+    expect(await page.textContent("#report-title")).toBe(expected);
+    await page.click("#back");
+    // From the report of the earlier commit (scanned last): "compare with" the other.
+    await page.click('#saved-list [data-saved="2"] >> text=Open');
+    await page.waitForFunction(() => !/→/.test(document.getElementById("report-title")!.textContent ?? "") && document.getElementById("compare-with-go")!.hidden === false);
+    await page.click("#compare-with-go");
+    await page.waitForFunction(() => /→/.test(document.getElementById("report-title")!.textContent ?? ""));
+    expect(await page.textContent("#report-title")).toBe(expected);
+    await context.close();
+  });
+
   it("downloads a saved scan and loads it back; refuses a tampered or oversized file before saving it", async () => {
     const context = await app.context();
     const { page } = await app.page(context);
@@ -211,8 +281,62 @@ describe.skipIf(skipBrowser("what the app keeps in the browser"))("what the app 
       const text = `${l.url} ${JSON.stringify(l.headers)} ${l.body ?? ""}`;
       const github = new URL(l.url).origin === "https://api.github.com";
       if (!github || l.url.includes("github_pat")) expect(text).not.toMatch(/github_pat/);
-      else if (l.headers["authorization"]) expect(l.headers["authorization"]).toMatch(/^Bearer github_pat_(memory_only|remembered)_0123456789$/);
+      else if (l.headers["authorization"]) expect(l.headers["authorization"]).toMatch(/^Bearer github_pat_(memory_only|remembered|forgotten_here|forgotten_there)_0123456789$/);
     }
     expect(app.usage.every((u) => Object.keys(u as object).sort().join() === "bytes,errorKind,files,kind,ms")).toBe(true);
+  });
+});
+
+describe.skipIf(skipBrowser("saved scans across two connections"))("saved scans saved through two connections at once (Codex CR-9)", () => {
+  const ORIGIN = "http://undergit.test";
+  const out = tempDir("undergit-saved-");
+  let code = "";
+  let browser: any;
+
+  beforeAll(async () => {
+    code = (await buildCoreBundle(out, join(import.meta.dirname, "..", "src", "web", "app", "ui", "saved.ts"))).code;
+    browser = await chromium.launch();
+  }, 120_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    rmSync(out, { recursive: true, force: true });
+  });
+
+  it("re-checks the limit and the scan a new one replaces inside the transaction that writes, and says when a deletion must be chosen", async () => {
+    const context = await browser.newContext();
+    await context.route("**/*", (route: any) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== ORIGIN) return route.abort();
+      if (url.pathname === "/saved.js") return route.fulfill({ status: 200, headers: { "content-type": "text/javascript" }, body: code });
+      return route.fulfill({ status: 200, headers: { "content-type": "text/html" }, body: "<!DOCTYPE html><title>saved</title>" });
+    });
+    const page = await context.newPage();
+    await page.goto(`${ORIGIN}/`);
+    const r = await page.evaluate(async () => {
+      const m = await (globalThis as any).eval('import("/saved.js")'); // as a string, so the test runner leaves it alone
+      const scanOf = (sha: string, repo = 1) => ({
+        snapshot: { source: { commitSha: sha.padStart(40, "0"), scope: ".", configHash: "h", repoId: "r", scannedAt: "2026-12-17T00:00:00.000Z" } },
+        fullName: `acme/r${repo}`, githubRepoId: repo, commitSha: sha.padStart(40, "0"), commitDate: null, repoIdReason: null, from: "github",
+      });
+      const [a, b] = [await m.SavedScans.open("x@example.com"), await m.SavedScans.open("x@example.com")];
+      for (let i = 1; i <= 49; i++) await a.add(scanOf(i.toString(16)));
+      // Two different scans finish at once in two tabs: one is saved, the other must ask which to delete.
+      const two = await Promise.all([a.add(scanOf("aa")), b.add(scanOf("bb"))]);
+      const full = two.filter((x: unknown) => x === "full").length;
+      const count = (await a.list()).length;
+      // The visitor chose a scan to delete: the new one takes its place, in the same transaction.
+      const dropped = (await a.list()).find((x: any) => x.commitSha === "1".padStart(40, "0")).id;
+      const replaced = await b.add(scanOf(two[0] === "full" ? "aa" : "bb"), dropped);
+      const after = await a.list();
+      // The same commit saved at once through both: the second replaces the first, no copy.
+      const [c, d] = [await m.SavedScans.open("y@example.com"), await m.SavedScans.open("y@example.com")];
+      await c.add(scanOf("cc", 2));
+      await Promise.all([c.add(scanOf("cc", 2)), d.add(scanOf("cc", 2))]);
+      const same = (await c.list()).length;
+      return { full, count, replaced: replaced !== "full", after: after.length, droppedGone: !after.some((x: any) => x.id === dropped), same };
+    });
+    expect(r).toEqual({ full: 1, count: 50, replaced: true, after: 50, droppedGone: true, same: 1 });
+    await context.close();
   });
 });
