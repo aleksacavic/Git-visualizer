@@ -6,8 +6,8 @@
 // The pace and GitHub's hourly count are a job's, shared by both commits of a comparison (`Shared`, Codex BR-1, BR-2);
 // every attempt, a retry included, is admitted against the caps just before it starts (BR-3), against what GitHub may
 // really have left (`rate.ts`: each count charged for every request that may have reached GitHub after it, a lost
-// answer's for good, and a request waits rather than fails while only answers still out stand in its way; Codex
-// review 6 rounds 2 and 6, BR-3, BR-12, BR-52). The time limit counts
+// answer's for good, and a request waits rather than fails while an answer still out may prove room for it; Codex
+// review 6 rounds 2, 6 and 7, BR-3, BR-12, BR-52, BR-57). The time limit counts
 // only while the scan is running: a comparison opens both commits first, and each side's clock is paused while the
 // other side works; a request still out when it runs out is aborted, its body too (BR-4). `fetch` and the clock are
 // given, so tests can serve a fake GitHub.
@@ -146,8 +146,8 @@ export class Client {
    * Starts a request, once the pace allows it and the caps do: at most `perSecond` started in any one second of the
    * job, this scan's own cap, and what GitHub may really have left of the hour (`rate.ts`) less what is kept in hand.
    * The admission and the count happen together, with no wait between them, so lanes in flight together (retries
-   * included) can't all pass the last free request (BR-3). While only the answers still out stand in the way, it waits
-   * for one and looks again (BR-12). Returns the request's number.
+   * included) can't all pass the last free request (BR-3). While an answer still out may prove room, it waits for one
+   * and looks again (BR-12, BR-57). Returns the request's number.
    */
   private async start(): Promise<number> {
     const s = this.#shared;

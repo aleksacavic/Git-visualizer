@@ -8,11 +8,15 @@
 // place) can reach the module; an edit reaches it only once it is committed. Every entry of the tree is checked before
 // any file's contents are read: only regular files are taken, and a symlink (the sample itself too) or a submodule
 // refuses the whole sample. Text that isn't UTF-8 is refused. Git runs with arguments, never through a shell, and only
-// on UnderGit's own repository. The output is a diff to read before committing; test/landing-sample-source.test.ts
-// checks that the module is exactly HEAD's sample.
+// on UnderGit's own repository: the folder this file sits in, three levels up, and nothing a caller's environment says
+// (round 7, BR-59). Every GIT_* variable is dropped (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY,
+// GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_COMMON_DIR, GIT_NAMESPACE, GIT_CONFIG_* and the rest), and Git may not look for
+// a repository above that folder, so a folder that isn't one is refused rather than read as the repository around it.
+// The output is a diff to read before committing; test/landing-sample-source.test.ts checks that the module is exactly
+// HEAD's sample.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 /** The sample app's folder in UnderGit's own repository: read from a commit's tree, never from the folder. */
@@ -24,9 +28,24 @@ const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 /** The modes of a regular file in a Git tree; 120000 is a symlink, 160000 a submodule. */
 const REGULAR = new Set(["100644", "100755"]);
 
-/** Runs Git in `repo`, with arguments (no shell); its output as bytes. Replace refs are ignored: the tree is the commit's. */
+/**
+ * The environment Git runs with: the caller's, less every GIT_* variable (any of which may choose another repository,
+ * work tree, index, object store or configuration), and with Git kept from looking above `repo` for a repository.
+ */
+export function gitEnv(repo: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) if (!/^GIT_/i.test(k)) out[k] = v;
+  out["GIT_CEILING_DIRECTORIES"] = dirname(resolve(repo));
+  return out;
+}
+
+/**
+ * Runs Git in `repo` (`-C`, with `gitEnv`), with arguments (no shell); its output as bytes. Replace refs are ignored:
+ * the tree is the commit's.
+ */
 function git(repo: string, args: string[]): Buffer {
-  return execFileSync("git", ["--no-replace-objects", "--literal-pathspecs", ...args], { cwd: repo, maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  const at = resolve(repo);
+  return execFileSync("git", ["-C", at, "--no-replace-objects", "--literal-pathspecs", ...args], { cwd: at, env: gitEnv(at), maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /** The sample's files as commit `rev` of `repo` holds them, by path (sorted), each as its text. */

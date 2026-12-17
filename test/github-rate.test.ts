@@ -45,14 +45,19 @@ describe("an older observation can't restore spent allowance (BR-18)", () => {
     expect(s.rate).toMatchObject({ remaining: 4, resetAt: R + 3600 });
   });
 
-  it("before any reset is known, only lowers the count", () => {
+  it("before any reset is known, a count still can't give back allowance spent", () => {
+    // Round 7 (BR-58): a count made before any reset was seen may be the hour before's, so the first dated count
+    // replaces it as the count shown. The proof still charges a's count for b, which may have followed it: nothing is
+    // left to start (until round 6 the test asked for the shown count to stay 0).
     const s = newShared();
     const a = begin(s), b = begin(s);
     observe(s, b, headers(0, null));
     end(s, b);
     observe(s, a, headers(1, R));
     end(s, a);
-    expect(s.rate).toMatchObject({ remaining: 0, resetAt: R });
+    expect(s.rate).toMatchObject({ remaining: 1, resetAt: R });
+    expect(leftOf(s)).toBe(0);
+    expect(admit(s, 0)).toBe("no");
   });
 
   it("takes a higher count from a newer window: the hour has turned", () => {
@@ -166,5 +171,96 @@ describe("a count without a reset stays apart from the window of the stored coun
     ask(s, headers(9, R));
     ask(s, headers(11, null));
     expect(s.rate).toMatchObject({ remaining: 9, resetAt: R });
+  });
+});
+
+describe("the review's replays through the real client (Codex review 6 round 7, BR-57, BR-58, BR-60)", () => {
+  const NEXT = R + 3600;
+  const reply = (h: Record<string, string>) => new Response("{}", { status: 200, headers: h });
+  const clock = { now: () => 0, sleep: async () => undefined };
+
+  it("before any count, admission is optimistic (the startup exception, docs/architecture.md §5)", () => {
+    const s = newShared();
+    for (let i = 0; i < 10; i++) begin(s);
+    expect(admit(s, 0)).toBe("yes");
+    expect(leftOf(s)).toBeNull();
+    observe(s, 0, new Headers({ "x-ratelimit-reset": String(R) })); // a reset alone is no count
+    expect(admit(s, 0)).toBe("yes");
+    observe(s, 1, headers(0, R));
+    expect(admit(s, 0)).toBe("no");
+  });
+
+  it("BR-57: waits for an answer still out that can prove room, rather than refusing; then sends it", async () => {
+    // An allowance of four, no other user. The old hour has three left. In the new hour A leaves three (no reset), C
+    // reaches GitHub before B and leaves two (its answer held), B leaves one and its dated answer comes back first.
+    // A fourth request in the new hour fits (one left): it must wait for C's answer, not fail.
+    let sent = 0, refused = 0, left = 0;
+    const gate: Record<string, () => void> = {};
+    const held = (k: string) => new Promise<void>((r) => (gate[k] = r));
+    const order: string[] = [];
+    const fetch = async (url: string): Promise<Response> => {
+      const p = url.slice(url.lastIndexOf("/") + 1);
+      sent++;
+      order.push(p);
+      const lim = { "x-ratelimit-limit": "4" };
+      if (p === "r") return reply({ ...lim, "x-ratelimit-remaining": "3", "x-ratelimit-reset": String(R) });
+      if (p === "a") { left = 4 - 3; return reply({ ...lim, "x-ratelimit-remaining": "3" }); } // A; C and B counted later
+      if (p === "b") { await held("b"); return reply({ ...lim, "x-ratelimit-remaining": "1", "x-ratelimit-reset": String(NEXT) }); }
+      if (p === "c") { await held("c"); return reply({ ...lim, "x-ratelimit-remaining": "2", "x-ratelimit-reset": String(NEXT) }); }
+      if (left <= 0) { refused++; return new Response('{"message":"API rate limit exceeded"}', { status: 403, headers: { ...lim, "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NEXT) } }); }
+      left--;
+      return reply({ ...lim, "x-ratelimit-remaining": String(left), "x-ratelimit-reset": String(NEXT) });
+    };
+    const client = new Client({ fetch, token: "ghp_test", limits: LIMITS, clock });
+    await client.json("/repos/o/r", 10_000);
+    const a = client.json("/repos/o/r/a", 10_000), b = client.json("/repos/o/r/b", 10_000);
+    await a; // A's answer is in before C starts
+    const c = client.json("/repos/o/r/c", 10_000);
+    await new Promise((r) => setTimeout(r, 5));
+    gate.b!(); // B's dated answer comes back first, C's is held
+    await b;
+    const d = client.json("/repos/o/r/d", 10_000).then(() => "sent", (e: unknown) => (e as GitHubError).kind);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(order).toEqual(["r", "a", "b", "c"]); // the fourth waits
+    gate.c!();
+    await c;
+    expect(await d).toBe("sent");
+    expect(sent).toBe(5);
+    expect(refused).toBe(0);
+  });
+
+  it("BR-58: an undated count just before the hour turns doesn't cap the new hour's first dated count", async () => {
+    let k = 0;
+    const answers: Record<string, string>[] = [
+      { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "1" },
+      { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4999", "x-ratelimit-reset": String(NEXT) },
+      { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4998", "x-ratelimit-reset": String(NEXT) },
+    ];
+    const fetch = async (): Promise<Response> => reply(answers[k++]!);
+    const client = new Client({ fetch, token: "ghp_test", limits: LIMITS, clock });
+    await client.json("/repos/o/r", 10_000);
+    await client.json("/repos/o/r/commits/x", 10_000);
+    expect(client.rate).toMatchObject({ remaining: 4999, resetAt: NEXT });
+    await expect(client.json("/repos/o/r/git/trees/x", 10_000)).resolves.toEqual({});
+    expect(k).toBe(3);
+  });
+
+  it("BR-60: a reset-only answer keeps the cap of disagreeing counts until the newer hour has a count of its own", async () => {
+    let k = 0;
+    const answers: Record<string, string>[] = [
+      { "x-ratelimit-remaining": "3", "x-ratelimit-reset": String(R) },
+      { "x-ratelimit-remaining": "100", "x-ratelimit-reset": String(R) }, // disagrees: the lowest count holds
+      { "x-ratelimit-reset": String(NEXT) }, // a newer reset alone
+      { "x-ratelimit-remaining": "4998", "x-ratelimit-reset": String(NEXT) },
+    ];
+    const fetch = async (): Promise<Response> => reply(answers[k++]!);
+    const client = new Client({ fetch, token: "ghp_test", limits: LIMITS, clock });
+    for (const p of ["a", "b", "c"]) await client.json(`/repos/o/r/${p}`, 10_000);
+    // Three less the two requests after it: one, not the 99 the higher count would give.
+    expect(() => client.ensureAllowance(2)).toThrow(/\(1 requests\)/);
+    expect(() => client.ensureAllowance(1)).not.toThrow();
+    await client.json("/repos/o/r/d", 10_000); // the newer hour's first count replaces the old hour's
+    expect(client.rate).toMatchObject({ remaining: 4998, resetAt: NEXT });
+    expect(() => client.ensureAllowance(4000)).not.toThrow();
   });
 });

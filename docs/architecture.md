@@ -526,6 +526,26 @@ CSP (§9). One public repository (UnderGit's own), no token.
   GitHub counted it, a request that never reached GitHub), for five allowances: the client never sends a request GitHub
   refuses, nor a burst GitHub can't take, and after a clean answer it sees GitHub's count, less at most the requests
   whose answers were lost; and the review's replay through the real client in both delivery orders.
+  **Round 7 (BR-57, BR-58, BR-60): simpler, and what it waits for; it replaces round 6's choice of counts and its wait
+  above.** The tracker keeps the counts of one hour, the newest it has a count from: its best proof, its lowest cap
+  and its lowest count (`rate.remaining`). A count's hour is its reset or, without one, the newest reset seen when its
+  request started; a count made before any reset was seen has no hour and stands only until a count with one arrives
+  (it may be the hour before's: BR-58, an undated 1 just before the hour turned no longer caps the new hour's first
+  count of 4,999). A count from a newer hour replaces the hour's counts, one from the same hour joins them, one from
+  an older hour is left out. A reset alone changes only the reset shown: the last hour's counts, and so the cap of
+  counts that disagree, stand until the newer hour has a count of its own (BR-60: 3 then 100 in one hour, then a newer
+  reset alone, leaves 1, not 99). The proof still holds across the turn, since an hour starts afresh with at least
+  what the last had left. When the floor doesn't cover a request, it **waits** for an answer still out unless the cap,
+  every request out given back, already rules it out; and it waits regardless if a newer reset than the hour's has
+  been seen, since an answer still out may then open that hour (BR-57: a count in hand can be below what an answer
+  still out will prove, by more than the requests out). It fails at once only when no request is out or the cap rules
+  it out. **Before any count**, nothing is known to refuse on, so admission is optimistic: the first requests start
+  whatever GitHub has left, and if the first answer spends the last request without a count, the next request is sent
+  and GitHub refuses it (a 403, reported as the hourly allowance used up). The exhaustive test now also begins with a
+  count made before any reset (as well as a dated one), sends one request on its own once everything is in (its answer
+  must let the tracker see GitHub's count, less the lost answers: BR-58's case), and fails a refusal that answers
+  still out later turn into an admission with no newer reset seen (BR-57). The review's replays of BR-57, BR-58 and
+  BR-60 run through the real client (`test/github-rate.test.ts`).
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -1749,6 +1769,22 @@ from "As built for D-33" above, this replaces it.**
   every filesystem call on the sample's folder (by `node:fs` and `node:fs/promises`, in UnderGit's own modules)
   refused, and checks that it writes the landing page's graph. Vite and the other dependencies read files through
   their own copies of `node:fs`, which the trap doesn't see; none of them is given a path in the sample.
+
+**Codex review 6 round 7 (2026-12-17), where it differs from the above** (`docs/reviews/codex-6/answers-7.md`):
+
+- **Git in this checkout only** (BR-59): the generator runs Git as `git -C <UnderGit's folder>`, the folder found from
+  the generator's own location, with the caller's environment less every `GIT_*` variable (`GIT_DIR`,
+  `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_COMMON_DIR`,
+  `GIT_NAMESPACE`, `GIT_CONFIG_*` and the rest) and with `GIT_CEILING_DIRECTORIES` set to that folder's parent, so a
+  shell set up for another checkout can't choose its sample, and a folder that isn't a repository of its own is
+  refused rather than read as the repository around it. The test's own HEAD check runs Git the same way, written
+  apart (an environment of its own, not the generator's helper), and reads names NUL-delimited (`ls-tree -z`, BR-61),
+  so a file named `café.ts` is compared by its real name. Tested with two temporary repositories whose samples
+  differ, `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` pointing at the other.
+- **The trap while the build loads** (BR-62): the test arms the trap, then loads the build's modules afresh
+  (`vi.resetModules()` and a dynamic import of `site.ts`), so a read made as a module loads is caught; the trap also
+  wraps `node:fs`'s `promises` object. Checked against a read at the top level of `site.ts` and one through
+  `fs.promises` inside `buildPublicSite`: both fail the test.
 
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**
