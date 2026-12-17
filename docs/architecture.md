@@ -1558,8 +1558,9 @@ address and the Access application stay the same.
 
 ## 24. Server scan mode (proposed, for Codex review)
 
-Status: **proposed, not built; round 6.** Codex review 5, rounds 1 to 5 (`docs/reviews/codex-5/review-1.md` to
-`review-5.md`: SR-1 to SR-26) are answered here and in `answers-1.md` to `answers-5.md` beside them. Nothing above changes until this is approved; §24.13 lists what each
+Status: **approved by Codex (review 5, round 6: verdict=APPROVE on `aa4f534`), not built.** Codex review 5, rounds 1
+to 6 (`docs/reviews/codex-5/review-1.md` to `review-6.md`: SR-1 to SR-27) are answered here and in `answers-1.md` to
+`answers-6.md` beside them. SR-4's weaker one-scan-at-a-time guarantee still waits for the owner's confirmation. Nothing above changes until each step of §24.11 lands; §24.13 lists what each
 built step must then update. The owner's answers to round 1's open questions are D-25.
 
 **Why.** The owner (2026-12-17): "So now can you work on this splitting the code in this server side versus the other
@@ -2512,12 +2513,15 @@ as `test/helpers/fake-cloudflare.ts` does.
     awaited terminal write that crosses `notAfter`:** aborted by the lease timer, not completed afterwards; an
     in-flight GitHub request at `notAfter`: aborted;
   - **the request's size (SR-24):** bodies one byte under, exactly at and one byte over `MAX_SCAN_REQUEST`, built
-    with ten nested `leftOut` folders, multi-byte names and characters JSON escapes (a quote, a backslash, a control
-    character), and the longest token: under and at pass the size check, over gets 413 before the binding is called;
+    with ten nested `leftOut` folders of usable repository paths, multi-byte names and characters JSON escapes (a
+    quote and a permitted control character, never a literal backslash, which `isRepoPath` refuses; SR-27), and the
+    longest token: under and at pass the size check, over gets 413 before the binding is called; a literal backslash
+    in a path is tested on its own, as a path the schema refuses;
   - **each field's limit (SR-24)**, with the whole request well under `MAX_SCAN_REQUEST` each time: a `leftOut` entry
     of 1,023, 1,024 and 1,025 UTF-8 bytes, once in ASCII (a nested path of ordinary folder names) and once with
-    multi-byte names (a name of 3-byte characters landing exactly on each length, and a 4-byte character that would
-    cross 1,024 if counted in string units rather than bytes); a `scope` of 1,023, 1,024 and 1,025 bytes on its own,
+    multi-byte names (a name of 3-byte characters landing exactly on each length, and a path that exceeds 1,024 UTF-8
+    bytes while staying within 1,024 JavaScript string units: 1,021 ASCII bytes with separators plus one 4-byte
+    character, 1,025 bytes and 1,023 string units, which must be refused (SR-27)); a `scope` of 1,023, 1,024 and 1,025 bytes on its own,
     with no `leftOut`: 1,023 and 1,024 pass, 1,025 gets 400 before the binding is called;
   - **the page's check (SR-24)**, in the app's tests, with the same bodies as the two bullets above: the page validates
     each against the shared schema and measures it; it sends those that pass and refuses to send the others, each with
