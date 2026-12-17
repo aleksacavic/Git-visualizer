@@ -82,7 +82,7 @@ describe("the estimate (the scan's own read plan)", () => {
     const two = [...ONE.slice(0, 6), blob("src/new.ts", 30)];
     const e = estimate([listing(ONE), listing(two)], [])!;
     expect(e.files).toBe(9); // 8 + the one new blob
-    expect(e.requests).toBe(9 + 1 + 2 + 6);
+    expect(e.requests).toBe((8 + 1 + 2) + (1 + 1 + 2) + 6); // each commit's own files with its own room for retries, as the scan reserves them
   });
 
   it("applies the scan's budgets: a file over the size limit isn't fetched", () => {

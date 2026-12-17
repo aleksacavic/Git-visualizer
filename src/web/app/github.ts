@@ -6,25 +6,26 @@
 // commit's tree id (tree.ts); each file's bytes checked against its git blob id; the read plan the command line's
 // (gather.ts: scope, path rules, rank, caps, and the folders the visitor left out). Files come one by one from the
 // blob route, a pool of 8 in flight, paced at 12 a second (§24.7): the archive doesn't work from a browser (step A0).
-// A comparison opens both commits first (the tree of each), checks the hour's allowance against both plans together,
-// and fetches each file the two share once (`scanGitHubJob`). The result matches the command line's commit snapshot
+// A comparison opens both commits first (the tree and the identity walk of each), checks the hour's allowance against
+// both plans together, and fetches each file the two share once (`scanGitHubJob`); its commits share GitHub's
+// allowance as last seen and the pace (Codex BR-1, BR-2). The result matches the command line's commit snapshot
 // byte for byte, apart from `source.repoName` and `source.scannedAt`, and `repoId` past the identity budget (AR-4).
 import { analyse, DEFAULTS, scopeFound, type ScanConfig, type SourceInputs } from "../../core/analyse/analyse.ts";
 import { blobId } from "../../core/analyse/content.ts";
 import { normaliseLeftOut, normaliseScope, OUTPUT_DIR, type GatheredFile, type Gathered, type GatherOptions } from "../../core/analyse/gather.ts";
 import type { Snapshot } from "../../core/schema.ts";
 import { decodeBase64Url } from "../../core/text.ts";
-import { Client, REAL_CLOCK, type Clock, type FetchLike, type Rate } from "./github/client.ts";
+import { Client, newShared, REAL_CLOCK, type Clock, type FetchLike, type Rate, type Shared } from "./github/client.ts";
 import { GitHubError, limitError } from "./github/errors.ts";
 import { History, resolveCommit, type HistoryCache } from "./github/history.ts";
 import { blobAnswerCap, LIMITS, type Limits } from "./github/limits.ts";
 import { validRepoName } from "./github/names.ts";
-import { planCommit } from "./github/plan.ts";
+import { ownFetches, planCommit, withRetries } from "./github/plan.ts";
 import { isObject, readTree } from "./github/tree.ts";
 
 export { ERROR_KINDS, GitHubError, type ErrorKind } from "./github/errors.ts";
 export { LIMITS, TIME_CHOICES_MS, timeLimitMs, type Limits } from "./github/limits.ts";
-export type { Clock, FetchLike, HistoryCache, Rate };
+export type { Clock, FetchLike, HistoryCache, Rate, Shared };
 
 export type GitHubScanOptions = {
   owner: string;
@@ -52,6 +53,8 @@ export type GitHubScanOptions = {
   history?: HistoryCache | undefined;
   /** Files' bytes by git blob id, kept in memory between the two scans of one comparison (§24.7); never stored. */
   blobs?: BlobStore | undefined;
+  /** GitHub's allowance as last seen and the pace, shared by the scans of one job (a comparison). */
+  shared?: Shared | undefined;
   /** Progress: counts only, never a name or a path. */
   onProgress?: ((p: Progress) => void) | undefined;
   /** The live feed: each file as it is fetched, done, or skipped (left out, or over a size cap). */
@@ -102,10 +105,15 @@ export type GitHubGathered = {
   check: () => void;
 };
 
-/** A commit opened for scanning: its tree read and checked and its read plan made, no file fetched yet. */
+/** A commit opened for scanning: its tree read and checked, its read plan made and its identity walked; no file fetched yet. */
 export type OpenedCommit = {
   /** The files this scan would fetch, by git blob id, with their sizes: the read plan and the known outside files. */
   planned: ReadonlyMap<string, number>;
+  /**
+   * The identity walk (the first-parent root), once the hour's allowance covers `needed` now and `later` after: a
+   * comparison walks both commits before its first file (Codex BR-1). `gather` walks first if this wasn't called.
+   */
+  walk: (needed: number, later: number) => Promise<void>;
   /** Fetches the files and gathers the core's input; `later` requests are kept in hand for what comes after. */
   gather: (later: number) => Promise<GitHubGathered>;
 };
@@ -121,9 +129,10 @@ export async function scanGitHub(opts: GitHubScanOptions): Promise<{ snapshot: S
 
 /**
  * One job of the app's worker: a commit, or two to compare (oldest first), with the same scope and left-out folders.
- * Both commits are opened first (each one's tree), so the hour's allowance is checked against both plans together
- * before any file is fetched; then each is scanned in turn, and a file the second shares with the first (the same git
- * blob id) is not fetched again. Each side has its own time limit and request cap, counted only while it runs.
+ * Both commits are opened first (each one's tree and identity walk), so the hour's allowance, as GitHub last gave it,
+ * is checked against both plans together before any file is fetched; then each is scanned in turn, and a file the
+ * second shares with the first (the same git blob id) is not fetched again. Each side has its own time limit and
+ * request cap, counted only while it runs; the pace and GitHub's count are the job's (`Shared`).
  */
 export async function scanGitHubJob(opts: Omit<GitHubScanOptions, "ref" | "reserveRequests" | "blobs" | "onProgress" | "onFile"> & {
   refs: string[];
@@ -132,30 +141,26 @@ export async function scanGitHubJob(opts: Omit<GitHubScanOptions, "ref" | "reser
 }): Promise<{ snapshot: Snapshot; meta: GitHubMeta }[]> {
   const history: HistoryCache = opts.history ?? new Map();
   const blobs: BlobStore = new Map();
+  const shared = newShared();
   const opened: OpenedCommit[] = [];
   const sideOpts = (side: number): GitHubScanOptions => ({
-    ...opts, ref: opts.refs[side], history, blobs,
+    ...opts, ref: opts.refs[side], history, blobs, shared,
     onProgress: (p) => opts.onProgress?.(side, p),
     onFile: (f) => opts.onFile?.(side, f),
   });
   for (const side of opts.refs.keys()) opened.push(await openGitHub(sideOpts(side)));
   // What each side will fetch itself: its plan, less what an earlier side fetches first.
-  const own: number[] = [];
-  const seen = new Set<string>();
-  for (const o of opened) {
-    own.push([...o.planned.keys()].filter((oid) => !seen.has(oid)).length);
-    for (const oid of o.planned.keys()) seen.add(oid);
-  }
+  const own = ownFetches(opened.map((o) => o.planned)).map(withRetries);
+  const total = own.reduce((n, k) => n + k, 0);
+  // Every walk before any file, each checked against both commits' files; then the files, checked again.
+  for (const [side, o] of opened.entries()) await o.walk(own[side]!, total - own[side]!);
   const results: { snapshot: Snapshot; meta: GitHubMeta }[] = [];
   for (const [side, o] of opened.entries()) {
-    const later = own.slice(side + 1).reduce((n, k) => n + margin(k), 0);
+    const later = own.slice(side + 1).reduce((n, k) => n + k, 0);
     results.push(await analyseGathered(await o.gather(later), sideOpts(side)));
   }
   return results;
 }
-
-/** Requests for `n` files, with room for retries: 2% and 2 more. */
-const margin = (n: number) => n + Math.ceil(n / 50) + 2;
 
 /** The analysis, fetching any outside file it asks for that wasn't fetched, until it asks for nothing new. */
 async function analyseGathered(g: GitHubGathered, opts: GitHubScanOptions): Promise<{ snapshot: Snapshot; meta: GitHubMeta }> {
@@ -185,8 +190,9 @@ export async function gatherGitHub(opts: GitHubScanOptions): Promise<GitHubGathe
 }
 
 /**
- * Opens a commit: the repository, the commit, the history's first page and the tree, checked; then the read plan.
- * No file is fetched. The time limit stops counting until `gather` is called.
+ * Opens a commit: the repository, the commit, the history's first page and the tree, checked; the read plan; then the
+ * identity walk (Codex BR-1: a comparison's walks all come before its first file). No file is fetched. The time limit
+ * stops counting until `gather` is called.
  */
 export async function openGitHub(opts: GitHubScanOptions): Promise<OpenedCommit> {
   const limits: Limits = { ...LIMITS, ...opts.limits };
@@ -211,7 +217,7 @@ export async function openGitHub(opts: GitHubScanOptions): Promise<OpenedCommit>
   const halt = new AbortController();
   if (opts.signal?.aborted) halt.abort();
   opts.signal?.addEventListener("abort", () => halt.abort(), { once: true });
-  const client = new Client({ fetch: opts.fetch, token: opts.token ?? null, limits, clock: opts.clock ?? REAL_CLOCK, signal: halt.signal });
+  const client = new Client({ fetch: opts.fetch, token: opts.token ?? null, limits, clock: opts.clock ?? REAL_CLOCK, signal: halt.signal, shared: opts.shared });
   const progress = opts.onProgress ?? (() => undefined);
   const onFile = opts.onFile ?? (() => undefined);
   const base = `/repos/${opts.owner}/${opts.repo}`;
@@ -238,16 +244,22 @@ export async function openGitHub(opts: GitHubScanOptions): Promise<OpenedCommit>
   for (const size of planned.values()) plannedBytes += size;
   if (plannedBytes > limits.contentBytes) throw limitError("content-bytes", `This commit's files to analyse come to more than the browser's ${Math.round(limits.contentBytes / 1048576)} MB limit. Leave out some folders to fetch fewer files.`);
   client.pause();
+  const todoCount = (bytes: BlobStore) => [...planned.keys()].filter((oid) => !bytes.has(oid)).length;
+  // The identity walk, once: checked first against what the files will need, so a plan that won't fit spends no pages.
+  let repoId: string | null | undefined;
+  const walkNow = async (needed: number, later: number) => {
+    if (repoId !== undefined) return;
+    client.ensureAllowance(needed, later);
+    progress({ phase: "history", done: 0, total: 1 });
+    repoId = await history.root();
+  };
 
   const gatherFiles = async (later: number): Promise<GitHubGathered> => {
     client.resume();
     const bytes: BlobStore = opts.blobs ?? new Map();
-    const todoCount = () => [...planned.keys()].filter((oid) => !bytes.has(oid)).length;
-    client.ensureAllowance(margin(todoCount()), later);
-
-    progress({ phase: "history", done: 0, total: 1 });
-    const repoId = await history.root();
-    client.ensureAllowance(margin(todoCount()), later);
+    await walkNow(withRetries(todoCount(bytes)), later);
+    client.ensureAllowance(withRetries(todoCount(bytes)), later);
+    client.keepInHand(later);
 
     for (const f of [...leftOutSeen].sort()) onFile({ path: f, state: "skipped" });
     let kept = 0;
@@ -260,7 +272,6 @@ export async function openGitHub(opts: GitHubScanOptions): Promise<OpenedCommit>
       let next = 0;
       let done = 0;
       let doneBytes = 0;
-      let inFlight = 0;
       progress({ phase: "files", done, total: todo.length, bytes: doneBytes, totalBytes, shared });
       const one = async (oid: string, size: number) => {
         const j = await client.json(`${base}/git/blobs/${oid}`, blobAnswerCap(config.maxFileBytes));
@@ -275,15 +286,9 @@ export async function openGitHub(opts: GitHubScanOptions): Promise<OpenedCommit>
       const lane = async () => {
         while (next < todo.length && !halt.signal.aborted) {
           const [oid, size] = todo[next++]!;
-          client.ensureAllowance(inFlight + 1);
-          inFlight++;
           const name = names.get(oid);
           if (name) onFile({ path: name, state: "fetching" });
-          try {
-            await one(oid, size);
-          } finally {
-            inFlight--;
-          }
+          await one(oid, size); // the client admits each attempt against the caps (Codex BR-3)
           done++;
           doneBytes += size;
           if (name) onFile({ path: name, state: "done" });
@@ -324,7 +329,7 @@ export async function openGitHub(opts: GitHubScanOptions): Promise<OpenedCommit>
     gathered.outside = { paths: outsidePaths, symlinks: outsideLinks, read: (p) => contents.get(p) ?? null };
 
     const source: SourceInputs = {
-      repoId,
+      repoId: repoId as string | null, // walked above
       repoName: info["name"] as string,
       mode: "commit",
       commitSha,
@@ -368,7 +373,12 @@ export async function openGitHub(opts: GitHubScanOptions): Promise<OpenedCommit>
       },
     };
   };
-  return { planned, gather: gatherFiles };
+  const walk = async (needed: number, later: number) => {
+    client.resume();
+    await walkNow(needed, later);
+    client.pause();
+  };
+  return { planned, walk, gather: gatherFiles };
 }
 
 function validRef(ref: string): boolean {

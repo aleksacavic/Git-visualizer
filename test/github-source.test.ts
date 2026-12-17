@@ -186,16 +186,36 @@ describe("the pool, the pace and comparisons (docs/architecture.md §24.7, D-24)
     }
   }, 20_000);
 
-  it("stops the pool at the first failure: no file is asked for after it", async () => {
-    let failedAt = -1;
-    const f = failing((q) => isBlob(q), 1, (gh) => {
-      failedAt = gh.requests.length;
-      return answer(gh, 401, "Bad credentials", gh.rateHeaders());
-    });
-    const r = await runWith(f, {});
-    expect(r.error?.kind).toBe("permission");
-    expect(r.gh.requests.filter(isBlob).length).toBeLessThanOrEqual(LIMITS.concurrency);
-    expect(failedAt).toBeGreaterThan(0);
+  it("stops the pool at the first failure: no queued file starts, and the requests still out are aborted", async () => {
+    // Far more files than lanes: 7 requests held open, the 8th fails; the 32 still queued must never start, even once
+    // the held ones are let go.
+    const many = manyFiles(40);
+    try {
+      const head = many.commit("many");
+      const gh = new FakeGitHub(many.dir, { name: "repo" });
+      let blobs = 0;
+      const held: { signal: AbortSignal; release: () => void }[] = [];
+      const fetch = (u: string, i: RequestInit): Promise<Response> => {
+        if (!u.includes("/git/blobs/")) return gh.fetch(u, i);
+        const n = ++blobs;
+        if (n === LIMITS.concurrency) return gh.fetch(u, i).then(() => answer(gh, 401, "Bad credentials", gh.rateHeaders()));
+        if (n > LIMITS.concurrency) return gh.fetch(u, i);
+        return new Promise((res, rej) => {
+          const signal = i.signal!;
+          held.push({ signal, release: () => void gh.fetch(u, i).then(res, rej) });
+          signal.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError")), { once: true });
+        });
+      };
+      const err = await scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch, clock: testClock() }).catch((e: GitHubError) => e);
+      expect((err as GitHubError).kind).toBe("permission");
+      expect(held).toHaveLength(LIMITS.concurrency - 1);
+      for (const h of held) expect(h.signal.aborted, "a request still out wasn't aborted").toBe(true);
+      for (const h of held) h.release();
+      await new Promise((res) => setTimeout(res, 50));
+      expect(blobs).toBe(LIMITS.concurrency);
+    } finally {
+      many.cleanup();
+    }
   });
 
   it("has a 10-minute time limit, 4,500 requests a scan, and the visitor's choice of 5, 10, 20 or 30 minutes", async () => {

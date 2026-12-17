@@ -3,8 +3,11 @@
 // header and nowhere else. It counts requests and bytes against the scan's limits, reads bodies as streams so a limit
 // stops them before they are kept, tracks GitHub's rate headers, retries within bounds, and classifies failures. It
 // paces requests: at most `perSecond` start in any one second (GitHub's secondary limit, docs/architecture.md §24.7).
-// The time limit counts only while the scan is running: a comparison opens both commits first, and each side's clock
-// is paused while the other side works. `fetch` and the clock are given, so tests can serve a fake GitHub.
+// The pace and GitHub's hourly count are a job's, shared by both commits of a comparison (`Shared`, Codex BR-1, BR-2);
+// every attempt, a retry included, is admitted against the caps just before it starts (BR-3). The time limit counts
+// only while the scan is running: a comparison opens both commits first, and each side's clock is paused while the
+// other side works; a request still out when it runs out is aborted, its body too (BR-4). `fetch` and the clock are
+// given, so tests can serve a fake GitHub.
 import { decodeText } from "../../../core/text.ts";
 import { GitHubError, limitError } from "./errors.ts";
 import type { Limits } from "./limits.ts";
@@ -14,8 +17,16 @@ export const API = "https://api.github.com";
 /** The part of `fetch` a scan uses. */
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
-/** Time, given so tests needn't wait: `now` in milliseconds, `sleep` ending early (with "stopped") on Stop. */
-export type Clock = { now: () => number; sleep: (ms: number, signal?: AbortSignal) => Promise<void> };
+/**
+ * Time, given so tests needn't wait: `now` in milliseconds, `sleep` ending early (with "stopped") on Stop, and `alarm`
+ * calling back after `ms` unless cancelled, which ends a request still out at the time limit. A clock without an
+ * alarm (a test's) leaves requests in flight to the test.
+ */
+export type Clock = {
+  now: () => number;
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
+  alarm?: (ms: number, call: () => void) => () => void;
+};
 
 export const REAL_CLOCK: Clock = {
   now: () => Date.now(),
@@ -32,10 +43,21 @@ export const REAL_CLOCK: Clock = {
       };
       signal?.addEventListener("abort", onAbort, { once: true });
     }),
+  alarm: (ms, call) => {
+    const t = setTimeout(call, ms);
+    return () => clearTimeout(t);
+  },
 };
 
 /** GitHub's rate headers, as last seen. */
 export type Rate = { limit: number | null; remaining: number | null; resetAt: number | null };
+
+/**
+ * What a job's clients share (a comparison has one client per commit): GitHub's rate headers as last seen by any of
+ * them, when the requests of the last second started (the pace), and how many requests are out without an answer.
+ */
+export type Shared = { rate: Rate; starts: number[]; out: number };
+export const newShared = (): Shared => ({ rate: { limit: null, remaining: null, resetAt: null }, starts: [], out: 0 });
 
 const ERROR_READ = 4096; // at most this much of an error's body is read, to classify it
 const NETWORK_RETRIES = 2;
@@ -45,22 +67,22 @@ const SECONDARY_WAIT_MS = 60_000; // GitHub's documented minimum when it gives n
 
 const stopped = () => new GitHubError("stopped", "The scan was stopped.");
 
-export type ClientOptions = { fetch: FetchLike; token: string | null; limits: Limits; clock: Clock; signal?: AbortSignal | undefined };
+export type ClientOptions = { fetch: FetchLike; token: string | null; limits: Limits; clock: Clock; signal?: AbortSignal | undefined; shared?: Shared | undefined };
 
 export class Client {
   readonly limits: Limits;
   readonly anonymous: boolean;
   requests = 0;
   bytes = 0;
-  rate: Rate = { limit: null, remaining: null, resetAt: null };
   readonly #fetch: FetchLike;
   readonly #token: string | null;
   readonly #clock: Clock;
   readonly #signal: AbortSignal | undefined;
   #deadline: number;
   #pausedAt: number | null = null;
-  /** When the requests of the last second started, oldest first (pacing). */
-  readonly #starts: number[] = [];
+  readonly #shared: Shared;
+  /** Requests kept in hand for what comes after this scan (a comparison's other commit), on every attempt. */
+  #later = 0;
 
   constructor(o: ClientOptions) {
     this.#fetch = o.fetch;
@@ -70,6 +92,12 @@ export class Client {
     this.limits = o.limits;
     this.anonymous = this.#token === null;
     this.#deadline = o.clock.now() + o.limits.timeMs;
+    this.#shared = o.shared ?? newShared();
+  }
+
+  /** GitHub's rate headers as last seen by this job. */
+  get rate(): Rate {
+    return this.#shared.rate;
   }
 
   /** The requests this scan may still make: the anonymous allowance without a token, else the request limit. */
@@ -102,29 +130,67 @@ export class Client {
    * shared by both commits of a comparison, and without a token GitHub's 60 an hour are shared too.
    */
   ensureAllowance(needed: number, later = 0): void {
+    const rate = this.#shared.rate;
     if (this.anonymous && this.requests + needed + later > this.cap)
       throw new GitHubError("token-needed", `Without a token, GitHub allows only a few requests an hour; this ${later ? "comparison" : "scan"} needs about ${this.requests + needed + later}. Add a token to scan it.`);
     if (!this.anonymous && this.requests + needed > this.cap)
       throw limitError("requests", `This scan would need more than ${this.limits.requests} requests to GitHub. Leave out some folders to fetch fewer files.`);
-    if (this.rate.remaining !== null && this.rate.remaining < needed + later)
+    if (rate.remaining !== null && rate.remaining < needed + later)
       throw new GitHubError("rate-limit", later
-        ? `GitHub's allowance left this hour (${this.rate.remaining} requests) doesn't cover the ${needed + later} this comparison needs for both commits. Leave out some folders to fetch fewer files, or try again later.`
-        : `GitHub's allowance left this hour (${this.rate.remaining} requests) doesn't cover the ${needed} this scan still needs. Leave out some folders to fetch fewer files, or try again later.`, { resetAt: this.resetIso() });
+        ? `GitHub's allowance left this hour (${rate.remaining} requests) doesn't cover the ${needed + later} this comparison needs for both commits. Leave out some folders to fetch fewer files, or try again later.`
+        : `GitHub's allowance left this hour (${rate.remaining} requests) doesn't cover the ${needed} this scan still needs. Leave out some folders to fetch fewer files, or try again later.`, { resetAt: this.resetIso() });
   }
 
-  /** Waits, if need be, so that at most `perSecond` requests start in any one second. */
-  private async pace(): Promise<void> {
+  /** From now on, every attempt keeps `later` requests in hand for what comes after this scan (a comparison's other commit). */
+  keepInHand(later: number): void {
+    this.#later = later;
+  }
+
+  /**
+   * Starts a request, once the pace allows it and the caps do: at most `perSecond` started in any one second of the
+   * job, this scan's own cap, and what GitHub said is left of the hour less the requests still out and what is kept
+   * in hand. The admission and the count happen together, with no wait between them, so lanes in flight together
+   * (retries included) can't all pass the last free request (BR-3).
+   */
+  private async start(): Promise<void> {
+    const s = this.#shared;
     for (;;) {
+      this.check();
       const now = this.#clock.now();
-      while (this.#starts.length && this.#starts[0]! <= now - 1000) this.#starts.shift();
-      if (this.#starts.length < this.limits.perSecond) {
-        this.#starts.push(now);
-        return;
-      }
-      const ms = this.#starts[0]! + 1000 - now;
+      while (s.starts.length && s.starts[0]! <= now - 1000) s.starts.shift();
+      if (s.starts.length < this.limits.perSecond) break;
+      const ms = s.starts[0]! + 1000 - now;
       if (now + ms > this.#deadline) throw limitError("time", "The scan took longer than its time limit.");
       await this.#clock.sleep(ms, this.#signal);
     }
+    if (s.rate.remaining !== null && s.rate.remaining - s.out < 1 + this.#later)
+      throw new GitHubError("rate-limit", `GitHub's allowance left this hour (${s.rate.remaining} requests, ${s.out} still out) doesn't cover the requests this ${this.#later ? "comparison" : "scan"} still needs. Leave out some folders to fetch fewer files, or try again later.`, { resetAt: this.resetIso() });
+    this.ensureAllowance(1, this.#later); // the scan's own cap, and without a token the anonymous one
+    s.starts.push(this.#clock.now());
+    s.out++;
+    this.requests++;
+  }
+
+  /** An attempt's own signal: aborted by Stop, or by the time limit while the request is out (`late`). */
+  private attempt(): { signal: AbortSignal; late: () => boolean; end: () => void } {
+    const ctl = new AbortController();
+    let late = false;
+    const stop = () => ctl.abort();
+    if (this.#signal?.aborted) ctl.abort();
+    this.#signal?.addEventListener("abort", stop, { once: true });
+    const cancel = this.#clock.alarm?.(Math.max(0, this.#deadline - this.#clock.now()), () => {
+      late = !ctl.signal.aborted;
+      ctl.abort();
+    });
+    return { signal: ctl.signal, late: () => late, end: () => {
+      cancel?.();
+      this.#signal?.removeEventListener("abort", stop);
+    } };
+  }
+
+  /** The failure for an attempt that was aborted: the time limit, or Stop. */
+  private ended(late: boolean): GitHubError {
+    return late ? limitError("time", "The scan took longer than its time limit.") : stopped();
   }
 
   async json(path: string, maxBytes: number): Promise<unknown> {
@@ -150,35 +216,45 @@ export class Client {
     let secondary = 0;
     let ambiguous = 0;
     for (;;) {
-      this.check();
-      if (this.requests >= this.cap) this.ensureAllowance(1);
-      await this.pace();
-      this.check();
-      this.requests++;
+      await this.start();
+      const at = this.attempt();
+      let answered = false;
+      const settle = () => {
+        if (!answered) this.#shared.out--;
+        answered = true;
+      };
       let res: Response;
+      let message: string;
       try {
-        res = await this.#fetch(url, { method: "GET", headers, redirect: "manual", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: this.#signal ?? null });
-      } catch {
-        if (this.#signal?.aborted) throw stopped();
-        if (network++ >= NETWORK_RETRIES) throw new GitHubError("network", "GitHub couldn't be reached.");
-        await this.wait(1000 * network, "network");
-        continue;
-      }
-      this.readRate(res.headers);
-      if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
-        await res.body?.cancel().catch(() => undefined);
-        throw new GitHubError("redirect", "GitHub answered with a redirect (a moved or renamed repository?), which UnderGit doesn't follow. Use the repository's current name.");
-      }
-      if (res.ok) {
         try {
-          return await this.read(res, maxBytes, false);
-        } catch (e) {
-          if (!(e instanceof GitHubError) || e.kind !== "network" || network++ >= NETWORK_RETRIES) throw e;
+          res = await this.#fetch(url, { method: "GET", headers, redirect: "manual", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: at.signal });
+        } catch {
+          settle();
+          if (at.signal.aborted) throw this.ended(at.late());
+          if (network++ >= NETWORK_RETRIES) throw new GitHubError("network", "GitHub couldn't be reached.");
           await this.wait(1000 * network, "network");
           continue;
         }
+        settle();
+        this.readRate(res.headers);
+        if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
+          await res.body?.cancel().catch(() => undefined);
+          throw new GitHubError("redirect", "GitHub answered with a redirect (a moved or renamed repository?), which UnderGit doesn't follow. Use the repository's current name.");
+        }
+        if (res.ok) {
+          try {
+            return await this.read(res, maxBytes, false, at);
+          } catch (e) {
+            if (!(e instanceof GitHubError) || e.kind !== "network" || network++ >= NETWORK_RETRIES) throw e;
+            await this.wait(1000 * network, "network");
+            continue;
+          }
+        }
+        message = decodeText(await this.read(res, ERROR_READ, true, at)).toLowerCase();
+      } finally {
+        settle();
+        at.end();
       }
-      const message = decodeText(await this.read(res, ERROR_READ, true)).toLowerCase();
       const status = res.status;
       const retryAfter = seconds(res.headers.get("retry-after"));
       const throttled = /secondary rate limit|abuse/.test(message);
@@ -215,29 +291,37 @@ export class Client {
     const limit = whole(h.get("x-ratelimit-limit"));
     const remaining = whole(h.get("x-ratelimit-remaining"));
     const reset = whole(h.get("x-ratelimit-reset"));
-    if (limit !== null) this.rate.limit = limit;
+    const rate = this.#shared.rate;
+    if (limit !== null) rate.limit = limit;
     // Answers in flight together can arrive out of order: within one window, the lowest count seen is the truth.
-    const sameWindow = reset !== null && reset === this.rate.resetAt && this.rate.remaining !== null;
-    if (remaining !== null) this.rate.remaining = sameWindow ? Math.min(this.rate.remaining!, remaining) : remaining;
-    if (reset !== null) this.rate.resetAt = reset;
+    const sameWindow = reset !== null && reset === rate.resetAt && rate.remaining !== null;
+    if (remaining !== null) rate.remaining = sameWindow ? Math.min(rate.remaining!, remaining) : remaining;
+    if (reset !== null) rate.resetAt = reset;
   }
 
   private resetIso(): string | null {
-    return this.rate.resetAt === null ? null : new Date(this.rate.resetAt * 1000).toISOString();
+    const rate = this.#shared.rate;
+    return rate.resetAt === null ? null : new Date(rate.resetAt * 1000).toISOString();
   }
 
   /**
    * The body, read as it arrives. Every chunk counts against the scan's network bytes; past `max` the read stops:
    * a failure, or for an error's body (`clip`) just the first `max` bytes.
    */
-  private async read(res: Response, max: number, clip: boolean): Promise<Uint8Array> {
+  private async read(res: Response, max: number, clip: boolean, at: { signal: AbortSignal; late: () => boolean }): Promise<Uint8Array> {
     const chunks: Uint8Array[] = [];
     let total = 0;
     const reader = res.body?.getReader();
     if (reader) {
+      // A body that stops arriving ends when the attempt is aborted (Stop or the time limit), whatever the stream does.
+      const aborted = new Promise<never>((_res, rej) => {
+        if (at.signal.aborted) rej(new Error("aborted"));
+        at.signal.addEventListener("abort", () => rej(new Error("aborted")), { once: true });
+      });
+      aborted.catch(() => undefined);
       try {
         for (;;) {
-          const { done, value } = await reader.read();
+          const { done, value } = await Promise.race([reader.read(), aborted]);
           if (done) break;
           this.bytes += value.byteLength;
           if (this.bytes > this.limits.networkBytes) throw limitError("network-bytes", "The scan received more data from GitHub than its limit allows.");
@@ -251,7 +335,7 @@ export class Client {
           total += value.byteLength;
         }
       } catch (e) {
-        if (this.#signal?.aborted) throw stopped();
+        if (at.signal.aborted) throw this.ended(at.late());
         if (e instanceof GitHubError) throw e;
         throw new GitHubError("network", "The connection to GitHub broke during an answer.");
       } finally {
