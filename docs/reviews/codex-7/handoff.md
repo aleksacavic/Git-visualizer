@@ -1,8 +1,8 @@
-# Codex review 7: server scan mode (design), again, at reasoning effort max
+# Codex review 7: server scan mode (design), again, on GPT-6.2-Sol at reasoning effort high (D-35)
 
 Review 5 approved the server scan mode's design (`docs/architecture.md` §24) in six rounds. Every one of those rounds
-ran at Codex's default reasoning effort ("low"). The owner asked for one more review at **max** before anything of it
-is built (2026-12-17). Treat this as a fresh, independent review: don't rely on review 5's verdicts
+ran at Codex's default reasoning effort ("low"). The owner asked for one more, deeper review before anything of it
+is built (2026-12-17); it runs on GPT-6.2-Sol at reasoning effort **high** (D-35). Treat this as a fresh, independent review: don't rely on review 5's verdicts
 (`docs/reviews/codex-5/`), though you may read them.
 
 Since review 5, the design has changed in these places:

@@ -1,8 +1,8 @@
-# Codex review 6, round 4: the round-3 fixes (reasoning effort max)
+# Codex review 6, round 4: the round-3 fixes (GPT-6.2-Sol, reasoning effort high, D-35)
 
 Round 3 (`docs/reviews/codex-6/review-3.md`, reasoning effort max, `verdict=CHANGES`) found BR-17 to BR-33 and BR-13's
-remaining part. The fixes are in `9bfb1a8`, answered in `docs/reviews/codex-6/answers-3.md`. This round also runs at
-**max**. The scope is the same as round 3: the round-2 fixes and the landing page, font and top bar about to go live.
+remaining part. The fixes are in `9bfb1a8`, answered in `docs/reviews/codex-6/answers-3.md`. This round runs on GPT-6.2-Sol at
+reasoning effort **high** (D-35). The scope is the same as round 3: the round-2 fixes and the landing page, font and top bar about to go live.
 
 Rules: read only. Do not edit, create or delete any file, do not commit, do not deploy, make no network calls. Your
 final message is the review.

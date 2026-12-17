@@ -22,4 +22,7 @@ Read `AGENTS.md` (rules for every agent), `docs/04-v0.1-spec.md` (what v0.1 is) 
   at the end of that file. Then start the next phase.
 - **Codex only after phase 4** (D-6). Give it one pastable handover snippet: where things stand, what to review, the
   rules and the open risks.
+- **Every Codex review runs on GPT-6.2-Sol at reasoning effort high** (D-35), stated on the command line, never left
+  to Codex's defaults: `codex exec -s read-only -m gpt-6.2-sol -c model_reasoning_effort=high …`. Each review file
+  records the model and effort it ran at.
 - **Never merge to `main`** without the owner's explicit "merge".

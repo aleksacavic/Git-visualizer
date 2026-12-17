@@ -635,3 +635,18 @@ and "The theme button"):
 - **A phone** reaches the graph sooner: the line over the headline and the lede are shorter, the actions and legend
   more compact. On a phone the site's top bar keeps only the logo, Sign in and Request access, and follows the device's
   theme, as before.
+
+## D-35 · Codex reviews run on GPT-6.2-Sol at reasoning effort high (2026-12-17)
+
+Until review 6, round 2, every Codex review ran on Codex's defaults, which meant reasoning effort "low", because no
+effort was set. Round 3 ran at "max" at the owner's request, and found 17 issues. Round 4 then stopped on the Codex
+account's usage limit. The owner, in the session chat:
+
+> "Wait for codecs and start when it frees up, but change for all the review by codecs in this repo. Switch to Sol 6.2 model on high reasoning for as a default in future. For all of us."
+
+Consequence:
+- Every Codex review of this repository, from round 4 of review 6 on, runs on GPT-6.2-Sol (`-m gpt-6.2-sol`) at
+  reasoning effort high (`-c model_reasoning_effort=high`), both stated on the command line.
+- Each brief and saved review names the model and effort it ran at.
+- The pending reviews (review 6, round 4, and review 7, the server design) wait for the account's limit to reset,
+  then run this way. `CLAUDE.md` says so for every agent.
