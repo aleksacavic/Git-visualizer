@@ -363,3 +363,64 @@ Consequence (`docs/architecture.md` §5 and §6 "As built for D-24", following �
   limits or untracked files)." when either side left folders out, otherwise "Different scan options." (Codex SR-6).
   The goldens changed only in that sentence, in their own commit.
 - The page's tree read is one request per commit more than the scan alone needs, as §24.6 has it.
+
+## D-25 · Server scan mode: a second way to scan, beside the browser (2026-12-17)
+
+The owner, in the session chat:
+
+> "So now can you work on this splitting the code in this server side versus the other side?"
+
+On the plan (two modes, the visitor choosing before each scan; the server faster, the browser keeping code and token
+between the browser and GitHub):
+
+> "Yeah. Yes, yes, do that."
+
+Asked the three open questions of `docs/architecture.md` §24 (Codex review 5, round 1), the owner answered:
+
+> Server scan mode: which mode should be preselected when someone starts a scan? "Server first (Recommended)"
+
+> Who may use server scan mode (it runs on your Cloudflare account)? "Everyone approved (Recommended)"
+
+> Server scan caps: how many scans a day? "10/ person 200/site"
+
+Consequence (`docs/architecture.md` §24, designed, not built; Codex reviews it before building):
+- UnderGit gets a server scan mode: a Cloudflare Worker reads the commit as one archive from GitHub and runs the same
+  analysis, in memory, and returns the snapshot. The browser mode stays as it is.
+- This supersedes D-21's browser-only choice for this mode, and D-14's "as long as it's serving me only": the server
+  mode is for every approved person.
+- The server is preselected the first time; after that each person's last choice is remembered on their device.
+- Caps: 10 server scans a day per person, 200 a day for the site, and one at a time per person. A CPU budget per
+  billing period, inside Workers Paid's included allowance, bounds the cost on top of them (§24.4).
+- The mode stays switched off on the deployed site (`SERVER_SCAN` = `off`) until the build's last step and its
+  privacy checks are done.
+
+## D-26 · The mark: Hollow (2026-12-17)
+
+The brand kit (`branding/README.md`) proposed four marks, Hollow recommended. The owner, in the session chat:
+
+> "Use Hollow"
+
+Consequence (`branding/README.md` "Swapped in", `design-system/README.md` "The mark"):
+- Hollow replaces the "ug" monogram (D-15) in every top bar: the command line's report and comparison, the viewer, the
+  app, the owner portal, the public site and the server's own pages. The bare mark at its small weight, as the kit
+  recommends; the name beside it stays the accessible name.
+- The site, the app, the portal and the server's pages carry a favicon (an SVG whose ink switches for a dark tab, and a
+  32 px PNG), and a touch icon, from the site's own origin. The landing page carries the social card as `og:image`.
+  The command line's report carries the favicon inline, as a `data:` URL its CSP already allows. No page's CSP changes.
+- The mark's amber dot is recorded as part of a logo, exempt from contrast (WCAG 2.2 SC 1.4.11); every text pair keeps
+  its 4.5:1. The monogram's tokens are removed.
+- The goldens are re-recorded: each report and comparison changes only in its top bar, its favicon line and its
+  stylesheet (and so the CSP's style hash).
+
+## D-27 · Server scans: one admitted at a time, rare leftover overlap accepted (2026-12-17)
+
+Codex review 5 (SR-4) found that "one server scan at a time per person" can promise one admitted scan per person, but
+not that an old scan's leftover work never overlaps a newer one (after Stop or a broken connection, the platform may
+let the old one finish a GitHub request or its analysis; it then sends nothing more, and both were paid for in the
+budget). Asked whether to accept that, the owner, in the session chat:
+
+> "Accept rare overlap"
+
+Consequence (`docs/architecture.md` §24.2, §24.12): the design keeps the one-live-admission guarantee and the lock
+held until it runs out after an unclear end (up to about 6 minutes, browser mode available meanwhile). No strict
+guarantee is built.

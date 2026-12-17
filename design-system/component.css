@@ -15,8 +15,9 @@
   /* Top bar (after Steerly) */
   --top-bar-background: var(--group);
   --top-bar-border: var(--border-hairline);
-  --monogram-background: var(--brand-ground);
-  --monogram-label: var(--brand-you);
+  --mark-size: var(--control-mark);
+  --mark-line: var(--text);
+  --mark-found: var(--brand-you);
 
   /* Segmented switch (the theme) */
   --segmented-background: var(--quiet);

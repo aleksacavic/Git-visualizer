@@ -27,11 +27,40 @@ Costing-model's test of the same name):
 - Every token that is defined is used, and every token that is read is defined; every class the stylesheet styles is
   drawn by the renderer.
 - Every pair of colours the report draws meets WCAG contrast (4.5:1 text, 3:1 marks and the focus ring), light and dark.
+  The one exception is the logo's amber dot (below, "The mark").
 - Dark mode is written once: `theme.js` sets `data-scheme` on `<html>` before first paint, and the palette switches on
   that alone. The layout changes at two widths only: 760 (a phone) and 1100.
 
 `theme.js` is Costing-model's, with its storage key renamed (`gv-theme`), its global renamed to `window.gvTheme`, and
 the accent choice removed: the report has one accent, steel.
+
+## The mark: Hollow (D-26, 2026-12-17)
+
+The owner chose Hollow ("Use Hollow"), from the brand kit (`branding/README.md`): a u hanging under a surface line,
+holding one amber found thing. It replaces the "ug" monogram in every top bar: the report and the comparison
+(`src/report/parts.ts`), the viewer, the app, the owner portal, the public site and the server's own pages.
+
+- **One copy**: `src/report/mark.ts` (`MARK`), inline SVG of the small weight (lines of 4 units on a 32-unit grid),
+  bare (no tile), hidden from screen readers: the name beside it ("UnderGit") is the accessible name. The app's and
+  the portal's static pages carry it word for word (`test/monogram.test.ts` checks, and that the kit's shapes agree).
+  Attributes only, no colour and no `style=""`, so it passes every page's CSP (the report's and the viewer's are
+  hash-only).
+- **Tokens**: `--mark-size` (`--control-mark`, 32 px: one grid unit a pixel), `--mark-line` (`--text`, so the ink
+  follows the theme) and `--mark-found` (`--brand-you`). `report.css` draws `.mark`, `.mark-line` and `.mark-found`.
+  The monogram's tokens are gone (`--monogram-background`, `--monogram-label`, `--type-monogram`, `--track-monogram`,
+  `--control-monogram`, and `--leading-1`, which only the monogram read). What the site still drew with them moved to
+  the website's layer: `--control-square` (34 px: a step's number, the dialog's close, a coverage mark, the Sign in
+  button's height) and the step numbers' `--step-number-*` (amber on night, in `--type-step`).
+- **Contrast**: the lines are `--text` on the page and the top bar, 3:1 or more (tested). The amber dot is 1.7:1 on
+  light paper, so it is recorded as part of a logo, which WCAG 2.2 exempts (SC 1.4.3, 1.4.11), and it always sits
+  inside the u's ink (about 10:1 light) or on night (9.6:1 dark): `test/ui-tokens.test.ts` (`LOGO_PARTS`) checks that,
+  and no text pair is weakened.
+- **Icons**: the site, the app, the portal and the server's pages link `/favicon.svg` (its ink switching for a dark
+  tab), `/favicon-32.png` and `/apple-touch-icon.png`, served from the site's root (`ICON_LINKS`, `src/server/links.ts`);
+  the landing page alone carries the 1200 × 630 social card as `og:image`. The command line's report carries the same
+  favicon as a `data:` URL, which its CSP's `img-src data:` allows. The viewer has none: it only ever shows inside the
+  site's pages. The favicon is made from the tokens (`favicon()`, `src/node/assets.ts`) and equals
+  `branding/kit/favicon.svg`; the PNGs and the social card are copied from `branding/kit/`.
 
 ## Status: pruned to what the report uses (phase 4)
 
@@ -78,31 +107,35 @@ The map's parts in the viewer (2026-12-17), all from existing tokens:
 ## The website's app (phase 6, step D)
 
 The app page (`src/web/app/app.css`, docs/architecture.md §6) is served with `primitives.css`, `meaning.css`,
-`component.css` and `report.css` before it, as one file (`/app/app.css`); it reuses the report's top bar, theme switch,
-sections, cards, banners and folded detail, and draws its own parts on top: form fields, buttons (a filled primary
-one on `--accent-text`), the commit and saved-scan lists, the progress line, the 50-scan question (a panel over the
+`component.css`, `report.css` and the website's layer (`web.css`, `src/web/controls.css`; below) before it, as one file
+(`/app/app.css`); it reuses the report's top bar, theme switch, sections, cards, banners and folded detail, and the
+website's line fields and quiet text actions, and draws its own parts on top: a page up to `--page-wide-max` (the
+`app-page` body), the scan form in two columns (the fields; the token's note and help; one column at 1100 and below),
+one filled primary button a step on `--accent-text` (as tall as a line field), the commit and saved-scan lists (calm
+rows between hairlines, a ticked one on `--quiet`), the progress line, the 50-scan question (a panel over the
 window), the "access removed" notice, and the report screen (a bar, then the viewer's frame filling the window below
 the top bar). Same rules as the viewer, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token it
-reads defined, layout changes at 760 and 1100 only. It adds no token. Its fonts are the design system's files, served
-beside the stylesheet (`/app/fonts/`), since the page's CSP allows fonts from the site only.
+reads defined, layout changes at 760 and 1100 only. It adds no token to the three layers. Its fonts are the design
+system's files, served beside the stylesheet (`/app/fonts/`), since the page's CSP allows fonts from the site only.
 
 Since D-24 the app also has the folder screen and the live feed, both from the existing parts. The folder list is the
-commit list's items (`.app-item`, `.app-tick`, `.app-item-title`, `.app-item-sub`) with a nested list for the folders
-one level down (`.app-item .app-list`, a nested item without its own shadow); in `.app-folders` an item's tick sits at
-the top, beside its own name, not centred on its open sub-folders. The estimate is the progress line, the warnings are
-`.note`, and the time limit is the app's existing select (`.app-input`, unchanged). The feed (`.app-feed`) is a
-scrolling list in the code type, at most as tall as `--layout-cell-note` (borrowed: no new token, since a token in
-`meaning.css` would change every report golden, which inlines it); each line is a state word (`.app-feed-state`,
-fetching, done or skipped, in the quiet colour; a skipped path is quiet too) and the path (`.app-feed-path`), which
-wraps.
+commit list's rows (`.app-item`, `.app-tick`, `.app-item-title`, `.app-item-sub`, between hairlines) with a nested
+list for the folders one level down (`.app-item .app-list`). In `.app-folders` every folder starts ticked, so a ticked
+row keeps the plain ground and an unticked one takes the quiet ground; a tick sits at the top, beside its own name,
+not centred on its open sub-folders. The estimate is the progress line, the warnings are `.note`, the time limit is a
+calm select (`.line-field`, `.line-select`) and Back is a quiet action. The feed (`.app-feed`) is a scrolling list in
+the code type, at most `--feed-max-height` tall (`--layout-feed` in `web.css`, so the report's stylesheet and its
+goldens don't change); each line is a state word (`.app-feed-state`, fetching, done or skipped, in the quiet colour; a
+skipped path is quiet too) and the path (`.app-feed-path`), which wraps; the list stays at its newest line unless
+scrolled up.
 
 ## The public site (phase 6, step E)
 
 The landing page, privacy, terms, the sample and the server's few pages (`site/site.css`, docs/architecture.md §9) are
-served with `primitives.css`, `meaning.css`, `component.css` and `report.css` before it, as one file
-(`/site/site.css`), with the fonts beside it (`/site/fonts/`) and `theme.js` (`/site/theme.js`). They reuse the report's
+served with `primitives.css`, `meaning.css`, `component.css`, `report.css` and the website's layer before it, as one
+file (`/site/site.css`), with the fonts beside it (`/site/fonts/`) and `theme.js` (`/site/theme.js`). They reuse the report's
 top bar, sections, cards and notes, and draw their own parts on top: the site's links in the bar, a large title, the
-request form (its honeypot field hidden), buttons, and the sample's frame filling the window below the bar. Same rules
+request form (the website's line fields, its honeypot field hidden), buttons, and the sample's frame filling the window below the bar. Same rules
 as the app, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token it reads defined, layout
 changes at 760 and 1100 only.
 
@@ -113,13 +146,13 @@ The landing page (redone 2026-12-17, D-23, after the owner's PreCon Intelligence
   `--type-small-strong` name over a `--type-caption` line in `--text-quiet`); the report's theme switch (`.segmented`)
   beside it, hidden on a phone, where the device's setting is followed (the same `gv-theme` key as the app);
 - **the first screen**: an eyebrow with a pulsing `--success` dot, the title, its second half in
-  `--accent-text` underlined in `--brand-you` (the monogram's amber), the lead in `--type-lead`, large buttons,
+  `--accent-text` underlined in `--brand-you` (the mark's amber), the lead in `--type-lead`, large buttons,
   three counters in `--type-figure`, two soft blurred shapes (`--info-quiet`, `--warn-quiet`) behind it, and the
   example scan: a `--panel-background` window, slightly tilted, whose rows carry a language badge
   (TypeScript `--info`, JavaScript `--warn`, SQL `--success`, on their quiet backgrounds) and which turns into a
   report of tiles, the TypeScript share bar (`--share-*`) and the report's own badges;
 - **sections**: titles in `--type-display` (`--type-title` on a phone), the report tour (tabs styled like the theme
-  switch, then a panel in a `--radius-card` card), steps numbered in the monogram's colours, coverage cards with a
+  switch, then a panel in a `--radius-card` card), steps numbered in amber on night (`--step-number-*`, the old monogram's colours), coverage cards with a
   small coloured mark (the quiet info, success and warning pairs), the report's `.chip`s for frameworks, "Coming"
   items in a dashed `--outline` border with an info badge reading "Planned", the privacy flow (nodes on `--page`, a
   solid `--accent-text` line with a moving dot, a dashed `--outline` one) and the request section on `--quiet`;
@@ -138,12 +171,45 @@ Inside the app or the sample, which hand their theme to the viewer, the viewer h
 ## The owner portal (phase 6, step F)
 
 The portal (`/admin/`, `src/web/admin/admin.css`, docs/architecture.md §9) is served with `primitives.css`,
-`meaning.css`, `component.css`, `report.css` and the app's `app.css` before it, as one file (`/admin/admin.css`), with the
+`meaning.css`, `component.css`, `report.css`, the website's layer and the app's `app.css` before it, as one file (`/admin/admin.css`), with the
 fonts beside it (`/admin/fonts/`) and `theme.js`. It reuses the report's top bar, navigation, theme switch, sections,
-tiles, tables, badges, banners and folded detail, and the app's fields, buttons and message line; its own stylesheet only
+tiles, tables, badges, banners and folded detail, the website's line field and quiet text actions (Decline, Remove,
+"Rewrite the sign-in list now"), and the app's primary button and message line; its own stylesheet only
 spaces them (the message line, the tiles, the tables, the add form, the list of what removal does) and hides its
 navigation on a phone. Same rules as the app, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token
 it reads defined, layout changes only at 760. It adds no token.
+
+## The website's tokens (2026-12-17)
+
+After the owner's work on Ansam the night before ("search would be just a lower line and some other items will be not
+buttons but will be just like text that is less prominent ... tokenize them properly"), the website has its own layer:
+
+- **`web.css`**, the website's tokens, in three blocks in the layers' order: its primitives (`--web-*`: the soft focus
+  colour, light and dark; `--web-size-1440`; one quick timing and its easing), its meaning tokens (`--focus-soft`,
+  `--control-line`, `--icon-small`, `--layout-page-wide`, `--line-focus`, `--motion-quick`, since D-26
+  `--control-square` and `--type-step`, and since D-24 `--layout-feed`) and its component tokens (`--field-*`,
+  `--quiet-action-*`, `--control-focus-soft`, `--page-wide-max`, `--step-number-*`, `--feed-max-height`), each exactly
+  one meaning token.
+- **`src/web/controls.css`**, the parts every page shares, from those tokens only:
+  - **the line field** (`.line-field`, `.line-label`, `.line-box`, `.line-input`, `.line-icon`): the label above, a
+    bottom line in `--field-line` (`--outline`, 3:1 on the page, a card and the quiet ground) and no box; hovered, the
+    line turns `--text`; focused, it takes `--focus-ring` and a second pixel (`--line-focus`), the label and the icon
+    the accent. An icon may sit at the line's start (the link, the token, the email), hidden from screen readers;
+  - **the calm select** (`.line-select` around a `select.line-input`): the same line, the browser's arrow replaced by a
+    small caret; `.line-compact` for a select in a bar;
+  - **the quiet text action** (`.quiet-action`): a secondary action as text in `--text-quiet`, no border, no
+    background, `--text` and the hover tint on hover; on a `<summary>` it carries a caret;
+  - **the soft focus ring**: `:focus-visible` outlines in `--focus-soft`, the steel accent softened but still 3:1 or
+    more on the page, a card and the quiet ground, light and dark (`test/ui-tokens.test.ts`); keyboard focus only.
+
+Only the app, the public site and the portal load it (`src/web/build/styles.ts`), after `report.css` and before their
+own stylesheet. The command line's report and the viewer never do, so the report stays byte for byte the same. A token of the
+three layers counts as used when the report or this layer reads it (D-26: `--brand-ground`, `--size-34` and
+`--size-13`, which the landing page's step numbers still need after the monogram left the report). The colour change on hover and focus is the one
+motion it has (`--motion-quick`), and none for a reader who asks for reduced motion. `test/ui-tokens.test.ts` checks the
+blocks (raw values only among the `--web-*` primitives, each block reading only the one below or itself, nothing
+defined twice), that every token is used, that `controls.css` follows the app's rules, and the contrast of the new
+pairs.
 
 ## Fonts
 

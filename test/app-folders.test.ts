@@ -87,15 +87,21 @@ describe.skipIf(skipBrowser("the folder screen"))("the folder screen and the liv
     expect(await page.inputValue("#time-limit")).toBe(String(10 * 60_000));
     await page.selectOption("#time-limit", String(5 * 60_000));
 
-    // Hold the files, to see the feed while they are fetched.
+    // Let 40 files through, then hold the rest, to see the feed while they are fetched.
+    let blobs = 0;
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     app.inject = async (req) => {
-      if (req.path.includes("/git/blobs/")) await gate;
+      if (req.path.includes("/git/blobs/") && ++blobs > 40) await gate;
       return undefined;
     };
     await page.click("#go");
-    await page.waitForSelector('#feed li[data-state="fetching"]');
+    await page.waitForFunction(() => document.querySelectorAll('#feed li[data-state="done"]').length >= 40);
+    await page.waitForTimeout(600); // a drawing after the last
+    // The list follows its end: the newest lines, the files being fetched, are in view.
+    const scroll = await page.$eval("#feed", (e: any) => [e.scrollTop, e.clientHeight, e.scrollHeight]);
+    expect(scroll[2]).toBeGreaterThan(scroll[1]); // it does overflow
+    expect(scroll[0] + scroll[1]).toBeGreaterThanOrEqual(scroll[2] - 2);
     expect(await page.$$("#feed img")).toEqual([]);
     expect(await page.$$eval("#feed .app-feed-path", (els: any[]) => els.map((e) => e.textContent))).toContain(HOSTILE);
     expect(await page.textContent("#feed")).toContain("docs/"); // the left-out folder, marked skipped

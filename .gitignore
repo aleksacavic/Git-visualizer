@@ -4,3 +4,4 @@ node_modules/
 /src/server/headers.generated.js
 /worker/wrangler.toml
 .wrangler/
+.claude/

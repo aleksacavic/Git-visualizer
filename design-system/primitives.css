@@ -38,7 +38,7 @@
   --size-48: 48px; --size-56: 56px; --size-58: 58px; --size-92: 92px; --size-96: 96px; --size-164: 164px; --size-180: 180px; --size-260: 260px; --size-360: 360px; --size-720: 720px; --size-960: 960px;
   --size-999: 999px; --size-1180: 1180px;
   /* Line heights, weights and letter spacing of the type roles */
-  --leading-1: 1; --leading-1-05: 1.05; --leading-1-1: 1.1; --leading-1-12: 1.12; --leading-1-2: 1.2; --leading-1-25: 1.25; --leading-1-3: 1.3; --leading-1-4: 1.4; --leading-1-5: 1.5; --leading-1-6: 1.6;
+  --leading-1-05: 1.05; --leading-1-1: 1.1; --leading-1-12: 1.12; --leading-1-2: 1.2; --leading-1-25: 1.25; --leading-1-3: 1.3; --leading-1-4: 1.4; --leading-1-5: 1.5; --leading-1-6: 1.6;
   --weight-400: 400; --weight-500: 500; --weight-600: 600; --weight-700: 700;
   --em-0-04: 0.04em; --em-minus-0-015: -0.015em; --em-minus-0-02: -0.02em; --em-minus-0-025: -0.025em; --em-minus-0-03: -0.03em;
   /* Font stacks: the four fonts above, then the system's */

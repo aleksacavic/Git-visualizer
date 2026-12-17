@@ -1,0 +1,75 @@
+/* The website's layer of tokens (design-system/README.md, "The website's tokens"): what the app, the public site and
+ * the owner portal add on top of the three layers, after the owner's Ansam work (2026-12-17): fields drawn as a line,
+ * quiet text actions in place of heavy buttons, a soft focus ring, calm selects, and a wider app page.
+ *
+ * Loaded only by the website's pages (src/web/build/styles.ts), never by the command line's report or the viewer, so
+ * the offline report stays byte for byte the same. Three blocks, in the layers' order, under the same rules
+ * (test/ui-tokens.test.ts):
+ *   1. primitives of the website (--web-*): raw values only, read only by block 2;
+ *   2. meaning: what a value is for, only as var() of a primitive or a meaning token (and zero);
+ *   3. component: what each part uses, each exactly one meaning token. src/web/controls.css draws the parts.
+ */
+
+:root {
+  /* The steel accent, softened for the focus ring: still 3:1 or more on the page, a card and the quiet ground */
+  --web-focus-soft-light: rgba(42,79,134,.7); --web-focus-soft-dark: rgba(158,189,235,.55);
+  --web-focus-soft: var(--web-focus-soft-light);
+  /* The app page's width at most, on a large screen */
+  --web-size-1440: 1440px;
+  /* The one quick change a field makes when it is hovered or focused */
+  --web-time-150: 150ms; --web-ease: ease;
+}
+
+:root[data-scheme="dark"] {
+  --web-focus-soft: var(--web-focus-soft-dark);
+}
+
+:root {
+  --focus-soft: var(--web-focus-soft);                 /* a focus ring for keyboard use, lighter than --focus-ring */
+  --control-line: var(--size-44);                      /* a field drawn as a line: its height */
+  --icon-small: var(--size-18);                        /* an icon at the start of a field */
+  --layout-page-wide: var(--web-size-1440);            /* the app page's width at most */
+  --line-focus: 0 var(--line-width) 0 var(--focus-ring); /* the second pixel of a focused field's line */
+  --motion-quick: var(--web-time-150) var(--web-ease); /* a colour change on hover or focus; none for reduced motion */
+  --control-square: var(--size-34);                    /* the site's small squares: a step's number, the close */
+  --type-step: var(--weight-700) var(--size-13) var(--font-display); /* a step's number on the landing page */
+  --layout-feed: var(--size-360);                      /* the app's live feed of files: its height at most (D-24) */
+}
+
+:root {
+  /* A field drawn as a line: the label above, a bottom line, no box */
+  --field-height: var(--control-line);
+  --field-line: var(--outline);
+  --field-line-hover: var(--text);
+  --field-line-focus: var(--focus-ring);
+  --field-line-focus-shadow: var(--line-focus);
+  --field-line-width: var(--line-width);
+  --field-label: var(--text-quiet);
+  --field-label-focus: var(--accent-text);
+  --field-placeholder: var(--text-quiet);
+  --field-icon: var(--text-quiet);
+  --field-icon-focus: var(--accent-text);
+  --field-icon-size: var(--icon-small);
+  --field-transition: var(--motion-quick);
+
+  /* A quiet text action: a secondary action as text, not a button */
+  --quiet-action-label: var(--text-quiet);
+  --quiet-action-label-hover: var(--text);
+  --quiet-action-height: var(--control-compact);
+  --quiet-action-hover: var(--state-layer-hover);
+
+  /* The soft focus ring of the website's controls */
+  --control-focus-soft: var(--focus-soft);
+
+  /* The app page on a large screen */
+  --page-wide-max: var(--layout-page-wide);
+
+  /* The app's live feed of files, scrolling past this height (D-24) */
+  --feed-max-height: var(--layout-feed);
+
+  /* A step's number on the landing page: amber on night, as the old "ug" monogram was (D-26) */
+  --step-number-size: var(--control-square);
+  --step-number-background: var(--brand-ground);
+  --step-number-label: var(--brand-you);
+  --step-number-type: var(--type-step);
+}

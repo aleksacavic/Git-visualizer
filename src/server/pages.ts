@@ -2,7 +2,8 @@
 // an active grant, and the answer to the access-request form. Fixed text only: nothing from a request is ever put
 // into them. Styled by the public site's stylesheet (/site/site.css), under the site's CSP, with the site's footer
 // (the source code and the third-party notices, audit P6-12).
-import { SITE_FOOTER } from "./links.ts";
+import { ICON_LINKS, SITE_FOOTER } from "./links.ts";
+import { MARK } from "../report/mark.ts";
 
 function page(title: string, body: string): string {
   return `<!DOCTYPE html>
@@ -12,11 +13,12 @@ function page(title: string, body: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${title} · UnderGit</title>
+${ICON_LINKS}
 <script src="/site/theme.js"></script>
 <link rel="stylesheet" href="/site/site.css">
 </head>
 <body>
-<header class="top-bar"><div class="top-bar-inner"><a class="site-home" href="/"><span class="monogram" aria-hidden="true">ug</span><span class="top-title">UnderGit</span></a></div></header>
+<header class="top-bar"><div class="top-bar-inner"><a class="site-home" href="/">${MARK}<span class="top-title">UnderGit</span></a></div></header>
 <main class="main site-main">
 <section class="section"><div class="section-head"><h1 class="site-title">${title}</h1></div>
 ${body}

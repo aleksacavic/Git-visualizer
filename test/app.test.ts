@@ -14,7 +14,7 @@ import { FIXTURES, makeRepo, readTree, type Repo } from "./helpers/repo.ts";
 const HOSTILE = `<img src=x onerror="globalThis.pwned=1"> first version`;
 
 // Code passed to evaluate runs in the browser; the project is typed for Node, without the DOM library.
-declare const document: any, location: any, navigator: any, localStorage: any, innerWidth: number;
+declare const document: any, location: any, navigator: any, localStorage: any, innerWidth: number, getComputedStyle: any;
 
 describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its production headers", () => {
   const app = new AppSite();
@@ -100,7 +100,7 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     expect(new URL(page.url()).hash).toBe("#files");
     // The app hands its theme over, so the viewer doesn't repeat the app's logo and theme switch; its tabs and search
     // stay. The app's theme reaches the viewer; the viewer's (hidden) switch still reaches the app.
-    await frame.waitForSelector(".viewer-bar .monogram", { state: "hidden" });
+    await frame.waitForSelector(".viewer-bar .mark", { state: "hidden" });
     expect(await frame.isVisible('.viewer-bar [data-theme-choice="light"]')).toBe(false);
     expect(await frame.isVisible("#tab-map")).toBe(true);
     expect(await frame.isVisible(".search-input")).toBe(true);
@@ -257,6 +257,48 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
       app.api = { me: "ok", usage: "ok" };
       await context.close();
     }
+  });
+
+  // The owner (2026-12-17): the scan card is "a bit narrow ... Should be filling up the space on screen", and its
+  // fields should be "just a line where you type it in".
+  it("draws the scan form wide, in two columns on a computer and one on a phone, with line fields", async () => {
+    const layout = async (width: number) => {
+      // Reduced motion: the line changes colour at once (no transition), so it can be read straight after focus.
+      const context = await app.context({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      const { page, console } = await app.page(context);
+      await page.waitForSelector("#home:not([hidden])");
+      const box = async (sel: string) => (await page.$(sel)).boundingBox();
+      const form = await box("#connect-form"), field = await box("#link"), aside = await box(".app-connect-aside");
+      const line = await page.evaluate(() => {
+        const s = getComputedStyle(document.querySelector("#link"));
+        return [s.borderTopWidth, s.borderLeftWidth, s.borderBottomWidth, s.backgroundColor];
+      });
+      await page.focus("#link");
+      const focused = await page.evaluate(() => {
+        const s = getComputedStyle(document.querySelector("#link"));
+        const probe = document.createElement("i");
+        probe.style.color = "var(--focus-ring)"; // through the CSSOM, which the page's CSP allows
+        document.body.append(probe);
+        const ring = getComputedStyle(probe).color;
+        probe.remove();
+        return { line: s.borderBottomColor, shadow: s.boxShadow, ring, moves: s.transitionDuration };
+      });
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+      await context.close();
+      return { form, field, aside, line, focused, wide, console };
+    };
+    const desk = await layout(1440);
+    expect(desk.form.width).toBeGreaterThan(1000); // wider than the reading width (720) it was held to
+    expect(desk.aside.x).toBeGreaterThan(desk.field.x + desk.field.width); // the token's help beside the fields
+    expect(desk.line).toEqual(["0px", "0px", "1px", "rgba(0, 0, 0, 0)"]);
+    expect(desk.focused.line).toBe(desk.focused.ring); // focused, the line takes the focus colour
+    expect(desk.focused.shadow).toContain(desk.focused.ring); // and thickens to two pixels
+    expect(desk.focused.moves).toBe("0s"); // nothing moves for a reader who asks for reduced motion
+    expect(desk.console).toEqual([]);
+    const phone = await layout(390);
+    expect(phone.aside.y).toBeGreaterThan(phone.field.y + phone.field.height); // one column: the help below
+    expect(phone.wide).toBe(true);
+    expect(phone.console).toEqual([]);
   });
 
   it("fits a phone's width, light and dark, without sideways scrolling", async () => {

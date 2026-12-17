@@ -6,7 +6,8 @@
 import { compareSnapshots } from "../../core/compare/compare.ts";
 import { DEFAULT_LARGE_FILE_LINES, withLargeFileThreshold } from "../../core/analyse/rules.ts";
 import type { Finding, Snapshot } from "../../core/schema.ts";
-import { html, type Html } from "../../report/html.ts";
+import { html, trusted, type Html } from "../../report/html.ts";
+import { MARK } from "../../report/mark.ts";
 import { reportParts } from "../../report/draw-report.ts";
 import { compareParts } from "../../report/draw-compare.ts";
 import { buildMap, type MapGeometry, type MapModel } from "../../report/draw-map.ts";
@@ -201,7 +202,7 @@ export class View {
 
   private bar(title: string, searchable: boolean): Html {
     const tabs = this.tabs() as readonly Tab[];
-    return html`<header class="top-bar viewer-bar"><div class="top-bar-inner"><span class="monogram" aria-hidden="true">ug</span><span class="top-title">${title}</span><div class="tabs" role="tablist" aria-label="Report">${tabs.map((t) => html`<button type="button" role="tab" class="tab" id="tab-${t}" data-tab="${t}">${TAB_WORD[t]}</button>`)}</div>${searchable ? html`<div class="search"><input type="search" class="search-input" placeholder="Search" aria-label="Search files, tables, functions and findings" autocomplete="off" spellcheck="false"><div class="search-results" role="list" hidden></div></div>` : ""}<div class="segmented" role="group" aria-label="Theme"><button type="button" data-theme-choice="system">Auto</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button></div></div></header>`;
+    return html`<header class="top-bar viewer-bar"><div class="top-bar-inner">${trusted(MARK)}<span class="top-title">${title}</span><div class="tabs" role="tablist" aria-label="Report">${tabs.map((t) => html`<button type="button" role="tab" class="tab" id="tab-${t}" data-tab="${t}">${TAB_WORD[t]}</button>`)}</div>${searchable ? html`<div class="search"><input type="search" class="search-input" placeholder="Search" aria-label="Search files, tables, functions and findings" autocomplete="off" spellcheck="false"><div class="search-results" role="list" hidden></div></div>` : ""}<div class="segmented" role="group" aria-label="Theme"><button type="button" data-theme-choice="system">Auto</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button></div></div></header>`;
   }
 
   /** Each section folds under its heading, which shows its count; a table longer than LONG_TABLE rows starts closed. */
