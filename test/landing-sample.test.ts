@@ -1,13 +1,14 @@
-// The landing page's sample scan and what the page says about it, in Node (D-34; Codex review 6 round 3): the scan
-// reads only the sample's own regular files (BR-17), every count says what it counts (BR-21, BR-22), the table under
-// the graph holds every line's evidence and the finding (BR-24), repository text survives the page's assembly
-// exactly (BR-26), a table's RLS tone is the report's own (BR-29), and the landing page's words are true (BR-30).
-// Round 4: calls that share a source line go to their own tables and are each counted (BR-38).
-import { afterAll, describe, expect, it } from "vitest";
-import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { spawnSync, execFileSync } from "node:child_process";
+// The landing page's sample scan and what the page says about it, in Node (D-34; Codex review 6 round 3): every count
+// says what it counts (BR-21, BR-22), the table under the graph holds every line's evidence and the finding (BR-24),
+// repository text survives the page's assembly exactly (BR-26), a table's RLS tone is the report's own (BR-29), and the
+// landing page's words are true (BR-30). Round 4: calls that share a source line go to their own tables and are each
+// counted (BR-38). The sample's source (the committed module, never the folder; BR-17, BR-46):
+// landing-sample-source.test.ts. Variants of the sample are made in memory, from that module.
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SAMPLE_REPO, sampleSnapshot, scanSample, showcase, type Showcase } from "../src/web/build/landing-sample.ts";
+import { sampleSnapshot, scanSample, showcase, type Showcase } from "../src/web/build/landing-sample.ts";
+import { SAMPLE_FILES } from "../src/web/build/sample-files.ts";
 import { heroGraph } from "../src/web/build/landing-graph.ts";
 import { reportOf } from "../src/web/viewer/map-lines.ts";
 import { tourArt } from "../src/web/build/landing-art.ts";
@@ -15,63 +16,20 @@ import { fillLanding } from "../src/web/build/site.ts";
 import { compareSnapshots, filesChanged } from "../src/core/compare/compare.ts";
 import { rlsLabel } from "../src/report/labels.ts";
 import type { Snapshot } from "../src/core/schema.ts";
-import { tempDir } from "./helpers/repo.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const LANDING = readFileSync(join(ROOT, "site", "pages", "landing.html"), "utf8");
 const g = showcase();
-const temps: string[] = [];
-afterAll(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-
-/** A copy of the sample, with an external folder beside it holding a migration the scan must never read. */
-function copySample() {
-  const dir = tempDir("undergit-sample-");
-  temps.push(dir);
-  const repo = join(dir, "repo"), outside = join(dir, "outside");
-  cpSync(SAMPLE_REPO, repo, { recursive: true });
-  mkdirSync(outside);
-  writeFileSync(join(outside, "leak.sql"), "create table public.outside_sentinel (id int);\nalter table public.outside_sentinel enable row level security;\n");
-  return { dir, repo, outside };
-}
-const leaked = (s: Snapshot) => JSON.stringify(s).includes("outside_sentinel");
+/** The sample with `more` files added or replaced, scanned in memory. */
+const variant = (more: Record<string, string>) => scanSample({ ...SAMPLE_FILES, ...more });
 const decode = (t: string) => t.replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)));
 
-describe("the sample scan reads only the sample's own files (BR-17)", () => {
-  it("refuses a file symlink to a migration outside the sample", () => {
-    const { repo, outside } = copySample();
-    symlinkSync(join(outside, "leak.sql"), join(repo, "supabase", "migrations", "20260399000000_leak.sql"));
-    let s: Snapshot | null = null;
-    expect(() => (s = scanSample(repo))).toThrow(/symlink.*supabase\/migrations\/20260399000000_leak\.sql/);
-    expect(s === null || !leaked(s)).toBe(true);
-  });
-
-  it("refuses a folder symlink to a folder outside the sample", () => {
-    const { repo, outside } = copySample();
-    symlinkSync(outside, join(repo, "supabase", "migrations", "more"));
-    expect(() => scanSample(repo)).toThrow(/symlink.*supabase\/migrations\/more/);
-  });
-
-  it("refuses a sample folder that is itself a symlink", () => {
-    const { dir, repo } = copySample();
-    symlinkSync(repo, join(dir, "linked"));
-    expect(() => scanSample(join(dir, "linked"))).toThrow(/symlink/);
-  });
-
-  it("refuses what is neither a file nor a folder, without waiting on it", () => {
-    const { repo } = copySample();
-    execFileSync("mkfifo", [join(repo, "supabase", "migrations", "pipe.sql")]);
-    // In a child process: reading a FIFO with no writer would wait for ever.
-    const code = `import { scanSample } from ${JSON.stringify(join(ROOT, "src/web/build/landing-sample.ts"))};\ntry { scanSample(${JSON.stringify(repo)}); console.log("read"); } catch (e) { console.log(String(e.message)); }`;
-    const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 20_000 });
-    expect(r.signal, "the scan waited on the FIFO").toBeNull();
-    expect(r.stdout).toMatch(/neither a file nor a folder.*pipe\.sql/);
-  });
-
-  it("still reads the sample as it is, and a copy of it the same way", () => {
+describe("the sample scan is repeatable", () => {
+  it("makes the same snapshot each time, and the same from a copy of its files", () => {
     const a = scanSample(), b = scanSample();
     expect(a).not.toBe(b);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
-    expect(JSON.stringify(scanSample(copySample().repo))).toBe(JSON.stringify(a));
+    expect(JSON.stringify(scanSample({ ...SAMPLE_FILES }))).toBe(JSON.stringify(a));
     expect(heroGraph(showcase(a)).figure.text).toBe(heroGraph(showcase(b)).figure.text);
   });
 });
@@ -105,11 +63,7 @@ describe("every count says what it counts (BR-21, BR-22)", () => {
 
 describe("a shared source line's calls go to their own tables, each counted (BR-38)", () => {
   /** The sample, with one line that inserts into and selects from invoices and updates payments. */
-  const shared = () => {
-    const { repo } = copySample();
-    writeFileSync(join(repo, "apps", "api", "src", "routes", "refunds.server.ts"), 'import { db } from "../lib/db.server";\nexport const refund = (id: string) => Promise.all([db.from("invoices").insert({ id }), db.from("invoices").select("id"), db.from("payments").update({ id })]);\n');
-    return scanSample(repo);
-  };
+  const shared = () => variant({ "apps/api/src/routes/refunds.server.ts": 'import { db } from "../lib/db.server";\nexport const refund = (id: string) => Promise.all([db.from("invoices").insert({ id }), db.from("invoices").select("id"), db.from("payments").update({ id })]);\n' });
   const lineOf = (x: Showcase, to: string) => x.data.lines[x.edges.findIndex((e) => x.nodes[e.from]!.label === "api/routes" && x.nodes[e.to]!.label === to)]!;
 
   it("gives each table only its own operations, and counts both invoice calls", () => {
@@ -191,9 +145,7 @@ describe("a table's RLS tone is the report's own (BR-29)", () => {
   });
 
   it("marks a table whose migration turns RLS off as failing, as the scan does", () => {
-    const { repo } = copySample();
-    writeFileSync(join(repo, "supabase", "migrations", "20260305000000_off.sql"), "alter table public.invoices disable row level security;\n");
-    const s = scanSample(repo);
+    const s = variant({ "supabase/migrations/20260305000000_off.sql": "alter table public.invoices disable row level security;\n" });
     const table = s.facts.find((f) => f.kind === "supabase.table" && f.data.name === "invoices")!;
     expect(table.kind === "supabase.table" && table.data.rls.enabled).toBe("no");
     expect(showcase(s).nodes.find((n) => n.id === "supabase:supabase.table:public.invoices")!.tone).toBe("fail");
@@ -229,3 +181,54 @@ describe("the Code panel describes the Code view, and sends the inventory to Fil
   });
 });
 
+
+/** What the readout says of the line from the box labelled `from` to the one labelled `to`, its evidence, and its row in the table. */
+const lineOf = (x: Showcase, from: string, to: string, kind = "imports") => {
+  const k = x.edges.findIndex((e) => x.nodes[e.from]!.label === from && x.nodes[e.to]!.label === to && e.kind === kind);
+  expect(k, `${from} → ${to}`).toBeGreaterThanOrEqual(0);
+  const table = /<table[\s\S]*?<\/table>/.exec(heroGraph(x).figure.text)![0];
+  return { edge: x.edges[k]!, said: x.data.lines[k]!, row: table.split("<tr>").filter((r) => r.startsWith("<td>"))[k]! };
+};
+
+describe("each arrow's evidence is its own direction's (BR-48)", () => {
+  it("gives each of two opposite import arrows between the same boxes only its own import", () => {
+    // Shared code that imports the API's routes back: format.ts, which api/routes imports, imports invoices.server.ts.
+    const format = "packages/billing/src/money/format.ts";
+    const x = showcase(variant({ [format]: `import { invoices } from "../../../../apps/api/src/routes/invoices.server";\n${SAMPLE_FILES[format]}` }));
+    const there = lineOf(x, "api/routes", "billing/money"), back = lineOf(x, "billing/money", "api/routes");
+    expect(there.edge.count).toBe(1);
+    expect(back.edge.count).toBe(1);
+    expect(there.said).toBe("api/routes → billing/money · 1 place · imports format.ts in invoices.server.ts:5");
+    expect(back.said).toBe("billing/money → api/routes · 1 place · imports invoices.server.ts in format.ts:1");
+    expect(there.row).toContain("apps/api/src/routes/invoices.server.ts:5");
+    expect(there.row).not.toContain("format.ts:1");
+    expect(back.row).toContain("packages/billing/src/money/format.ts:1");
+    expect(back.row).not.toContain("invoices.server.ts:5");
+  });
+});
+
+describe("a place-based readout counts each place once, and keeps every target (BR-49)", () => {
+  it("says 1 place for two imports on one source line into the same box, naming both files", () => {
+    const x = showcase(variant({ "apps/api/src/jobs/both.server.ts": 'import { formatMoney } from "@acme/billing/money/format"; import { taxOf } from "@acme/billing/money/tax";\nexport const both = [formatMoney, taxOf];\n' }));
+    const l = lineOf(x, "api/jobs", "billing/money");
+    expect(l.edge.count).toBe(2);
+    expect(l.said).toMatch(/^api\/jobs → billing\/money · 1 place · /);
+    expect(l.said).toContain("format.ts");
+    expect(l.said).toContain("tax.ts");
+    expect(l.said.match(/both\.server\.ts:1/g)).toHaveLength(1);
+    // The table keeps both imports at that place.
+    expect(l.row).toMatch(/format\.ts[^<]*tax\.ts|tax\.ts[^<]*format\.ts/);
+    expect(l.row.match(/<code>apps\/api\/src\/jobs\/both\.server\.ts:1<\/code>/g)).toHaveLength(1);
+  });
+
+  it("counts two places with the same file name in different folders as two: places are told apart by their full paths", () => {
+    const x = showcase(variant({
+      "apps/api/src/jobs/a/index.server.ts": 'import { formatMoney } from "@acme/billing/money/format";\nexport const a = formatMoney;\n',
+      "apps/api/src/jobs/b/index.server.ts": 'import { formatMoney } from "@acme/billing/money/format";\nexport const b = formatMoney;\n',
+    }));
+    const l = lineOf(x, "api/jobs", "billing/money");
+    expect(l.edge.count).toBe(2);
+    expect(l.said).toBe("api/jobs → billing/money · 2 places · imports format.ts in index.server.ts:1, index.server.ts:1");
+    expect(l.edge.evidence.map((v) => v.at)).toEqual(["apps/api/src/jobs/a/index.server.ts:1", "apps/api/src/jobs/b/index.server.ts:1"]);
+  });
+});

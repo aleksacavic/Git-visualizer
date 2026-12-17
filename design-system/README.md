@@ -30,8 +30,10 @@ Costing-model's test of the same name):
   The one exception is the logo's amber dot (below, "The mark").
 - Dark mode is written once: `theme.js` sets `data-scheme` on `<html>` before first paint, and the palette switches on
   that alone. The layout changes at two widths only: 760 (a phone) and 1100. The landing page's graph alone also
-  switches drawing at 1360 (Codex BR-40: below it the wide drawing's labels would fall under 11 px); that is the
-  graph's own switch, in `site/site-hero.css` only, checked against `NARROW` in `site/hero-motion.ts`.
+  switches drawing at 1360 (Codex BR-40), a conservative cutoff with some room to spare: the wide drawing's box names
+  would already reach about 11.03 px at 1340 × 900 (a 17 px scrollbar and 32 px of gutters assumed), and are about
+  11.2 px at 1361, so the switch sits a little above where they would fall under 11 px. It is the graph's own switch,
+  in `site/site-hero.css` only, checked against `NARROW` in `site/hero-motion.ts`.
 
 `theme.js` is Costing-model's, with its storage key renamed (`gv-theme`), its global renamed to `window.gvTheme`, and
 the accent choice removed: the report has one accent, steel.

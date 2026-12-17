@@ -52,6 +52,13 @@ It analyses a synthetic repository shaped like the owner's (2,800 files, 40 MB) 
 heap, with and without Supabase calls in every file, and fails if either run doesn't complete (D-32). Run it after any
 change to the analysis.
 
+The website's landing page scans its sample app (`site/sample-repo/`) from a committed copy, never from the folder
+itself. After editing the sample, write the copy again and commit it with the change (a test fails until you do):
+
+```bash
+npm run sample:bundle   # writes src/web/build/sample-files.ts; read its diff
+```
+
 ## Licence
 
 UnderGit is free software under the GNU Affero General Public License, version 3 only (`LICENSE`). The website's

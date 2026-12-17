@@ -201,6 +201,31 @@ describe.skipIf(skipBrowser("the landing page's graph, access and motion"))("the
     await context.close();
   });
 
+  it("keeps a box that already has focus at full strength when a sweep starts, as reduced motion is turned off (BR-50)", async () => {
+    const { context, page, console } = await open({ reducedMotion: "reduce" });
+    const last = Math.max(...g.nodes.map((n) => n.tier));
+    const target = g.nodes.findIndex((n) => n.tier === last);
+    const node = `#hg g.g-node[data-node="${target}"]`;
+    await page.focus('#hero-map .site-legend-item[data-kind="invokes"]');
+    for (let i = 0; i < 40 && (await page.evaluate(() => document.activeElement?.getAttribute("data-node"))) !== String(target); i++) await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("data-node"))).toBe(String(target));
+    // Motion allowed again while focus stays put: the sweep starts.
+    await page.evaluate(() => void ((window as any).changed = new Promise((r) => window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", r, { once: true }))));
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => (window as any).changed);
+    await page.waitForFunction(() => document.querySelector("#hg")?.classList.contains("is-scanning"));
+    await page.evaluate(() => document.getAnimations().forEach((a: any) => a.pause())); // held at its start
+    const s = await page.evaluate((sel: string) => {
+      const n = document.querySelector(sel), ring = n.querySelector(".g-focus");
+      const others = [...document.querySelectorAll("#hg g.g-node")].filter((m: any) => m !== n && m.getAttribute("data-tier") === n.getAttribute("data-tier"));
+      return { focused: document.activeElement === n, visible: n.matches(":focus-visible"), opacity: getComputedStyle(n).opacity, ring: getComputedStyle(ring).stroke, sweep: others.some((m: any) => getComputedStyle(m).opacity !== "1") };
+    }, node);
+    expect(s).toMatchObject({ focused: true, visible: true, opacity: "1", sweep: true });
+    expect(s.ring).not.toBe("none");
+    expect(console).toEqual([]);
+    await context.close();
+  });
+
   // Tablets (BR-28), just above the old switch at 1100, either side of the new one, short desktop windows and wide
   // ones (round 4, BR-40): the drawing is chosen by the scale it would be drawn at, in both dimensions.
   for (const [w, h] of [[768, 1024], [1024, 768], [1101, 1024], [1280, 720], [1360, 900], [1361, 768], [1440, 900], [1440, 700], [1600, 900], [1920, 1080]] as const)

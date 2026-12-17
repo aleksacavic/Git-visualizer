@@ -14,13 +14,14 @@ export type Rate = { limit: number | null; remaining: number | null; resetAt: nu
 
 /**
  * What a job's clients share: GitHub's rate headers as last seen, the window (reset) the count in them is from (Codex
- * BR-37: the newest reset seen can be newer than the count, when an answer brought a reset and no count), when the
- * requests of the last second started (the pace), how many requests are out without an answer, how many have started
- * (each request's number), the requests that ended without a count (each kept as the number the next request to start
- * would have), and who waits for an answer.
+ * BR-37: the newest reset seen can be newer than the count, when an answer brought a reset and no count), the number
+ * of the first request started after the newest reset was seen (BR-47: a request from then on is in that window or a
+ * later one), when the requests of the last second started (the pace), how many requests are out without an answer,
+ * how many have started (each request's number), the requests that ended without a count (each kept as the number the
+ * next request to start would have), and who waits for an answer.
  */
-export type Shared = { rate: Rate; countWindow: number | null; starts: number[]; out: number; started: number; uncounted: number[]; waiting: (() => void)[] };
-export const newShared = (): Shared => ({ rate: { limit: null, remaining: null, resetAt: null }, countWindow: null, starts: [], out: 0, started: 0, uncounted: [], waiting: [] });
+export type Shared = { rate: Rate; countWindow: number | null; windowFrom: number; starts: number[]; out: number; started: number; uncounted: number[]; waiting: (() => void)[] };
+export const newShared = (): Shared => ({ rate: { limit: null, remaining: null, resetAt: null }, countWindow: null, windowFrom: 0, starts: [], out: 0, started: 0, uncounted: [], waiting: [] });
 
 /** What GitHub's latest count leaves once the requests that ended without a count are taken off; null if it never said. */
 export function leftOf(s: Shared): number | null {
@@ -68,12 +69,16 @@ export const hasCount = (h: Headers) => whole(h.get("x-ratelimit-remaining")) !=
 
 /**
  * Reads the rate headers of the answer to request number `id`. Answers in flight together arrive in any order, so a
- * count raises what was seen only on positive evidence of a newer window: a reset later than the window the count
- * seen is from (Codex review 6 rounds 3 and 4, BR-18 and BR-37). That window is tracked apart from the newest reset
- * seen, so an answer with a newer reset and no count doesn't tie the old count to the new hour: the new hour's first
- * count replaces it, in whichever order the two arrive. Within the count's window, or with no reset to say which window
- * it is (taken as the newest seen), the lowest count is the truth; a count from an older window than the newest seen is
- * ignored, and the window never moves back.
+ * count raises what was seen only on positive evidence of a newer window than the stored count's own (Codex review 6
+ * rounds 3 to 5, BR-18, BR-37, BR-47). The window a count is from: its own reset; without one, the newest reset seen
+ * if its request started after that reset was seen (it can't be from an hour already over); else it can't be placed,
+ * and is never tied to a window. So an answer with a newer reset and no count doesn't tie the old count to the new
+ * hour, and neither does a count without a reset: the new hour's first placed count replaces the old one, in
+ * whichever order they arrive. Within the count's window, or before any window is known, the lowest count is the
+ * truth. A count that can't be placed lowers only an old count still waiting for its new hour; once the newest hour
+ * has a count of its own, it may be from the hour before, so it is left out, and its request stays counted (as one
+ * that ended without a count, BR-3) until a later request's count includes it. A count from an older window than the
+ * newest seen is ignored, and the window never moves back.
  */
 export function observe(s: Shared, id: number, h: Headers): void {
   const limit = whole(h.get("x-ratelimit-limit"));
@@ -82,15 +87,22 @@ export function observe(s: Shared, id: number, h: Headers): void {
   const rate = s.rate;
   if (reset !== null && rate.resetAt !== null && reset < rate.resetAt) return; // an hour already over says nothing about this one
   if (limit !== null) rate.limit = limit;
-  if (reset !== null && (rate.resetAt === null || reset > rate.resetAt)) rate.resetAt = reset;
-  if (remaining !== null) {
-    // Newer only against the count's own known window: before any reset, a count is only ever lowered.
-    const newer = reset !== null && s.countWindow !== null && reset > s.countWindow;
-    rate.remaining = newer || rate.remaining === null ? remaining : Math.min(rate.remaining, remaining);
-    s.countWindow = reset ?? rate.resetAt;
-    // A request started after one that ended without a count: its count includes that one.
-    s.uncounted = s.uncounted.filter((after) => after > id);
+  if (reset !== null && (rate.resetAt === null || reset > rate.resetAt)) {
+    rate.resetAt = reset;
+    s.windowFrom = s.started; // requests started from now on are in this hour or a later one
   }
+  if (remaining === null) return;
+  const hour = reset ?? (rate.resetAt !== null && id >= s.windowFrom ? rate.resetAt : null);
+  if (hour === null && rate.resetAt !== null && s.countWindow === rate.resetAt) {
+    s.uncounted.push(s.started); // may have cost one this hour: counted until a later request's count includes it
+    return;
+  }
+  // Newer only against the count's own known window: before any reset, a count is only ever lowered.
+  const newer = hour !== null && s.countWindow !== null && hour > s.countWindow;
+  rate.remaining = newer || rate.remaining === null ? remaining : Math.min(rate.remaining, remaining);
+  if (hour !== null) s.countWindow = hour;
+  // A request started after one that ended without a count: its count includes that one.
+  s.uncounted = s.uncounted.filter((after) => after > id);
 }
 
 export function whole(v: string | null): number | null {

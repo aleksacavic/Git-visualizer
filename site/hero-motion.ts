@@ -1,7 +1,8 @@
 // The landing page graph's motion (D-34), only for a reader who hasn't asked for reduced motion (hero.ts checks):
 // - the scan: a beam sweeps across the drawing, from the screens to the database (down the rows on a phone); each tier
-//   lights as it passes, its boxes come up (at once, if the keyboard reaches one first: BR-41), the lines leaving it
-//   draw themselves to their heads; the graph ends on its finding, under its box;
+//   lights as it passes, its boxes come up (at once, if the keyboard reaches one first: BR-41; a box that has focus
+//   as the sweep starts isn't dimmed at all: BR-50), the lines leaving it draw themselves to their heads; the graph
+//   ends on its finding, under its box;
 // - then the pulses: a short light travels each line its way, tier after tier, so the app's requests are seen flowing
 //   from the screens through the server to the database, again and again.
 // Everything is the Web Animations API, paused while the drawing is off screen or the tab is hidden, and only the
@@ -53,6 +54,9 @@ function scan(svg: SVGSVGElement, axis: Axis, length: number, z: Sizes): Promise
     void a.finished.then(() => tier.classList.add("is-scanned"), () => undefined);
   }
   for (const n of svg.querySelectorAll<SVGGElement>("g.g-node")) {
+    // A box that already has the keyboard's focus when the sweep starts (reduced motion just turned off) isn't
+    // revealed: it stays whole, its ring at full strength (Codex BR-50).
+    if (n.matches(":focus")) continue;
     const box = n.querySelector<SVGGraphicsElement>(".g-box")!.getBBox() as DOMRect;
     const a = n.animate([{ opacity: 0.15, transform: axis.move(-z.rise) }, { opacity: 1, transform: axis.move(0) }], { duration: MS.rise, delay: at(axis.pos(box)), easing: EASE, fill: "backwards" });
     all.push(a);

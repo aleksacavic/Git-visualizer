@@ -7,43 +7,34 @@
 // make. From it the build draws the graph (landing-graph.ts) and hands the hero's script what it says about each box
 // and line (site/hero-data.ts), every text set as text.
 // Deterministic: the files are sorted and the scan's time and commit are fixed, so the page is the same on every build.
-// Read as a scan reads a repository (AGENTS.md: following a symlink out of the scan root is P0; Codex BR-17, BR-34): a
-// symlink anywhere, the sample's own folder included, or anything that is neither a file nor a folder stops the build,
-// and each file is read anchored to what the walk found (src/node/anchored.ts): a folder swapped for a symlink, or a
-// file swapped for another, after the walk is refused before a byte of it is read, and a FIFO is never waited on.
-import { join, resolve } from "node:path";
+// Immutable (Codex BR-17, BR-34, BR-46): the build never opens the sample's folder. It scans the committed module
+// sample-files.ts, every file's path and text, made from the folder by sample-bundle.ts (`npm run sample:bundle`) and
+// checked against it by a test, so no symlink, swapped folder or change made during a build can reach the page.
 import type { Finding, Snapshot } from "../../core/schema.ts";
 import { analyse, DEFAULTS } from "../../core/analyse/analyse.ts";
 import { NO_OUTSIDE, type GatheredFile } from "../../core/analyse/gather.ts";
 import { blobId } from "../../core/analyse/content.ts";
 import { TIERS, TIER_INDEX, buildMap, type EdgeKind, type MapModel, type Node as MapNode } from "../../report/draw-map.ts";
 import { plural } from "../../report/labels.ts";
-import { reportOf, linesOf } from "../viewer/map-lines.ts";
-import { readAnchored, walkAnchored } from "../../node/anchored.ts";
+import { reportOf } from "../viewer/map-lines.ts";
+import { SAMPLE_FILES } from "./sample-files.ts";
 import type { HeroData } from "../../../site/hero-data.ts";
 
-const ROOT = resolve(import.meta.dirname, "..", "..", "..");
-/** The sample repository: UnderGit's own files, read only, never run. */
-export const SAMPLE_REPO = join(ROOT, "site", "sample-repo");
 export const SAMPLE_NAME = "acme-billing";
-
-/** Test seams: called after the walk, and just before each file is opened, its folders checked (BR-34's races). */
-export type SampleHooks = { afterWalk?: () => void; beforeOpen?: (path: string) => void };
 
 let cached: Snapshot | null = null;
 
 /** The sample's snapshot, scanned once per build. */
 export const sampleSnapshot = (): Snapshot => (cached ??= scanSample());
 
-/** A scan of the sample (or of `dir`, for the tests): its files, read as one repository by the core's analysis. */
-export function scanSample(dir: string = SAMPLE_REPO, hooks: SampleHooks = {}): Snapshot {
-  const walked = walkAnchored(dir, "The sample");
-  hooks.afterWalk?.();
-  const files: GatheredFile[] = walked.files.map((p) => {
-    const bytes = readAnchored(walked, p, hooks.beforeOpen);
+/** A scan of the sample (or of `files`, path to text, for the tests), read as one repository by the core's analysis. */
+export function scanSample(files: Readonly<Record<string, string>> = SAMPLE_FILES): Snapshot {
+  const utf8 = new TextEncoder();
+  const gathered: GatheredFile[] = Object.keys(files).sort().map((p) => {
+    const bytes = utf8.encode(files[p]!);
     return { path: p, size: bytes.length, bytes, blobId: blobId(bytes) };
   });
-  return analyse({ files, skipped: [], dirty: false, outside: NO_OUTSIDE }, {
+  return analyse({ files: gathered, skipped: [], dirty: false, outside: NO_OUTSIDE }, {
     repoId: null, repoName: SAMPLE_NAME, mode: "commit", commitSha: "0".repeat(40), baseCommitSha: null,
     includesUntracked: false, scope: ".", scannedAt: "2026-12-17T00:00:00.000Z",
     config: { maxFileBytes: DEFAULTS.maxFileBytes, maxFiles: DEFAULTS.maxFiles, maxTotalBytes: DEFAULTS.maxTotalBytes, largeFileLines: DEFAULTS.largeFileLines },
@@ -60,7 +51,8 @@ export type Evidence = { what: string; at: string };
 /**
  * A line: its two boxes (indexes into nodes), its kind, how many links it carries, the ids of those links, and its
  * evidence: one entry per Supabase call, each matched to its own target, when `calls` (Codex BR-22, BR-38: a line of 2
- * links can hold 3 calls, and one source line two); else one per place (imports, edge function calls).
+ * links can hold 3 calls, and one source line two); else one per distinct place, by full path and line (imports, edge
+ * function calls; BR-49), naming what each link does there.
  */
 export type ShowEdge = { from: number; to: number; kind: EdgeKind; count: number; rels: string[]; evidence: Evidence[]; calls: boolean };
 /** The finding the graph ends on: the most urgent the scan raised on a box of the graph. */
@@ -80,7 +72,7 @@ export function showcase(s: Snapshot = sampleSnapshot()): Showcase {
     id: n.id, tier: TIER_INDEX.get(n.tier)!, label: n.label, title: n.title, files: n.files ?? [],
     detail: n.group === RPC ? "RPC function" : n.detail, tone: n.tone ?? null, // a table's RLS tone, as the report has it (BR-29)
   }));
-  const edges = model.edges.map((e): ShowEdge => ({ from: index.get(e.from)!, to: index.get(e.to)!, kind: e.kind, count: e.count, rels: e.rels ?? [], ...evidenceOf(s, model, e.from, e.to, e.kind) }));
+  const edges = model.edges.map((e): ShowEdge => ({ from: index.get(e.from)!, to: index.get(e.to)!, kind: e.kind, count: e.count, rels: e.rels ?? [], ...evidenceOf(s, e.rels ?? [], e.kind) }));
   // Every line of the model is drawn: none touches a box left out, since a box is left out only when it has no line.
   if (edges.some((e) => e.from === undefined || e.to === undefined)) throw new Error("The sample's graph lost an end of a line.");
   const tableOf = new Map(nodes.map((n, i) => [n.id.replace(/^supabase:/, ""), i]));
@@ -93,20 +85,24 @@ export function showcase(s: Snapshot = sampleSnapshot()): Showcase {
 }
 
 /**
- * The evidence of a line, as the viewer's panel reads it (map-lines.ts): a data line's every call, one entry each with
- * its operation, matched to the link's own table, bucket or RPC (Codex BR-38: calls on a shared source line go to their
- * own targets, and two calls on one line are two); an import or edge function line's distinct places, which is all the
- * snapshot keeps of those. `calls`: whether every entry is a call (else the entries are places).
+ * The evidence of a line, from its own links (Codex BR-48: the arrow from a to b never takes the links of the arrow from
+ * b to a), as the viewer's panel reads them (map-lines.ts): a data line's every call, one entry each with its operation,
+ * matched to the link's own table, bucket or RPC (Codex BR-38: calls on a shared source line go to their own targets,
+ * and two calls on one line are two); an import or edge function line's distinct places, which is all the snapshot keeps
+ * of those, one entry per place by its full path and line, naming every target imported there (BR-49: two imports on
+ * one line are one place). `calls`: whether every entry is a call (else the entries are places).
  */
-function evidenceOf(s: Snapshot, model: MapModel, from: string, to: string, kind: EdgeKind): { evidence: Evidence[]; calls: boolean } {
-  const rows = reportOf(s, linesOf(model, from, to, kind)).groups.flatMap((g) => g.rows);
+function evidenceOf(s: Snapshot, rels: string[], kind: EdgeKind): { evidence: Evidence[]; calls: boolean } {
+  const rows = reportOf(s, rels).groups.flatMap((g) => g.rows);
   const calls = kind === "data" && rows.every((x) => x.callsAt !== null);
-  const evidence = rows.flatMap((x) => x.where.flatMap((at, k): Evidence[] => {
-    if (kind === "imports") return [{ at, what: `imports ${base(x.target)}` }];
-    if (kind === "invokes") return [{ at, what: "invoked" }];
-    return calls ? x.callsAt![k]!.map((what) => ({ at, what })) : [{ at, what: x.opsAt[k]!.join(", ") || x.word }];
-  }));
-  return { evidence, calls };
+  if (calls) return { evidence: rows.flatMap((x) => x.where.flatMap((at, k) => x.callsAt![k]!.map((what) => ({ at, what })))), calls };
+  const at = new Map<string, string[]>(); // place → what is done there, each once, in the rows' order
+  for (const x of rows) x.where.forEach((w, k) => {
+    const what = kind === "imports" ? base(x.target) : kind === "invokes" ? "invoked" : x.opsAt[k]!.join(", ") || x.word;
+    const here = at.get(w) ?? at.set(w, []).get(w)!;
+    if (!here.includes(what)) here.push(what);
+  });
+  return { evidence: [...at].map(([w, what]) => ({ at: w, what: kind === "imports" ? `imports ${what.join(", ")}` : what.join(", ") })), calls };
 }
 
 /** What a line's count is of: Supabase calls, where the snapshot keeps each one; else places, all it keeps (BR-38). */

@@ -497,8 +497,15 @@ CSP (§9). One public repository (UnderGit's own), no token.
   (`test/github-rate.test.ts`, both orders and the real client).
   **Round 4 (BR-37):** the window the count is from (`countWindow` in `github/rate.ts`) is kept apart from the newest
   reset seen. An answer with a newer reset and no count moves the newest reset but leaves the count tied to its own
-  window, so the new window's first count replaces it (a count with no reset is taken as of the newest window seen).
-  Tested in both arrival orders.
+  window, so the new window's first count replaces it. Tested in both arrival orders.
+  **Round 5 (BR-47):** a count with no reset is no longer taken as of the newest window seen. It is placed in the
+  newest window only if its request started after that window's reset was first seen (`windowFrom`), since such a
+  request can't be in an hour already over; then it can replace an older window's count, and within the window it is
+  one more count of which the lowest is kept. A count that can't be placed only lowers an old count still waiting for
+  its new hour; once the newest hour has a count of its own, it is left out (it may be the hour before's) and its
+  request stays counted, as one that ended without a count, until a later request's count includes it. Tested through
+  the real client: three left; a new reset alone; 4,999 without a reset; 4,998 with the new reset; four requests still
+  fit.
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -1535,7 +1542,8 @@ from "As built for D-33" above, this replaces it.**
   web app (`apps/web`), a shared package (`packages/billing`), a Hono API server (`apps/api`, its files `.server.ts`),
   three Supabase edge functions and the migrations of three tables (one without RLS), a bucket and an RPC function.
   Its files are UnderGit's own, read and never run; it is outside `test/fixtures` (not a golden case) and outside the
-  type check (`src/web/tsconfig.json` excludes it). `src/web/build/landing-sample.ts` reads it from disk with the same
+  type check (`src/web/tsconfig.json` excludes it). `src/web/build/landing-sample.ts` reads it (from a committed copy
+  since round 5, BR-46, below) with the same
   `analyse()` a scan uses, a fixed name, commit and time, so the page is the same on every build, and takes the map
   model (`buildMap`, the RPC box opened out by function). It keeps the boxes that have a line, leaving out the folders
   whose lines all stay inside their own tier (`apps/web/src`, `apps/web/src/lib`, `apps/api/src`,
@@ -1653,7 +1661,8 @@ from "As built for D-33" above, this replaces it.**
 
 **Codex review 6 round 4 (2026-12-17), where it differs from the above** (`docs/reviews/codex-6/answers-4.md`):
 
-- **The sample's reads are anchored** (BR-34, `src/node/anchored.ts`). Node has no `openat`, so every folder and file
+- **The sample's reads are anchored** (BR-34, `src/node/anchored.ts`; replaced in round 5, BR-46, below: the build no
+  longer reads the folder, and `anchored.ts` is gone). Node has no `openat`, so every folder and file
   is pinned by identity (device and inode): the walk opens each folder without following a symlink and checks through
   the descriptor that it is the folder it listed, still reached from the root without a symlink; a read checks every
   folder on the way (none a symlink, each the folder the walk found), opens the file without following a symlink or
@@ -1671,6 +1680,25 @@ from "As built for D-33" above, this replaces it.**
   its reveal finished at once, so its focus ring isn't dimmed.
 - **Words** (BR-42): the tour's Code panel says what the Code view holds (files and lines by kind, where application
   code runs, the TypeScript conversion) and that the Files view lists every file, its kind, language and size.
+
+**Codex review 6 round 5 (2026-12-17), where it differs from the above** (`docs/reviews/codex-6/answers-5.md`):
+
+- **The sample is a committed module** (BR-46). Node has no `openat`, so a reader that names files by path can't be
+  anchored against a folder swapped and swapped back between its checks; round 4's anchored walk let outside bytes be
+  read that way. The build no longer reads `site/sample-repo/` at all: `src/web/build/sample-files.ts`, generated from
+  it by `npm run sample:bundle` (`src/web/build/sample-bundle.ts`) and committed, holds every file's path and text,
+  frozen, and `scanSample()` scans that in memory (`scanSample(files)` scans a variant, for the tests). The generator
+  runs by hand; its reader refuses a symlink anywhere, the folder itself too, anything neither a file nor a folder
+  (never opening a FIFO), a file changed between its listing and its read, and text that isn't UTF-8, and its output is
+  a diff read before it is committed. `test/landing-sample-source.test.ts`: with every filesystem call on the folder
+  trapped (recorded and refused), the build makes the same snapshot and page; the module holds exactly the folder's
+  files, byte for byte, and is what the generator writes now; the generator's refusals. `src/node/anchored.ts` and its
+  race tests are removed. The snapshot and the page are byte for byte what they were.
+- **Evidence by arrow** (BR-48, BR-49): a line's readout and table rows come from that arrow's own links (`e.rels`),
+  never the opposite arrow's; an import or edge function line lists each place once, by its full path and line,
+  naming every target imported there ("1 place · imports format.ts, tax.ts in both.server.ts:1").
+- **Motion** (BR-50): a box that already has focus when a sweep starts (reduced motion turned off while the page is
+  open) is left out of the reveal, so it is never dimmed.
 
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**

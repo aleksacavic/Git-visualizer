@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { Client } from "../src/web/app/github/client.ts";
 import { GitHubError } from "../src/web/app/github/errors.ts";
 import { LIMITS } from "../src/web/app/github/limits.ts";
-import { admit, begin, end, newShared, observe } from "../src/web/app/github/rate.ts";
+import { admit, begin, end, leftOf, newShared, observe } from "../src/web/app/github/rate.ts";
 
 const R = 1_900_000_000;
 const headers = (remaining: number, reset: number | null) => {
@@ -127,5 +127,57 @@ describe("a newer reset without a count doesn't carry the old count into the new
     observe(s, begin(s), headers(4999, R + 3600)); // a late answer of the same hour
     end(s, true);
     expect(s.rate).toMatchObject({ remaining: 4998, resetAt: R + 3600 });
+  });
+});
+
+describe("a count without a reset stays apart from the window of the stored count (BR-47)", () => {
+  const headersOnly = (reset: number) => new Headers({ "x-ratelimit-reset": String(reset) });
+  /** The real client against a GitHub that answers each request in turn with `answers`, then 200s with no headers. */
+  const clientOf = (answers: Headers[]) => {
+    let k = 0;
+    const fetch = async (): Promise<Response> => new Response("{}", { status: 200, headers: answers[k++] ?? new Headers() });
+    return new Client({ fetch, token: "ghp_test", limits: LIMITS, clock: { now: () => 0, sleep: async () => undefined } });
+  };
+
+  it("with the real client: three left, a new reset alone, 4999 without a reset, then 4998 with the new reset; a scan needing four is let through", async () => {
+    const client = clientOf([headers(3, R), headersOnly(R + 3600), headers(4999, null), headers(4998, R + 3600)]);
+    for (const p of ["a", "b", "c", "d"]) await client.json(`/repos/o/r/${p}`, 10_000);
+    expect(client.rate).toMatchObject({ remaining: 4998, resetAt: R + 3600 });
+    expect(() => client.ensureAllowance(4)).not.toThrow();
+  });
+
+  it("keeps the within-window minimum: a count without a reset, made in the new window, lowers that window's count", async () => {
+    const client = clientOf([headers(3, R), headersOnly(R + 3600), headers(4990, null), headers(4998, R + 3600)]);
+    for (const p of ["a", "b", "c", "d"]) await client.json(`/repos/o/r/${p}`, 10_000);
+    expect(client.rate).toMatchObject({ remaining: 4990, resetAt: R + 3600 });
+  });
+
+  it("an old window's count without a reset, from a request started before the new hour was seen, can't lower the new hour's count; it stays counted as one", () => {
+    const s = newShared();
+    observe(s, begin(s), headers(3, R));
+    end(s, true);
+    const a = begin(s), b = begin(s); // a started in the old hour
+    observe(s, b, headers(4998, R + 3600));
+    end(s, true);
+    observe(s, a, headers(2, null)); // a's answer: the old hour's count, no reset
+    end(s, true);
+    expect(s.rate).toMatchObject({ remaining: 4998, resetAt: R + 3600 });
+    for (let i = 0; i < 4; i++) begin(s);
+    expect(admit(s, 0)).toBe("yes");
+    expect(leftOf(s)).toBe(4997);
+  });
+
+  it("before any reset is seen, and within one window, a count without a reset still only lowers", () => {
+    const s = newShared();
+    observe(s, begin(s), headers(10, null));
+    end(s, true);
+    observe(s, begin(s), headers(12, null));
+    end(s, true);
+    expect(s.rate.remaining).toBe(10);
+    observe(s, begin(s), headers(9, R));
+    end(s, true);
+    observe(s, begin(s), headers(11, null));
+    end(s, true);
+    expect(s.rate).toMatchObject({ remaining: 9, resetAt: R });
   });
 });

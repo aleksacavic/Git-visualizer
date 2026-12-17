@@ -63,6 +63,41 @@ describe("the landing page's graph, as built (D-34)", () => {
     }
   });
 
+  it("draws each line from a port of the box its data-from names to a port of the box its data-to names, in each SVG (BR-51)", () => {
+    const fig = heroGraph(g).figure.text;
+    const num = (t: string) => Number(t);
+    /** A path's first and last points, followed through its absolute commands (M, L, H, V, C, Q). */
+    const endsOf = (d: string): [number[], number[]] => {
+      const parts = [...d.matchAll(/([MLHVCQ])([^MLHVCQ]*)/g)];
+      expect(parts.map((m) => m[0]).join(""), d).toBe(d.replace(/^\s+/, ""));
+      let at = [NaN, NaN], first: number[] | null = null;
+      for (const [, cmd, args] of parts) {
+        const n = args!.trim().split(/[\s,]+/).map(Number);
+        at = cmd === "H" ? [n[0]!, at[1]!] : cmd === "V" ? [at[0]!, n[0]!] : n.slice(-2);
+        first ??= at;
+      }
+      return [first!, at];
+    };
+    for (const id of ["hg", "hp"]) {
+      const svg = new RegExp(`<svg[^>]*id="${id}"[\\s\\S]*?</svg>`).exec(fig)![0];
+      const boxes = new Map([...svg.matchAll(/<g class="g-node[^"]*" data-node="(\d+)"[\s\S]*?<rect class="g-box" x="([\d.-]+)" y="([\d.-]+)" width="([\d.-]+)" height="([\d.-]+)"/g)]
+        .map((m) => [m[1]!, { x: num(m[2]!), y: num(m[3]!), w: num(m[4]!), h: num(m[5]!) }]));
+      expect(boxes.size, id).toBe(g.nodes.length);
+      const lines = [...svg.matchAll(/<g class="g-edge[^"]*" data-line="(\d+)" data-from="(\d+)" data-to="(\d+)" data-kind="\w+"><path class="g-hit" d="([^"]*)"\/><path class="g-line" d="([^"]*)"/g)];
+      expect(lines.length, id).toBe(g.edges.length);
+      // A port: a point on the left or right side of the box (the wide drawing's sides; the phone's arcs leave and
+      // reach each box on its right), within its height.
+      const onSide = (p: number[], b: { x: number; y: number; w: number; h: number }) =>
+        (Math.abs(p[0]! - b.x) < 0.11 || Math.abs(p[0]! - (b.x + b.w)) < 0.11) && p[1]! >= b.y - 0.11 && p[1]! <= b.y + b.h + 0.11;
+      for (const [, line, from, to, hit, d] of lines) {
+        expect(hit, `${id} line ${line}: its hit area follows it`).toBe(d);
+        const [start, end] = endsOf(d!);
+        expect(onSide(start, boxes.get(from!)!), `${id} line ${line} starts at ${start} on box ${from}`).toBe(true);
+        expect(onSide(end, boxes.get(to!)!), `${id} line ${line} ends at ${end} on box ${to}`).toBe(true);
+      }
+    }
+  });
+
   it("puts the graph in the hero under a short headline, labelled as a sample, with the same lines as a table", () => {
     const html = read("index.html");
     const hero = html.slice(html.indexOf('id="hero"'), html.indexOf('id="tour"'));
