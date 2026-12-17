@@ -1,65 +1,112 @@
-// The landing page's sample is scanned from an immutable source (Codex review 6 round 5, BR-46): the committed module
-// src/web/build/sample-files.ts, made from site/sample-repo/ by `npm run sample:bundle`. The build never opens the
-// folder: with every filesystem call on it trapped (recorded, and failing), the build makes the same snapshot and
-// page, so a folder swapped or changed while a site is built can't reach the page, and no read can be led outside
-// it. The module is exactly what the folder holds, byte for byte. The generator's own reader refuses what the
-// sample's walk refused before (BR-17): a symlink anywhere, the folder itself too, and anything neither a file nor a
-// folder, without waiting on it; and text that isn't UTF-8.
+// The landing page's sample is scanned from an immutable source (Codex review 6 rounds 5 and 6, BR-46, BR-53, BR-56):
+// the committed module src/web/build/sample-files.ts, which `npm run sample:bundle` writes from a commit's Git tree
+// (HEAD unless another is named), never from the folder site/sample-repo/. With every filesystem call on that folder
+// trapped (recorded, and failing), the site's real build (buildPublicSite) and the generator both run as usual: so a
+// folder swapped or changed while either runs can't reach the page, and no read can be led outside it. The module is
+// exactly HEAD's sample, byte for byte. The generator refuses, before it reads any file's contents, a tree whose sample
+// holds a symlink (the sample itself too) or a submodule, and it refuses text that isn't UTF-8.
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
-import { tempDir } from "./helpers/repo.ts";
+import { makeRepo, tempDir, type Repo } from "./helpers/repo.ts";
 
 const ROOT = join(import.meta.dirname, "..");
-const FOLDER = resolve(ROOT, "site", "sample-repo");
+const FOLDER = "site/sample-repo";
 
-/** Every node:fs call made while `trap.on`, on a path in the sample's folder: recorded, and refused. */
-const trap = vi.hoisted(() => ({ on: false, touched: [] as string[] }));
+/**
+ * Every node:fs call on a path in a sample folder: while `trap.on`, recorded and refused; while `trap.hook` is set,
+ * handed to it first (a test that changes the folder as the generator walks it).
+ */
+const { trap, fsTrap } = vi.hoisted(() => {
+  const trap = { on: false, touched: [] as string[], hook: null as ((name: string, path: string) => void) | null };
+  const inFolder = (a: unknown) => (typeof a === "string" || a instanceof URL || Buffer.isBuffer(a)) && String(a instanceof URL ? a.pathname : a).includes("site/sample-repo");
+  const fsTrap = (fs: Record<string, unknown>) => {
+    const wrapped: Record<string, unknown> = {};
+    for (const [name, f] of Object.entries(fs)) {
+      if (typeof f !== "function" || /^[A-Z]/.test(name)) continue;
+      wrapped[name] = (...args: unknown[]) => {
+        if (args.some(inFolder)) {
+          const path = String(args.find(inFolder));
+          if (trap.on) {
+            trap.touched.push(`${name}(${path})`);
+            throw new Error(`the build touched the sample's folder: ${name}`);
+          }
+          trap.hook?.(name, path);
+        }
+        return (f as (...a: unknown[]) => unknown)(...args);
+      };
+    }
+    return wrapped;
+  };
+  return { trap, fsTrap };
+});
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof import("node:fs")>();
-  const inFolder = (a: unknown) => (typeof a === "string" || a instanceof URL || Buffer.isBuffer(a)) && String(a instanceof URL ? a.pathname : a).includes("site/sample-repo");
-  const wrapped: Record<string, unknown> = {};
-  for (const [name, f] of Object.entries(fs)) {
-    if (typeof f !== "function" || /^[A-Z]/.test(name)) continue;
-    wrapped[name] = (...args: unknown[]) => {
-      if (trap.on && args.some(inFolder)) {
-        trap.touched.push(`${name}(${String(args[0])})`);
-        throw new Error(`the build touched the sample's folder: ${name}`);
-      }
-      return (f as (...a: unknown[]) => unknown)(...args);
-    };
-  }
+  const wrapped = fsTrap(fs as unknown as Record<string, unknown>);
+  return { ...fs, ...wrapped, default: { ...fs, ...wrapped } };
+});
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  const wrapped = fsTrap(fs as unknown as Record<string, unknown>);
   return { ...fs, ...wrapped, default: { ...fs, ...wrapped } };
 });
 
-const { SAMPLE_REPO, SAMPLE_MODULE, bundleSource, readSampleFolder } = await import("../src/web/build/sample-bundle.ts");
+const { SAMPLE_MODULE, bundleSource, readSampleTree } = await import("../src/web/build/sample-bundle.ts");
 const { SAMPLE_FILES } = await import("../src/web/build/sample-files.ts");
 const { scanSample, showcase } = await import("../src/web/build/landing-sample.ts");
 const { heroGraph } = await import("../src/web/build/landing-graph.ts");
 const { tourArt } = await import("../src/web/build/landing-art.ts");
+const { buildPublicSite } = await import("../src/web/build/site.ts");
 
 const temps: string[] = [];
-afterAll(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
+const repos: Repo[] = [];
+afterAll(() => {
+  temps.forEach((d) => rmSync(d, { recursive: true, force: true }));
+  repos.forEach((r) => r.cleanup());
+});
 
-describe("the landing build never opens the sample's folder (BR-46)", () => {
+/** Runs `f` with every filesystem call on a sample folder refused; returns what it gave and the calls it made there. */
+function trapped<T>(f: () => T): { value: T; touched: string[] } {
+  trap.touched = [];
+  trap.on = true;
+  try {
+    return { value: f(), touched: trap.touched };
+  } finally {
+    trap.on = false;
+  }
+}
+
+describe("the landing build never opens the sample's folder (BR-46, BR-56)", () => {
   it("makes the same snapshot and page with every filesystem call on the folder refused", () => {
-    expect(SAMPLE_REPO).toBe(FOLDER);
-    const fromFolder = scanSample(readSampleFolder()); // the folder as it is now, read before the trap is set
-    trap.on = true;
-    let s, page;
-    try {
-      s = scanSample();
+    const fromTree = scanSample(readSampleTree()); // HEAD's sample, read before the trap is set
+    const { value, touched } = trapped(() => {
+      const s = scanSample();
       const g = showcase(s);
-      page = heroGraph(g).figure.text + JSON.stringify(tourArt(s, g));
+      return { s, page: heroGraph(g).figure.text + JSON.stringify(tourArt(s, g)) };
+    });
+    expect(touched, "filesystem calls on the sample's folder during the build").toEqual([]);
+    expect(JSON.stringify(value.s)).toBe(JSON.stringify(fromTree));
+    const g = showcase(fromTree);
+    expect(value.page).toBe(heroGraph(g).figure.text + JSON.stringify(tourArt(fromTree, g)));
+  });
+
+  it("runs the site's real build (buildPublicSite) with every filesystem call on the folder refused, and writes the same landing page", async () => {
+    const dist = tempDir("undergit-site-trap-");
+    temps.push(dist);
+    trap.touched = [];
+    trap.on = true;
+    let built;
+    try {
+      built = await buildPublicSite(dist);
     } finally {
       trap.on = false;
     }
-    expect(trap.touched, "filesystem calls on the sample's folder during the build").toEqual([]);
-    expect(JSON.stringify(s)).toBe(JSON.stringify(fromFolder));
-    const g = showcase(fromFolder);
-    expect(page).toBe(heroGraph(g).figure.text + JSON.stringify(tourArt(fromFolder, g)));
-  });
+    expect(trap.touched, "filesystem calls on the sample's folder during buildPublicSite").toEqual([]);
+    expect(built.files).toContain("index.html");
+    const g = showcase(scanSample(readSampleTree()));
+    expect(readFileSync(join(dist, "index.html"), "utf8")).toContain(heroGraph(g).figure.text);
+  }, 120_000);
 
   it("scans a frozen module: nothing can add a file to the sample while a site is built", () => {
     const before = JSON.stringify(scanSample());
@@ -69,62 +116,136 @@ describe("the landing build never opens the sample's folder (BR-46)", () => {
   });
 });
 
-describe("the module is exactly what the sample's folder holds", () => {
-  it("holds every file of the folder, and nothing else, byte for byte", () => {
-    const listed = execFileSync("find", [".", "-type", "f"], { cwd: FOLDER, encoding: "utf8" }).split("\n").filter(Boolean).map((p) => p.slice(2)).sort();
+describe("the module is exactly HEAD's sample (BR-53)", () => {
+  // Compared with HEAD's tree, not the folder: the tree is what the generator reads, what every checkout of the commit
+  // holds, and can't change while it is read; the folder is a working copy, which may hold edits not yet committed.
+  // Those fail the last test, so an edit to the sample can't be forgotten either.
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: ROOT });
+
+  it("holds every file of HEAD's sample, and nothing else, byte for byte", () => {
+    const listed = git("ls-tree", "-r", "--name-only", "--full-tree", "HEAD", "--", FOLDER).toString("utf8").split("\n").filter(Boolean).map((p) => p.slice(FOLDER.length + 1)).sort();
+    expect(listed.length).toBeGreaterThan(20);
     expect(Object.keys(SAMPLE_FILES).sort()).toEqual(listed);
-    for (const p of listed) expect(Buffer.from(new TextEncoder().encode(SAMPLE_FILES[p]!)).equals(readFileSync(join(FOLDER, p))), p).toBe(true);
+    for (const p of listed) expect(Buffer.from(new TextEncoder().encode(SAMPLE_FILES[p]!)).equals(git("show", `HEAD:${FOLDER}/${p}`)), p).toBe(true);
   });
 
-  it("is what `npm run sample:bundle` writes from the folder now", () => {
-    expect(readFileSync(SAMPLE_MODULE, "utf8")).toBe(bundleSource(readSampleFolder()));
+  it("is what `npm run sample:bundle` writes from HEAD now, and the generator opens nothing in the folder", () => {
+    const { value, touched } = trapped(() => bundleSource(readSampleTree()));
+    expect(touched).toEqual([]);
+    expect(readFileSync(SAMPLE_MODULE, "utf8")).toBe(value);
+  });
+
+  it("has no edit of the sample's folder left uncommitted (else the module would miss it)", () => {
+    expect(git("status", "--porcelain", "--untracked-files=all", "--", FOLDER).toString("utf8")).toBe("");
   });
 });
 
-/** A copy of the sample, with an external folder beside it holding a migration the generator must never read. */
-function copySample() {
-  const dir = tempDir("undergit-sample-");
-  temps.push(dir);
-  const repo = join(dir, "repo"), outside = join(dir, "outside");
-  cpSync(FOLDER, repo, { recursive: true });
-  mkdirSync(outside);
-  writeFileSync(join(outside, "leak.sql"), "create table public.outside_sentinel (id int);\n");
-  return { dir, repo, outside };
+/** A Git repository with a sample of two files committed, and a folder outside it holding a file the generator must never read. */
+function sampleRepo() {
+  const repo = makeRepo({ [`${FOLDER}/README.md`]: "# sample\n", [`${FOLDER}/supabase/migrations/1_a.sql`]: "create table public.a (id int);\n" });
+  repos.push(repo);
+  const commit = repo.commit("sample");
+  const outside = tempDir("undergit-outside-");
+  temps.push(outside);
+  writeFileSync(join(outside, "1_a.sql"), "create table public.outside_sentinel (id int);\n");
+  return { repo, commit, outside };
 }
+const committed = { "README.md": "# sample\n", "supabase/migrations/1_a.sql": "create table public.a (id int);\n" };
 
-describe("the generator reads only the sample's own regular files (BR-17)", () => {
-  it("refuses a file symlink to a migration outside the sample", () => {
-    const { repo, outside } = copySample();
-    symlinkSync(join(outside, "leak.sql"), join(repo, "supabase", "migrations", "20260399000000_leak.sql"));
-    expect(() => readSampleFolder(repo)).toThrow(/symlink.*supabase\/migrations\/20260399000000_leak\.sql/);
+describe("the generator reads a commit's tree, never the folder (BR-53)", () => {
+  it("reads the committed sample when the folder has been swapped for a symlink out of it", () => {
+    const { repo, outside } = sampleRepo();
+    const migrations = join(repo.dir, FOLDER, "supabase", "migrations");
+    rmSync(migrations, { recursive: true });
+    symlinkSync(outside, migrations);
+    const files = trapped(() => readSampleTree("HEAD", repo.dir));
+    expect(files.touched).toEqual([]);
+    expect(files.value).toEqual(committed);
   });
 
-  it("refuses a folder symlink to a folder outside the sample", () => {
-    const { repo, outside } = copySample();
-    symlinkSync(outside, join(repo, "supabase", "migrations", "more"));
-    expect(() => readSampleFolder(repo)).toThrow(/symlink.*supabase\/migrations\/more/);
+  it("reads the committed sample when the folder is swapped for a symlink out of it while it is read", () => {
+    const { repo, outside } = sampleRepo();
+    const migrations = join(repo.dir, FOLDER, "supabase", "migrations");
+    let swapped = false;
+    trap.hook = (name, path) => {
+      // As a walker that has checked the migrations folder lists it, it becomes a symlink to the outside folder.
+      if (swapped || name !== "readdirSync" || path !== migrations) return;
+      swapped = true;
+      renameSync(migrations, `${migrations}.away`);
+      symlinkSync(outside, migrations);
+    };
+    let files;
+    try {
+      files = readSampleTree("HEAD", repo.dir);
+    } finally {
+      trap.hook = null;
+    }
+    expect(JSON.stringify(files)).not.toContain("outside_sentinel");
+    expect(files).toEqual(committed);
   });
 
-  it("refuses a sample folder that is itself a symlink", () => {
-    const { dir, repo } = copySample();
-    symlinkSync(repo, join(dir, "linked"));
-    expect(() => readSampleFolder(join(dir, "linked"))).toThrow(/symlink/);
+  it("reads the commit it is given, whatever the folder holds now", () => {
+    const { repo, commit } = sampleRepo();
+    repo.write({ [`${FOLDER}/README.md`]: "# changed\n" });
+    repo.commit("changed");
+    repo.write({ [`${FOLDER}/README.md`]: "# not committed\n" });
+    expect(readSampleTree("HEAD", repo.dir)["README.md"]).toBe("# changed\n");
+    expect(readSampleTree(commit, repo.dir)).toEqual(committed);
+    expect(() => readSampleTree("--output=x", repo.dir)).toThrow(/revision/);
+  });
+});
+
+describe("the generator refuses what isn't the sample's own text, before reading any file (BR-17, BR-53)", () => {
+  it("refuses a symlink in the tree pointing out of the sample, beside a regular file", () => {
+    const { repo, outside } = sampleRepo();
+    symlinkSync(join(outside, "1_a.sql"), join(repo.dir, FOLDER, "supabase", "migrations", "2_leak.sql"));
+    repo.commit("a symlink");
+    expect(() => readSampleTree("HEAD", repo.dir)).toThrow(/symlink.*supabase\/migrations\/2_leak\.sql/);
   });
 
-  it("refuses what is neither a file nor a folder, without waiting on it", () => {
-    const { repo } = copySample();
-    execFileSync("mkfifo", [join(repo, "supabase", "migrations", "pipe.sql")]);
-    // In a child process: reading a FIFO with no writer would wait for ever.
-    const code = `import { readSampleFolder } from ${JSON.stringify(join(ROOT, "src/web/build/sample-bundle.ts"))};\ntry { readSampleFolder(${JSON.stringify(repo)}); console.log("read"); } catch (e) { console.log(String(e.message)); }`;
-    const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 20_000 });
-    expect(r.signal, "the generator waited on the FIFO").toBeNull();
-    expect(r.stdout).toMatch(/neither a file nor a folder.*pipe\.sql/);
+  it("refuses a folder symlink, and a sample that is itself a symlink", () => {
+    const { repo, outside } = sampleRepo();
+    symlinkSync(outside, join(repo.dir, FOLDER, "supabase", "more"));
+    repo.commit("a folder symlink");
+    expect(() => readSampleTree("HEAD", repo.dir)).toThrow(/symlink.*supabase\/more/);
+    const other = makeRepo({ "elsewhere/README.md": "# elsewhere\n" });
+    repos.push(other);
+    mkdirSync(join(other.dir, "site"));
+    symlinkSync("../elsewhere", join(other.dir, FOLDER));
+    other.commit("the sample a symlink");
+    expect(() => readSampleTree("HEAD", other.dir)).toThrow(/symlink/);
   });
 
-  it("refuses a file that isn't UTF-8 text, and reads a copy of the sample as the module has it", () => {
-    const { repo } = copySample();
-    expect(readSampleFolder(repo)).toEqual(SAMPLE_FILES);
-    writeFileSync(join(repo, "README.md"), Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a]));
-    expect(() => readSampleFolder(repo)).toThrow(/UTF-8.*README\.md/);
+  it("refuses a submodule in the sample", () => {
+    const { repo, commit } = sampleRepo();
+    repo.git("update-index", "--add", "--cacheinfo", `160000,${commit},${FOLDER}/vendor`);
+    repo.git("commit", "-q", "-m", "a submodule");
+    expect(() => readSampleTree("HEAD", repo.dir)).toThrow(/submodule.*vendor/);
+  });
+
+  it("refuses a file that isn't UTF-8 text, and a commit with no sample", () => {
+    const { repo } = sampleRepo();
+    repo.write({ [`${FOLDER}/README.md`]: Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a]) });
+    repo.commit("not UTF-8");
+    expect(() => readSampleTree("HEAD", repo.dir)).toThrow(/UTF-8.*README\.md/);
+    const empty = makeRepo({ "other.txt": "x\n" });
+    repos.push(empty);
+    empty.commit("no sample");
+    expect(() => readSampleTree("HEAD", empty.dir)).toThrow(/no sample/i);
+  });
+});
+
+describe("the module keeps every file name (BR-54)", () => {
+  it("round-trips a file named __proto__, and others, as own entries", async () => {
+    const files = Object.fromEntries([["README.md", "# a\n"], ["__proto__", "x\n"], ["constructor", "y\n"], ["a/__proto__", "z\n"]]);
+    const dir = tempDir("undergit-bundle-");
+    temps.push(dir);
+    const file = join(dir, "sample-files.ts");
+    writeFileSync(file, bundleSource(files));
+    const { SAMPLE_FILES: back } = (await import(resolve(file))) as { SAMPLE_FILES: Record<string, string> };
+    expect(Object.keys(back).sort()).toEqual(Object.keys(files).sort());
+    expect(Object.getOwnPropertyDescriptor(back, "__proto__")?.value).toBe("x\n");
+    expect(Object.getPrototypeOf(back)).toBe(Object.prototype);
+    expect(scanSample(back).inventory.map((f) => f.path)).toContain("__proto__");
   });
 });

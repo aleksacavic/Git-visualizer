@@ -506,6 +506,26 @@ CSP (§9). One public repository (UnderGit's own), no token.
   request stays counted, as one that ended without a count, until a later request's count includes it. Tested through
   the real client: three left; a new reset alone; 4,999 without a reset; 4,998 with the new reset; four requests still
   fit.
+  **Round 6 (BR-52): a proof, replacing the rules of rounds 2 to 5 above.** A count `c` from request `r` proves that,
+  while its hour lasts, GitHub has at least `c` less the requests that may have reached it after `r`: every request
+  started but `r` and those whose answers had come back before `r` started (an answer proves its request was counted
+  before). A request whose answer never came stays charged against every count for good (GitHub may count it at any
+  time); one answered without a count is charged against the counts of requests started before its answer came back,
+  and no others. The floor is the best such proof among the newest hour's counts (a count with that hour's reset, or
+  without a reset from a request started after that hour was seen; counts made before any reset join the first hour).
+  Until the newest hour has a count of its own, the best proof of the older hours and of counts that can't be placed
+  stands for it (an hour starts afresh, with at least what the last had left). Within the newest hour each count also
+  caps the floor at `c` less the requests started after its answer came back, and the lowest cap holds. A request
+  starts only when the floor, every request out charged, covers it and what is kept in hand; it waits when the answers
+  out might still prove enough, and fails at once when a cap (which no answer can raise) already shows too little. The
+  order and the form of answers can no longer make a count stale. `rate.remaining` is the lowest count GitHub gave for
+  the newest hour, for the page; the admission uses the floor. Assumes, as every rule before did, that the token is
+  this job's alone while it runs and that GitHub's limit for it doesn't drop. `test/github-rate-orders.test.ts` checks
+  every interleaving of three requests' starts, arrivals at a fake GitHub that keeps the true count, the hour turning
+  and their answers, in every form (a count with or without its reset, a reset alone, no header, an answer lost after
+  GitHub counted it, a request that never reached GitHub), for five allowances: the client never sends a request GitHub
+  refuses, nor a burst GitHub can't take, and after a clean answer it sees GitHub's count, less at most the requests
+  whose answers were lost; and the review's replay through the real client in both delivery orders.
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -1688,17 +1708,47 @@ from "As built for D-33" above, this replaces it.**
   read that way. The build no longer reads `site/sample-repo/` at all: `src/web/build/sample-files.ts`, generated from
   it by `npm run sample:bundle` (`src/web/build/sample-bundle.ts`) and committed, holds every file's path and text,
   frozen, and `scanSample()` scans that in memory (`scanSample(files)` scans a variant, for the tests). The generator
-  runs by hand; its reader refuses a symlink anywhere, the folder itself too, anything neither a file nor a folder
-  (never opening a FIFO), a file changed between its listing and its read, and text that isn't UTF-8, and its output is
-  a diff read before it is committed. `test/landing-sample-source.test.ts`: with every filesystem call on the folder
-  trapped (recorded and refused), the build makes the same snapshot and page; the module holds exactly the folder's
-  files, byte for byte, and is what the generator writes now; the generator's refusals. `src/node/anchored.ts` and its
-  race tests are removed. The snapshot and the page are byte for byte what they were.
+  runs by hand (since round 6, BR-53 below, from a commit's tree instead of the folder); its reader refused a symlink
+  anywhere, the folder itself too, anything neither a file nor a folder (never opening a FIFO), a file changed between
+  its listing and its read, and text that isn't UTF-8, and its output is a diff read before it is committed.
+  `test/landing-sample-source.test.ts`: with every filesystem call on the folder trapped (recorded and refused), the
+  build makes the same snapshot and page; the module holds exactly the folder's files, byte for byte, and is what the
+  generator writes now; the generator's refusals. `src/node/anchored.ts` and its race tests are removed. The snapshot
+  and the page are byte for byte what they were.
 - **Evidence by arrow** (BR-48, BR-49): a line's readout and table rows come from that arrow's own links (`e.rels`),
   never the opposite arrow's; an import or edge function line lists each place once, by its full path and line,
   naming every target imported there ("1 place · imports format.ts, tax.ts in both.server.ts:1").
 - **Motion** (BR-50): a box that already has focus when a sweep starts (reduced motion turned off while the page is
   open) is left out of the reveal, so it is never dimmed.
+
+**Codex review 6 round 6 (2026-12-17), where it differs from the above** (`docs/reviews/codex-6/answers-6.md`):
+
+- **The module is written from a commit's tree** (BR-53). Round 5's generator walked the folder by path, so a folder
+  swapped for a symlink as it was listed let it bundle an outside file's text; and its descriptor check accepted an
+  edit made in place, which the text above calls refused. `npm run sample:bundle` now reads the sample from a Git tree,
+  HEAD's unless a commit is named (`npm run sample:bundle -- <commit>`): `git ls-tree -r -z` lists it, every entry
+  is checked before any file's contents are read (only regular files, modes 100644 and 100755; a symlink, the sample
+  itself one too, or a submodule refuses the whole sample), then `git cat-file blob` reads each file by its id, and
+  text that isn't UTF-8 is refused. Git runs with arguments (no shell), on UnderGit's own repository only. The
+  generator never opens the folder, so an edit reaches the module only once it is committed: edit, commit, run
+  `npm run sample:bundle`, commit the module. The folder walk, its FIFO handling and its descriptor check are gone.
+  `test/landing-sample-source.test.ts`: the module is exactly HEAD's sample, byte for byte (compared with HEAD's tree,
+  not the folder: the tree is what the generator reads and every checkout of the commit holds; the folder is a working
+  copy), and an uncommitted edit of the folder fails a test; the generator, with every filesystem call on a sample
+  folder trapped, writes the module as it is; temporary repositories: a folder swapped for a symlink out of the sample
+  (before the run, and as a walker lists it) leaves the output the committed sample's; a named commit is read whatever
+  the folder holds; a symlink beside a regular file, a folder symlink, the sample itself a symlink, a submodule, text
+  that isn't UTF-8 and a commit with no sample are refused.
+- **Every file name kept** (BR-54): the module's keys are computed (`["__proto__"]: …`), so a file named `__proto__`
+  is an entry like any other (an object literal's `"__proto__":` would set the prototype instead).
+- **Targets told apart** (BR-55): an import line's evidence keeps each target by its full path, and names it by as
+  much of its path as tells it apart from the line's other targets ("imports a/index.ts, b/index.ts in
+  both.server.ts:1"); the readout names a line's places, and a box's files, the same way. The sample's page is
+  unchanged (its names are all distinct).
+- **The real build under the trap** (BR-56): the test runs `buildPublicSite` itself, into a temporary folder, with
+  every filesystem call on the sample's folder (by `node:fs` and `node:fs/promises`, in UnderGit's own modules)
+  refused, and checks that it writes the landing page's graph. Vite and the other dependencies read files through
+  their own copies of `node:fs`, which the trap doesn't see; none of them is given a path in the sample.
 
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**

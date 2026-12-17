@@ -5,15 +5,16 @@
 // paces requests: at most `perSecond` start in any one second (GitHub's secondary limit, docs/architecture.md §24.7).
 // The pace and GitHub's hourly count are a job's, shared by both commits of a comparison (`Shared`, Codex BR-1, BR-2);
 // every attempt, a retry included, is admitted against the caps just before it starts (BR-3), against what GitHub may
-// really have left (`rate.ts`: a lost answer stays counted, and a request waits rather than fails while only answers
-// still out stand in its way; Codex review 6 round 2, BR-3, BR-12). The time limit counts
+// really have left (`rate.ts`: each count charged for every request that may have reached GitHub after it, a lost
+// answer's for good, and a request waits rather than fails while only answers still out stand in its way; Codex
+// review 6 rounds 2 and 6, BR-3, BR-12, BR-52). The time limit counts
 // only while the scan is running: a comparison opens both commits first, and each side's clock is paused while the
 // other side works; a request still out when it runs out is aborted, its body too (BR-4). `fetch` and the clock are
 // given, so tests can serve a fake GitHub.
 import { decodeText } from "../../../core/text.ts";
 import { GitHubError, limitError } from "./errors.ts";
 import type { Limits } from "./limits.ts";
-import { admit, answered, begin, end, hasCount, leftOf, newShared, observe, whole, type Rate, type Shared } from "./rate.ts";
+import { admit, answered, begin, end, leftOf, newShared, observe, whole, type Rate, type Shared } from "./rate.ts";
 
 export { newShared, type Rate, type Shared };
 
@@ -222,9 +223,9 @@ export class Client {
       const id = await this.start();
       const at = this.attempt();
       let ended = false;
-      /** The request is answered, with GitHub's count or without it (then it stays counted, BR-3). */
-      const settle = (counted: boolean) => {
-        if (!ended) end(this.#shared, counted);
+      /** The request ends; its answer, if any, is then read (`observe`); without one it stays charged (BR-3, BR-52). */
+      const settle = () => {
+        if (!ended) end(this.#shared, id);
         ended = true;
       };
       let res: Response;
@@ -233,13 +234,13 @@ export class Client {
         try {
           res = await this.#fetch(url, { method: "GET", headers, redirect: "manual", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: at.signal });
         } catch {
-          settle(false);
+          settle();
           if (at.signal.aborted) throw this.ended(at.late());
           if (network++ >= NETWORK_RETRIES) throw new GitHubError("network", "GitHub couldn't be reached.");
           await this.wait(1000 * network, "network");
           continue;
         }
-        settle(hasCount(res.headers));
+        settle();
         observe(this.#shared, id, res.headers);
         if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
           await res.body?.cancel().catch(() => undefined);
@@ -256,7 +257,7 @@ export class Client {
         }
         message = decodeText(await this.read(res, ERROR_READ, true, at)).toLowerCase();
       } finally {
-        settle(false);
+        settle();
         at.end();
       }
       const status = res.status;

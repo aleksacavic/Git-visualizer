@@ -228,7 +228,30 @@ describe("a place-based readout counts each place once, and keeps every target (
     }));
     const l = lineOf(x, "api/jobs", "billing/money");
     expect(l.edge.count).toBe(2);
-    expect(l.said).toBe("api/jobs → billing/money · 2 places · imports format.ts in index.server.ts:1, index.server.ts:1");
+    // Named apart in the readout too (round 6, BR-55: as much of each path as tells them apart).
+    expect(l.said).toBe("api/jobs → billing/money · 2 places · imports format.ts in a/index.server.ts:1, b/index.server.ts:1");
     expect(l.edge.evidence.map((v) => v.at)).toEqual(["apps/api/src/jobs/a/index.server.ts:1", "apps/api/src/jobs/b/index.server.ts:1"]);
+  });
+});
+
+describe("two targets with the same file name stay two (BR-55)", () => {
+  it("names both a/index.ts and b/index.ts, imported on one line into the same box, by enough of their paths to tell them apart", () => {
+    const x = showcase(variant({
+      "packages/billing/src/money/a/index.ts": "export const a = 1;\n",
+      "packages/billing/src/money/b/index.ts": "export const b = 2;\n",
+      // Shared code: the browser imports them too (on one line as well).
+      "apps/web/src/checkout/both.ts": 'import { a } from "@acme/billing/money/a/index"; import { b } from "@acme/billing/money/b/index";\nexport const both = [a, b];\n',
+      "apps/api/src/jobs/both.server.ts": 'import { a } from "@acme/billing/money/a/index"; import { b } from "@acme/billing/money/b/index";\nexport const both = [a, b];\n',
+    }));
+    const l = lineOf(x, "api/jobs", "billing/money");
+    expect(l.edge.count).toBe(2);
+    expect(l.said).toBe("api/jobs → billing/money · 1 place · imports a/index.ts, b/index.ts in both.server.ts:1");
+    expect(l.edge.evidence).toEqual([{ at: "apps/api/src/jobs/both.server.ts:1", what: "imports a/index.ts, b/index.ts" }]);
+    expect(l.row).toContain("imports a/index.ts, b/index.ts at <code>apps/api/src/jobs/both.server.ts:1</code>");
+  });
+
+  it("keeps a file's bare name where no other target of the line shares it", () => {
+    const x = showcase(variant({ "apps/api/src/jobs/both.server.ts": 'import { formatMoney } from "@acme/billing/money/format"; import { taxOf } from "@acme/billing/money/tax";\nexport const both = [formatMoney, taxOf];\n' }));
+    expect(lineOf(x, "api/jobs", "billing/money").said).toBe("api/jobs → billing/money · 1 place · imports format.ts, tax.ts in both.server.ts:1");
   });
 });

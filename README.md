@@ -53,10 +53,12 @@ heap, with and without Supabase calls in every file, and fails if either run doe
 change to the analysis.
 
 The website's landing page scans its sample app (`site/sample-repo/`) from a committed copy, never from the folder
-itself. After editing the sample, write the copy again and commit it with the change (a test fails until you do):
+itself. The copy is written from the sample as a commit holds it, never from the folder, so after editing the sample,
+commit the edit, write the copy again and commit it too (a test fails until you do):
 
 ```bash
-npm run sample:bundle   # writes src/web/build/sample-files.ts; read its diff
+npm run sample:bundle               # writes src/web/build/sample-files.ts from HEAD's sample; read its diff
+npm run sample:bundle -- <commit>   # the same, from another commit's sample
 ```
 
 ## Licence

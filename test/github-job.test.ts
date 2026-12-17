@@ -296,7 +296,14 @@ describe("answers arriving out of order don't fail a scan that fits (Codex revie
     const answeredAtStart: number[] = [];
     const held: (() => void)[] = [];
     const fetch = async (u: string, i: RequestInit) => {
-      if (!u.includes("/git/blobs/")) return gh.fetch(u, i);
+      if (!u.includes("/git/blobs/")) {
+        // The opening's answers carry no count (round 6, BR-52: with one, the tree's count alone proves room for the
+        // ninth, all eight files charged, and nothing need wait), so only the files' counts can let the ninth start.
+        const res = await gh.fetch(u, i);
+        const headers = new Headers(res.headers);
+        headers.delete("x-ratelimit-remaining");
+        return new Response(await res.arrayBuffer(), { status: res.status, headers });
+      }
       const k = ++blobs;
       answeredAtStart.push(answered);
       const res = await gh.fetch(u, i); // GitHub counts it on arrival
@@ -316,10 +323,11 @@ describe("answers arriving out of order don't fail a scan that fits (Codex revie
     expect(blobs).toBe(10);
     expect(overdrawn).toBe(0);
     expect(gh.remaining).toBe(3);
-    // It waited (Codex BR-33): the eighth answer left 5 with 7 out, so the ninth started only once 3 of the 7 were in,
-    // when 5 less the 4 still out covered it.
+    // It waited (Codex BR-33): the eighth answer left 5, but all seven still out may have come after it, so it proves
+    // nothing for a ninth. The ninth started only once one of the seven was in: its count (12 or less), with at most
+    // the other seven after it, proves 5 (round 6, BR-52: each count charged for every request that may follow it).
     expect(answeredAtStart.slice(0, 8)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
-    expect(answeredAtStart[8]).toBeGreaterThanOrEqual(4);
+    expect(answeredAtStart[8]).toBeGreaterThanOrEqual(2);
   });
 
   it("still fails at once when the answers that are in already show the allowance can't cover the next request", async () => {

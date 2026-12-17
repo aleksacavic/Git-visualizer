@@ -7,9 +7,10 @@
 // make. From it the build draws the graph (landing-graph.ts) and hands the hero's script what it says about each box
 // and line (site/hero-data.ts), every text set as text.
 // Deterministic: the files are sorted and the scan's time and commit are fixed, so the page is the same on every build.
-// Immutable (Codex BR-17, BR-34, BR-46): the build never opens the sample's folder. It scans the committed module
-// sample-files.ts, every file's path and text, made from the folder by sample-bundle.ts (`npm run sample:bundle`) and
-// checked against it by a test, so no symlink, swapped folder or change made during a build can reach the page.
+// Immutable (Codex BR-17, BR-34, BR-46, BR-53): the build never opens the sample's folder. It scans the committed
+// module sample-files.ts, every file's path and text, made from a commit's Git tree by sample-bundle.ts (`npm run
+// sample:bundle`) and checked against HEAD's by a test, so no symlink, swapped folder or change made during a build can
+// reach the page.
 import type { Finding, Snapshot } from "../../core/schema.ts";
 import { analyse, DEFAULTS } from "../../core/analyse/analyse.ts";
 import { NO_OUTSIDE, type GatheredFile } from "../../core/analyse/gather.ts";
@@ -90,19 +91,22 @@ export function showcase(s: Snapshot = sampleSnapshot()): Showcase {
  * matched to the link's own table, bucket or RPC (Codex BR-38: calls on a shared source line go to their own targets,
  * and two calls on one line are two); an import or edge function line's distinct places, which is all the snapshot keeps
  * of those, one entry per place by its full path and line, naming every target imported there (BR-49: two imports on
- * one line are one place). `calls`: whether every entry is a call (else the entries are places).
+ * one line are one place), each target told apart by its full path and named by as much of it as keeps it apart from
+ * the line's other targets (BR-55: a/index.ts and b/index.ts are two). `calls`: whether every entry is a call (else
+ * the entries are places).
  */
 function evidenceOf(s: Snapshot, rels: string[], kind: EdgeKind): { evidence: Evidence[]; calls: boolean } {
   const rows = reportOf(s, rels).groups.flatMap((g) => g.rows);
   const calls = kind === "data" && rows.every((x) => x.callsAt !== null);
   if (calls) return { evidence: rows.flatMap((x) => x.where.flatMap((at, k) => x.callsAt![k]!.map((what) => ({ at, what })))), calls };
-  const at = new Map<string, string[]>(); // place → what is done there, each once, in the rows' order
+  const at = new Map<string, string[]>(); // place → what is done there (an import's full target path), each once, in the rows' order
   for (const x of rows) x.where.forEach((w, k) => {
-    const what = kind === "imports" ? base(x.target) : kind === "invokes" ? "invoked" : x.opsAt[k]!.join(", ") || x.word;
+    const what = kind === "imports" ? x.target : kind === "invokes" ? "invoked" : x.opsAt[k]!.join(", ") || x.word;
     const here = at.get(w) ?? at.set(w, []).get(w)!;
     if (!here.includes(what)) here.push(what);
   });
-  return { evidence: [...at].map(([w, what]) => ({ at: w, what: kind === "imports" ? `imports ${what.join(", ")}` : what.join(", ") })), calls };
+  const name = tails(kind === "imports" ? [...at.values()].flat() : []);
+  return { evidence: [...at].map(([w, what]) => ({ at: w, what: kind === "imports" ? `imports ${what.map((t) => name.get(t)!).join(", ")}` : what.join(", ") })), calls };
 }
 
 /** What a line's count is of: Supabase calls, where the snapshot keeps each one; else places, all it keeps (BR-38). */
@@ -111,8 +115,21 @@ const countWords = (e: ShowEdge): [string, string] => (e.calls ? ["Supabase call
 export const KIND_WORDS: Record<EdgeKind, string> = { imports: "imports", data: "Supabase calls", invokes: "edge function calls" };
 export const kindCount = (edges: ShowEdge[], kind: EdgeKind): number => edges.filter((e) => e.kind === kind).length;
 
-/** A file's name without its folders, for the readout: the table under the graph has the whole paths. */
-const base = (where: string) => where.slice(where.lastIndexOf("/") + 1);
+/**
+ * Each path named as briefly as keeps it apart from the others (Codex BR-55): its file name, or as many of its last
+ * folders as it takes for no other path to end the same way. The readout names files so; the table has whole paths.
+ */
+export function tails(paths: readonly string[]): Map<string, string> {
+  const all = [...new Set(paths)].map((p) => ({ p, parts: p.split("/") }));
+  const tail = (parts: string[], n: number) => parts.slice(-n).join("/");
+  return new Map(all.map(({ p, parts }) => {
+    let n = 1;
+    while (n < parts.length && all.some((o) => o.p !== p && tail(o.parts, n) === tail(parts, n))) n++;
+    return [p, tail(parts, n)];
+  }));
+}
+/** A place (`path:line`) as the readout names it, by `names` (tails of the line's places). */
+const placeName = (at: string, names: Map<string, string>) => names.get(at.slice(0, at.lastIndexOf(":")))! + at.slice(at.lastIndexOf(":"));
 
 /**
  * What the readout under the graph says about each box and line: plain sentences, set as text by the script. A data
@@ -122,14 +139,16 @@ const base = (where: string) => where.slice(where.lastIndexOf("/") + 1);
 function heroData(nodes: ShowNode[], edges: ShowEdge[]): HeroData {
   const lineSay = edges.map((e) => {
     const said = new Map<string, string[]>();
-    for (const x of e.evidence) said.set(x.what, [...(said.get(x.what) ?? []), base(x.at)]);
+    const names = tails(e.evidence.map((x) => x.at.slice(0, x.at.lastIndexOf(":"))));
+    for (const x of e.evidence) said.set(x.what, [...(said.get(x.what) ?? []), placeName(x.at, names)]);
     const how = [...said].map(([verb, where]) => `${verb} in ${where.join(", ")}`).join("; ");
     return `${nodes[e.from]!.label} → ${nodes[e.to]!.label} · ${plural(e.evidence.length, ...countWords(e))} · ${how}`;
   });
   const nodeSay = nodes.map((n, i) => {
     const out = edges.filter((e) => e.from === i).map((e) => nodes[e.to]!.label);
     const into = edges.filter((e) => e.to === i).map((e) => nodes[e.from]!.label);
-    const what = n.files.length ? `${plural(n.files.length, "file")}: ${n.files.map(base).join(", ")}` : n.detail;
+    const names = tails(n.files);
+    const what = n.files.length ? `${plural(n.files.length, "file")}: ${n.files.map((f) => names.get(f)!).join(", ")}` : n.detail;
     return [`${n.label} · ${TIERS[n.tier]!.name} · ${what}`, out.length ? `uses ${out.join(", ")}` : "", into.length ? `used by ${into.join(", ")}` : ""].filter(Boolean).join(" · ");
   });
   return { nodes: nodeSay, lines: lineSay };

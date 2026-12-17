@@ -2,7 +2,9 @@
 // observation never gives back allowance already spent. A count without a reset header can't raise the count, a reset
 // older than the one seen is ignored, and only a newer reset (a new hour) raises it. Both orders of two answers, with
 // the real client and a fake GitHub that counts each request on arrival. A newer reset that comes without a count
-// doesn't tie the old count to the new hour: the new hour's first count replaces it (round 4, BR-37). Offline.
+// doesn't tie the old count to the new hour: the new hour's first count replaces it (round 4, BR-37). Since round 6
+// (BR-52) these hold through the tracker's proof (rate.ts), and every order is checked in github-rate-orders.test.ts;
+// requests end by their number (`end(s, id)`), so the tests name it. Offline.
 import { describe, expect, it } from "vitest";
 import { Client } from "../src/web/app/github/client.ts";
 import { GitHubError } from "../src/web/app/github/errors.ts";
@@ -10,6 +12,12 @@ import { LIMITS } from "../src/web/app/github/limits.ts";
 import { admit, begin, end, leftOf, newShared, observe } from "../src/web/app/github/rate.ts";
 
 const R = 1_900_000_000;
+/** One request on its own: started, answered with `h`, ended. */
+const ask = (s: ReturnType<typeof newShared>, h: Headers) => {
+  const id = begin(s);
+  observe(s, id, h);
+  end(s, id);
+};
 const headers = (remaining: number, reset: number | null) => {
   const h = new Headers({ "x-ratelimit-limit": "5000", "x-ratelimit-remaining": String(remaining) });
   if (reset !== null) h.set("x-ratelimit-reset", String(reset));
@@ -20,14 +28,10 @@ describe("an older observation can't restore spent allowance (BR-18)", () => {
   it("keeps the lower count when an answer without a reset arrives after one with it, and in the other order", () => {
     for (const order of [["with", "without"], ["without", "with"]] as const) {
       const s = newShared();
-      observe(s, begin(s), headers(2, R));
-      end(s, true);
+      ask(s, headers(2, R));
       const a = begin(s), b = begin(s); // the last two: GitHub counts both
-      const answers = { with: () => observe(s, b, headers(0, R)), without: () => observe(s, a, headers(1, null)) };
-      for (const k of order) {
-        answers[k]();
-        end(s, true);
-      }
+      const answers = { with: () => (observe(s, b, headers(0, R)), b), without: () => (observe(s, a, headers(1, null)), a) };
+      for (const k of order) end(s, answers[k]());
       expect(s.rate.remaining, order.join(" then ")).toBe(0);
       expect(s.rate.resetAt).toBe(R);
       expect(admit(s, 0)).toBe("no");
@@ -36,10 +40,8 @@ describe("an older observation can't restore spent allowance (BR-18)", () => {
 
   it("ignores a count from an older window, and never moves the window back", () => {
     const s = newShared();
-    observe(s, begin(s), headers(4, R + 3600));
-    end(s, true);
-    observe(s, begin(s), headers(4000, R)); // an answer from the hour before, arriving late
-    end(s, true);
+    ask(s, headers(4, R + 3600));
+    ask(s, headers(4000, R)); // an answer from the hour before, arriving late
     expect(s.rate).toMatchObject({ remaining: 4, resetAt: R + 3600 });
   });
 
@@ -47,18 +49,16 @@ describe("an older observation can't restore spent allowance (BR-18)", () => {
     const s = newShared();
     const a = begin(s), b = begin(s);
     observe(s, b, headers(0, null));
-    end(s, true);
+    end(s, b);
     observe(s, a, headers(1, R));
-    end(s, true);
+    end(s, a);
     expect(s.rate).toMatchObject({ remaining: 0, resetAt: R });
   });
 
   it("takes a higher count from a newer window: the hour has turned", () => {
     const s = newShared();
-    observe(s, begin(s), headers(0, R));
-    end(s, true);
-    observe(s, begin(s), headers(5000, R + 3600));
-    end(s, true);
+    ask(s, headers(0, R));
+    ask(s, headers(5000, R + 3600));
     expect(s.rate).toMatchObject({ remaining: 5000, resetAt: R + 3600 });
     expect(admit(s, 0)).toBe("yes");
   });
@@ -101,14 +101,10 @@ describe("a newer reset without a count doesn't carry the old count into the new
   for (const order of [["reset", "count"], ["count", "reset"]] as const) {
     it(`takes the new window's first count, ${order.join(" then ")}`, () => {
       const s = newShared();
-      observe(s, begin(s), headers(3, R));
-      end(s, true);
+      ask(s, headers(3, R));
       const a = begin(s), b = begin(s);
-      const answers = { reset: () => observe(s, a, headersOnly(R + 3600)), count: () => observe(s, b, headers(4998, R + 3600)) };
-      for (const k of order) {
-        answers[k]();
-        end(s, true);
-      }
+      const answers = { reset: () => (observe(s, a, headersOnly(R + 3600)), a), count: () => (observe(s, b, headers(4998, R + 3600)), b) };
+      for (const k of order) end(s, answers[k]());
       expect(s.rate).toMatchObject({ remaining: 4998, resetAt: R + 3600 });
       // A scan that needs four requests isn't refused on the old hour's three.
       for (let i = 0; i < 4; i++) begin(s);
@@ -118,14 +114,10 @@ describe("a newer reset without a count doesn't carry the old count into the new
 
   it("still keeps the lower count within the new window", () => {
     const s = newShared();
-    observe(s, begin(s), headers(3, R));
-    end(s, true);
-    observe(s, begin(s), headersOnly(R + 3600));
-    end(s, true);
-    observe(s, begin(s), headers(4998, R + 3600));
-    end(s, true);
-    observe(s, begin(s), headers(4999, R + 3600)); // a late answer of the same hour
-    end(s, true);
+    ask(s, headers(3, R));
+    ask(s, headersOnly(R + 3600));
+    ask(s, headers(4998, R + 3600));
+    ask(s, headers(4999, R + 3600)); // a late answer of the same hour
     expect(s.rate).toMatchObject({ remaining: 4998, resetAt: R + 3600 });
   });
 });
@@ -154,13 +146,12 @@ describe("a count without a reset stays apart from the window of the stored coun
 
   it("an old window's count without a reset, from a request started before the new hour was seen, can't lower the new hour's count; it stays counted as one", () => {
     const s = newShared();
-    observe(s, begin(s), headers(3, R));
-    end(s, true);
+    ask(s, headers(3, R));
     const a = begin(s), b = begin(s); // a started in the old hour
     observe(s, b, headers(4998, R + 3600));
-    end(s, true);
+    end(s, b);
     observe(s, a, headers(2, null)); // a's answer: the old hour's count, no reset
-    end(s, true);
+    end(s, a);
     expect(s.rate).toMatchObject({ remaining: 4998, resetAt: R + 3600 });
     for (let i = 0; i < 4; i++) begin(s);
     expect(admit(s, 0)).toBe("yes");
@@ -169,15 +160,11 @@ describe("a count without a reset stays apart from the window of the stored coun
 
   it("before any reset is seen, and within one window, a count without a reset still only lowers", () => {
     const s = newShared();
-    observe(s, begin(s), headers(10, null));
-    end(s, true);
-    observe(s, begin(s), headers(12, null));
-    end(s, true);
+    ask(s, headers(10, null));
+    ask(s, headers(12, null));
     expect(s.rate.remaining).toBe(10);
-    observe(s, begin(s), headers(9, R));
-    end(s, true);
-    observe(s, begin(s), headers(11, null));
-    end(s, true);
+    ask(s, headers(9, R));
+    ask(s, headers(11, null));
     expect(s.rate).toMatchObject({ remaining: 9, resetAt: R });
   });
 });
