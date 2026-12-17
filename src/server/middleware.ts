@@ -18,7 +18,7 @@ import { allowedHosts, type Env } from "./env.ts";
 import { canonicalEmail } from "./email.ts";
 import { BASE_HEADERS, NONE_CSP, SITE_CSP, gatedArea, headersFor, type Rule } from "./headers.ts";
 import { AccessKeys, verifyAccessJwt } from "./jwt.ts";
-import { NOT_APPROVED_PAGE, NOT_SIGNED_IN_PAGE } from "./pages.ts";
+import { NOT_APPROVED_PAGE, notSignedInPage } from "./pages.ts";
 import { grantState } from "./store.ts";
 
 export type Deps = {
@@ -66,7 +66,7 @@ export function makeMiddleware(d: Deps) {
     if ("failure" in v) {
       if (area === "api" || area === "api-admin") return finish(json(403, { error: "not_signed_in" }), path, area, d);
       const p = path.toLowerCase();
-      if ((p === "/app" || p === "/app/") && (request.method === "GET" || request.method === "HEAD")) return finish(htmlPage(403, NOT_SIGNED_IN_PAGE), path, area, d, SITE_CSP);
+      if ((p === "/app" || p === "/app/") && (request.method === "GET" || request.method === "HEAD")) return finish(htmlPage(403, notSignedInPage(v.failure)), path, area, d, SITE_CSP);
       return finish(empty(403), path, area, d);
     }
     const email = canonicalEmail(v.email);

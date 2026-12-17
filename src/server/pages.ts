@@ -34,10 +34,12 @@ export const NOT_APPROVED_PAGE = page(
 <p><a href="/#request">Request access</a> on the home page. The owner reads every request.</p></div>`,
 );
 
-export const NOT_SIGNED_IN_PAGE = page(
+/** The reason is one of the fixed `JwtFailure` words, never text from the request. */
+export const notSignedInPage = (reason: string): string => page(
   "Sign-in didn't come through",
   `<div class="card site-card"><p>Cloudflare's sign-in didn't reach UnderGit, so it can't tell who you are.</p>
-<p><a href="/cdn-cgi/access/logout">Sign out</a>, then <a href="/app/">Sign in again</a> with the email the owner approved. Not approved yet? <a href="/#request">Request access</a>.</p></div>`,
+<p><a href="/cdn-cgi/access/logout">Sign out</a>, then <a href="/app/">Sign in again</a> with the email the owner approved. Not approved yet? <a href="/#request">Request access</a>.</p>
+<p class="muted">Reason: ${reason.replace(/[^a-z-]/g, "")}</p></div>`,
 );
 
 export const REQUEST_RECORDED_PAGE = page(

@@ -123,7 +123,9 @@ describe("the middleware: the Access token, in full", () => {
   it("lets a valid token through, and refuses a request with no assertion", async () => {
     expect((await s.call("/api/me")).status).toBe(200);
     expect(await (await refused(undefined)).json()).toEqual({ error: "not_signed_in" });
-    expect(await (await refused(undefined, "/app/")).text()).toContain("Sign in again");
+    const page = await (await refused(undefined, "/app/")).text();
+    expect(page).toContain("Sign in again");
+    expect(page).toContain("Reason: missing");
     expect(await (await refused(undefined, "/app/app.js")).text()).toBe("");
     await refused(undefined, "/APP/app.js"); // any letter case is gated
   });

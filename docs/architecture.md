@@ -833,7 +833,10 @@ Every response gets these headers:
     site reached `/app/` and was refused with a bare 403, which matches a missing header. A token from the cookie gets
     the same full check. A failed check on `GET /app/` now shows a page with "Sign out" and "Sign in again", not an
     empty 403;
-  - signed by a key from the team's published JWKS, refreshed once on an unknown key;
+  - signed by a key from the team's published JWKS, refreshed once on an unknown key. The JWKS is fetched with
+    `redirect: "manual"`, and only a 200 is read. The Workers runtime accepts only `follow` or `manual` and throws on
+    `error` (2026-12-17: the owner's sign-in was refused although Access let them in). A failed check on `GET /app/`
+    names its reason, one of the fixed failure words;
   - RS256 only;
   - the issuer is exactly `https://<team>.cloudflareaccess.com`;
   - the audience includes `ACCESS_AUD`;

@@ -137,8 +137,10 @@ export class AccessKeys {
   }
 
   private async fetchKeys(): Promise<Map<string, CryptoKey>> {
-    const res = await this.fetcher(this.url, { redirect: "error", headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error("keys");
+    // "manual", not "error": the Workers runtime's fetch accepts only "follow" or "manual", and throws on "error". A
+    // redirect answer is not ok (3xx), so it is refused all the same.
+    const res = await this.fetcher(this.url, { redirect: "manual", headers: { Accept: "application/json" } });
+    if (res.status !== 200) throw new Error("keys");
     const body = (await res.json()) as { keys?: Jwk[] };
     const next = new Map<string, CryptoKey>();
     for (const k of Array.isArray(body.keys) ? body.keys : []) {
