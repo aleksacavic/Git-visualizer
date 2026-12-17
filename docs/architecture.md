@@ -1417,14 +1417,14 @@ than "or later") is intended and who the copyright holder is (`docs/DISCUSSION.m
 - The licence's two open questions: "AGPL-3.0-only" or "or later", and the copyright holder's name
   (`docs/DISCUSSION.md`).
 - Inviting the first people, and any "merge" (D-6).
-- **Server scan mode (§24, proposed):**
-  - which mode is preselected before a scan (recommended: the server the first time, then each visitor's last
-    choice; §24.8, §24.12 question 1);
-  - who may use the server mode: every approved person, or the owner alone at first (D-14; recommended: every
-    approved person, with caps; §24.12 question 2);
-  - the server scan caps (recommended: one at a time per person, 30 a day each, 200 a day in all; §24.12 question 3);
-  - in S0: creating the scanner Worker and its service binding on the Pages project, or giving the session the
-    permission to; S8's deployment.
+- **Server scan mode (§24, proposed):** the three questions of round 1 are answered (D-25, 2026-12-17: the server
+  preselected first, every approved person, 10 a day each and 200 a day in all, one at a time). Still the owner's:
+  - for S0, a disposable private repository and a disposable fine-grained token limited to it (through the secure
+    form), for the private-archive and logging checks (§24.5);
+  - for S0, creating a throwaway Worker bound to the Pages project, and for S8 the scanner Worker and its service
+    binding, or giving the session the permission to; S8's deployment;
+  - any later change to the caps (`SERVER_SCANS_PER_PERSON`, `SERVER_SCANS_PER_DAY`) or the month's budget
+    (`SERVER_CPU_MS_PER_MONTH`, §24.4).
 
 ## 15. Response to Codex review 3, round 1
 
@@ -1554,25 +1554,35 @@ address and the Access application stay the same.
 
 ## 24. Server scan mode (proposed, for Codex review)
 
-Status: **proposed, not built.** Codex reviews this section before any of it is built. Nothing above changes until
-it is approved; §24.13 lists what each built step must then update.
+Status: **proposed, not built; round 2.** Codex review 5, round 1 (`docs/reviews/codex-5/review-1.md`, CHANGES: SR-1
+to SR-14) is answered here and in `docs/reviews/codex-5/answers-1.md`. Nothing above changes until this is approved;
+§24.13 lists what each built step must then update. The owner's answers to round 1's open questions are D-25.
 
 **Why.** The owner (2026-12-17): "So now can you work on this splitting the code in this server side versus the other
-side?" It follows a spoken discussion. In short: before a scan, the visitor chooses between two modes.
+side?", then, on this plan, "Yeah. Yes, yes, do that." It follows a spoken discussion. In short: before a scan, the
+visitor chooses between two modes.
 
 - **Server:** much faster. A Cloudflare Worker gets the commit as one archive from GitHub and runs the same analysis
   there.
-- **Browser:** works as today. Slower, but the code and the token never leave the visitor's machine.
+- **Browser:** works as today. Slower, but the code and the token go only between the visitor's browser and GitHub.
 
 The owner's own repository (about 2,800 files) hit the browser's 3-minute limit, and a comparison of two of its commits
 would pass GitHub's 5,000 requests an hour. The archive can't be read from a browser (§5, step A0: codeload's CORS), but
 a server can read it.
 
-This supersedes D-21 ("Leave it on a browser now") for the server mode only, and relaxes D-14 ("as long as it's
-serving me only"): see §24.12, question 2. The browser mode stays the D-16 design.
+**Decided (D-25, 2026-12-17):** the server is preselected the first time, then each person's last choice is
+remembered; every approved person may use it; 10 server scans a day per person, 200 a day for the site, one at a time
+per person. D-25 supersedes D-21's browser-only choice for this mode, and D-14's "serving me only". The browser mode
+stays the D-16 design.
 
 The owner also proposed (2026-12-17) that, for both modes, the folder structure is fetched first, so the visitor can
-untick folders (documents, architecture, assets) before the scan. That is §24.6.
+untick folders (documents, architecture, assets) before the scan, and that the scan shows a live feed of what is being
+fetched and processed. That is §24.6 and §24.8.
+
+**Off until proven (SR-14, SR-12).** A server setting, `SERVER_SCAN`, enforced by the middleware, decides who may use
+`/api/scan`: `off` (the default, and what a missing or unknown value means), `owner`, or `approved`. It goes to
+`approved` (D-25) only after S8, and only once every privacy condition of §24.5 "Unverified until S0 and S8" is
+verified. Hiding the option in the app is not the control; the middleware is.
 
 ### 24.1 The flow of a server scan
 
@@ -1580,76 +1590,113 @@ untick folders (documents, architecture, assets) before the scan. That is §24.6
  Browser (app page)                 Pages Function (middleware)           Scanner Worker (no route)        GitHub
  ─────────────────────              ───────────────────────────           ─────────────────────────        ──────
  POST /api/scan  ─────────────────▶ host, path, Access JWT, D1 grant
- {owner, repo, commit, scope,       same-origin + header checks
-  leftOut, token, compare}          body ≤ 4 KB, strict schema
-                                    D1: one scan at a time, daily caps
+ redirect: "error"                  SERVER_SCAN, same origin, headers
+ {owner, repo, commit, scope,       body ≤ 4 KB, strict schema
+  leftOut, token, compare}          D1: lock, daily caps, month budget
                                     ─── service binding ─────────────────▶ repository, history, tree ──────▶ api.github.com
-                                                                           tarball/{sha} (302) ────────────▶ api.github.com
+                                        (redirect: "error")                tarball/{sha} (302) ────────────▶ api.github.com
                                                                            the 302's Location, no token ───▶ codeload.github.com
                                                                            gunzip + tar, streamed
                                                                            checked against the tree
                                                                            Gathered → analyse() (src/core)
- NDJSON: progress …, then done  ◀── passed through; the last line's ◀───── progress lines, then the snapshot
- (snapshot) or failed               counts go to D1's usage table
+ NDJSON: progress …, usage,     ◀── passed through unchanged; only ◀────── progress lines, usage, then done
+ then done (snapshot) or failed     short lines are read: the usage         or failed
+ page validates all, then shows     record goes to D1 (waitUntil)
 ```
 
-1. **The page sends** `POST /api/scan` with `Origin` its own, `Content-Type: application/json`, `X-UnderGit-App: 1`,
-   and a JSON body of exactly these fields:
+1. **The page sends** `POST /api/scan`, a fixed same-origin address (a constant in the app, never built from input),
+   with `redirect: "error"`, `credentials: "same-origin"`, `cache: "no-store"`, `Origin` its own,
+   `Content-Type: application/json`, `X-UnderGit-App: 1` (SR-8). A redirect of any kind makes the fetch fail before a
+   second request is made, so the body, with the token, can't be replayed to another address, on the site or at
+   `api.github.com`. The body has exactly these fields:
    - `owner`, `repo`: checked by `validRepoName` (`github/names.ts`);
    - `commit`: a full 40-character id. The page has already resolved it for the folder list (§24.6), so the server
      never resolves a branch name;
    - `scope`: as today (`normaliseScope`);
-   - `leftOut`: the unticked folders (§24.6), at most 10, each a folder path ending in `/`;
+   - `leftOut`: the unticked folders (§24.6), at most 10, each a folder path ending in `/`, sorted, no duplicates;
    - `token`: the visitor's GitHub token, `^[A-Za-z0-9_]{20,255}$` (fine-grained and classic tokens both fit; the
      pattern also keeps anything but a token out of the `Authorization` header). Required: see §24.4;
    - `compare`: `true` for either side of a comparison (only for the usage log, §24.9).
+   No `config`: the endpoint always scans with the default options, as the app does today (`ScanJob` has none). Other
+   options are a property of the shared gatherer and are tested there (§24.10, SR-10).
    One commit per request. A comparison is two requests, one after the other, oldest commit first, the same `leftOut`
    and scope on both.
 2. **The middleware** (`src/server/middleware.ts`) answers `/api/scan` at step 6, after the host, path, JWT and D1
-   grant checks, exactly like `/api/usage`. Then: the same-origin and header checks; the body read with `readCapped`
-   at 4 KB; the strict schema (unknown fields refused); one scan at a time per person and the daily caps (§24.4). It
-   then calls the scanner Worker through a **service binding** (`env.SCANNER.fetch`) with a body it builds itself from
-   the validated fields, never the raw request. It holds the token only in that request's memory.
+   grant checks, exactly like `/api/usage`. Then, in order, each refusal before anything is spent:
+   1. `SERVER_SCAN`: `off`, or `owner` for anyone but the owner: 404 `{"error":"not_found"}`, as for an unknown address;
+   2. `POST` only; `Origin` equal to the request's own; `Content-Type: application/json`; `X-UnderGit-App: 1`;
+   3. the body read with `readCapped` at 4 KB, and the strict schema (unknown fields refused);
+   4. the lock, the daily caps and the month's CPU budget (§24.4), in one D1 batch.
+   It then calls the scanner through a **service binding** (`env.SCANNER.fetch`, `redirect: "error"`) with a body it
+   builds itself from the validated fields, never the raw request. It holds the token only in that request's memory.
+   The middleware now receives the Pages context's `waitUntil` explicitly (`handle(request, env, next, ctx)`;
+   `functions/_middleware.ts` passes `context.waitUntil`), so tests can give a fake one (SR-11).
 3. **The scanner Worker** (`scanner/index.ts`, built from platform-free code in `src/web/app/github/` and `src/core/`):
-   1. **The repository** (`GET /repos/{o}/{r}`): `id`, `name`, `full_name`, as today.
-   2. **The identity walk** (`History`, unchanged): up to 20 pages, so `repoId` is the browser's and the command
+   1. **One scan per isolate** (SR-3). A module-level flag: if this isolate is already scanning, the request ends at
+      once with `failed` / `server-busy`, before any fetch or allocation. Two visitors' scans never share an isolate's
+      128 MB.
+   2. **The repository** (`GET /repos/{o}/{r}`): `id`, `name`, `full_name`, as today.
+   3. **The identity walk** (`History`, unchanged): up to 20 pages, so `repoId` is the browser's and the command
       line's. The first page gives the commit's tree id and date. A server request is stateless, so the two sides of
       a comparison each walk (at most 40 requests for the pair).
-   3. **The tree** (`readTree`, unchanged): the recursive tree, walked in parts if truncated, every folder rebuilt and
-      checked against the commit's tree id (AR-16). **Yes, the server fetches the tree.** The archive carries no git
-      ids, no modes that matter to git (a submodule is an empty folder, an LFS file may be its content, an
-      `export-ignore` file is missing), so the tree stays the inventory and the read plan, and each archive entry is
-      checked against it. This is §5's "git's objects are the truth" (AR-2) on the server too.
-   4. **The read plan**: `gatherGitHub`'s own code (scope, `leftOut`, `limit`, `withinBudget`, the outside files the
-      analysis is known to read). Shared, not copied (§24.10).
-   5. **The archive**: `GET /repos/{o}/{r}/tarball/{commit}` with the token, then the redirect (§24.2), streamed
+   4. **The tree** (`readTree`, unchanged): the recursive tree, walked in parts if truncated, every folder rebuilt and
+      checked against the commit's tree id (AR-16). **The server fetches the tree.** The archive carries no git ids
+      and no git modes that matter (a submodule is an empty folder, an LFS file may be its content, an `export-ignore`
+      file is missing), so the tree stays the inventory and the read plan, and each archive entry is checked against
+      it (AR-2).
+   5. **The read plan**: `gatherGitHub`'s own code (scope, `leftOut`, `limit`, `withinBudget`, the outside files the
+      analysis is known to read). Shared, not copied: the archive is a second transport of the same gatherer (§24.11
+      S4).
+   6. **The archive**: `GET /repos/{o}/{r}/tarball/{commit}` with the token, then the redirect (§24.2), streamed
       through `DecompressionStream("gzip")` and the tar reader (§24.3). Each entry whose path is in the read plan is
-      checked against its git blob id and kept; every other entry's data is skipped as it streams.
-   6. **What the archive didn't give** (missing, duplicated or different, see §24.3): fetched one by one through the
-      blob route (`/git/blobs/{sha}`, the browser's code), at most 200 of them; past that the scan fails
-      (`integrity`).
-   7. **The analysis**: `scanGitHub`'s loop, unchanged: `analyse(gathered, source)`, and for any outside file it asks
+      checked against its git blob id and kept; every other entry's data is discarded as it streams.
+   7. **What the archive didn't give** (missing, duplicated or different, §24.3): fetched one by one through the blob
+      route (`/git/blobs/{sha}`, the browser's code), at most 200 of them; past that the scan fails (`integrity`).
+   8. **The analysis**: `scanGitHub`'s loop, unchanged: `analyse(gathered, source)`, and for any outside file it asks
       for that isn't held, a blob request, then again (at most 16 rounds). The server keeps the outside files that are
-      configs or JSON from the archive (at most 8 MiB), so a tsconfig `extends` target is usually already there.
-   8. **The answer**: NDJSON (`application/x-ndjson`), one JSON object per line: progress lines (counts only, never a
-      name or path), then one last line, `done` with the snapshot and the `GitHubMeta` the browser already keeps, or
-      `failed` with an error kind and UnderGit's own message.
-4. **The page** reads the lines as they arrive, shows progress, and hands the snapshot to the viewer and the saved
-   scans exactly as for a browser scan. The viewer can't tell the two apart.
+      JSON or configs (`categoryOf` = `config`, or a `.json` name) from the archive, up to 8 MiB in path order; past
+      that, the rest are fetched by blob when asked for. Either way the bytes are the same, checked by blob id, so the
+      result is the same (§24.10 tests both sides of the 8 MiB boundary).
+   9. **The answer**: NDJSON, §24.1.1.
+4. **The page** reads the lines as they arrive and shows the live feed (§24.8). At the end it validates the whole
+   result **before saving or showing anything** (SR-11): the snapshot through the full schema and size checks a loaded
+   `snapshot.json` gets (§6), the metadata through its own strict schema, and the commit and repository against what
+   it asked for. Then it hands the snapshot to the viewer and the saved scans exactly as for a browser scan.
 
-**The snapshot must equal the browser mode's for the same commit, scope and `leftOut`, byte for byte apart from
-`scannedAt`.** Both modes build the same `Gathered`: the same tree (checked against git), the same read plan, the same
-bytes (each checked against its git blob id whichever way it came), the same outside reads, the same `repoName` (from
-GitHub's repository answer) and the same identity walk. So both also match the command line's golden snapshots, apart
-from `repoName` and `scannedAt`, as §4 already requires of the browser. §24.10 is the test that proves it.
+#### 24.1.1 The answer's lines (SR-11)
+
+`Content-Type: application/x-ndjson`. Each line is one JSON object ending in `\n`, UTF-8, read by splitting on the
+byte `\n` and decoding each whole line with `fatal: true` (a character split across chunks is never decoded in
+halves). Strict schemas (zod, `src/web/app/scan-stream.ts`, shared by the scanner, the middleware's reader and the
+page). The order is fixed:
+
+| Line | Schema | Bound | When |
+|---|---|---|---|
+| `progress` | `{kind, phase, done, total, folder}`: `phase` from a closed list (`history`, `tree`, `archive`, `check`, `blobs`, `analysis`); whole numbers; `folder` the index of a top-level folder in the request's folder order, or null. Never a name or a path | 256 bytes | Zero or more, first |
+| `usage` | `{kind:"usage", files, bytes, ms, githubRequests, errorKind}`: whole numbers bounded like the usage table; `errorKind` null or from `ERROR_KINDS` | 512 bytes | Exactly once, just before the terminal line, on success and on failure |
+| `done` | `{kind:"done", snapshot, meta}`: `meta` the `GitHubMeta` the browser keeps (`bytes` = every byte received from GitHub, API answers and the compressed archive: the same meaning as in browser mode) | 32 MiB | Terminal, once, last |
+| `failed` | `{kind:"failed", errorKind, limit, resetAt, message}`: `message` one of UnderGit's fixed sentences | 1 KB | Terminal, once, last |
+
+- A line over its bound, an unknown `kind`, a line that doesn't parse, a second terminal line, anything after the
+  terminal line, or a stream that ends without one: the page discards everything received and shows
+  `server-unavailable` (§24.8). It never shows a partial result.
+- Once the stream has started the HTTP status is 200 and can't change; every failure after that is a `failed` line.
+  Refusals before the binding is called (§24.1 step 2) are plain JSON with their status.
+- **The middleware reads without buffering the snapshot.** A `TransformStream` passes every chunk through unchanged.
+  It keeps at most 1 KB of the current line: a longer line (the snapshot) is passed on and never parsed. It parses
+  only the `usage` line, and writes the usage row from it with `waitUntil` when the stream ends (§24.9). If the stream
+  ends, breaks or is cancelled without a `usage` line, it writes a row with what it knows: `failed`,
+  `server-unavailable`, the elapsed time, zero files and bytes. A failure to write the row never affects the answer.
 
 ### 24.2 Redirects: exactly how, and to which hosts
 
 The Workers runtime, unlike a browser, shows a `3xx` and its `Location` when `redirect: "manual"` is used. So the
-redirect is followed by hand, once, and only to one host.
+archive's redirect is followed by hand, once, and only to one host. Every other request in the flow refuses redirects
+outright: the page's POST and the binding call (`redirect: "error"`, §24.1), and every `api.github.com` request other
+than the tarball (`redirect: "manual"` and a `3xx` is the `redirect` failure, as in the browser).
 
 1. `GET https://api.github.com/repos/{o}/{r}/tarball/{commit}`, `redirect: "manual"`, `Authorization: Bearer <token>`,
-   `Accept: application/vnd.github+json`.
+   `Accept: application/vnd.github+json`, `cache: "no-store"`.
    - `302` is expected. A `200` with a body, or any other `3xx` than `302`/`307`, is refused (`unexpected`).
    - Errors are classified by the existing `Client` rules (rate limit, permission, not found).
 2. The `Location` is parsed with `new URL`. It must have:
@@ -1658,20 +1705,28 @@ redirect is followed by hand, once, and only to one host.
    - no port, no user name or password;
    - a path starting `/{o}/{r}/` (case-insensitive) and containing the commit id.
    Anything else: `redirect`, and nothing is fetched.
-3. `GET` that address with `redirect: "manual"` and **no `Authorization` header**. For a private repository the
-   address itself carries a short-lived token of GitHub's in its query, so the address is treated as a secret, like
-   the visitor's token: never logged, never in a message, dropped when the response starts.
+3. `GET` that address with `redirect: "manual"`, `cache: "no-store"`, and **no `Authorization` header**. For a
+   private repository the address itself carries a short-lived token of GitHub's in its query, so the address is
+   treated as a secret, like the visitor's token: never logged, never in a message, dropped when the response starts.
+   What it really looks like for a private repository is established in S0 (SR-12), not assumed.
 4. A further redirect from codeload is refused (`redirect`). So a scan reaches exactly two hosts: `api.github.com`
    and `codeload.github.com`.
 
 The scanner's own `fetch` wrapper refuses any other origin before asking, as `Client.get` does today. The scanner has
 no other way out: no bindings, no secrets (§24.5).
 
+**Deadlines on every wait (SR-4).** Each scan has one `AbortController` whose signal is passed to every `fetch`, and so
+also ends every body read in progress. It is aborted by the scan's fetch deadline (3 minutes from the start, a timer,
+not a check between steps), by a cancelled request, or by the first failure. A read loop also checks the deadline after
+each chunk. So a slow archive or a stalled GitHub answer can't keep the scan alive past its fetch deadline. The
+synchronous analysis can't be interrupted by a timer; it is bounded by Cloudflare's CPU limit (§24.4) instead.
+
 ### 24.3 The archive: gzip, tar, and checking each entry
 
 **Streaming, never whole.** `response.body` → `DecompressionStream("gzip")` → the tar reader, as a pull loop. The reader
-keeps one 512-byte header and the current entry's data only when the entry is wanted. Limits are counted on bytes
-actually received, compressed and expanded, before anything is kept (AR-5).
+keeps one 512-byte header, at most one pending set of pax or GNU metadata, and the current entry's data only when the
+entry is wanted and its size is right. Limits are counted on bytes actually received, compressed and expanded, before
+anything is kept (AR-5).
 
 **The tar reader** (`src/core/archive/tar.ts`, platform-free, given a `ReadableStream<Uint8Array>`; §4 already
 placed it in the core):
@@ -1679,45 +1734,52 @@ placed it in the core):
 | Case | Rule |
 |---|---|
 | Header checksum | Checked on every header; a bad one stops the scan (`unexpected`) |
-| End | Two zero blocks. A stream that ends earlier, or gzip that ends early, stops the scan |
-| Sizes | Octal only. A base-256 size (GNU, for entries over 8 GB) is refused (`limit`) |
-| Types | `0` / NUL (file): checked below. `5` (folder): ignored. `x` (pax, next entry), `g` (pax, global), `L` (GNU long name): read, each at most 64 KB. `2` (symlink), `1` (hard link), `K` (GNU long link name), `3`, `4`, `6`, `7` and anything else: their data skipped, never read as a file, never followed |
+| Numbers (SR-9) | Header sizes are octal in their fixed 12-byte field, at most 11 digits, so at most 8 GiB, parsed without overflow. A base-256 size is refused (`limit`). A pax `size` is at most 15 decimal digits. Each pax record's own length field is at most 6 digits and must match the record. Anything else stops the scan |
+| Types | `0` / NUL (file): checked below. `5` (folder): ignored. `x` (pax, next entry), `g` (pax, global), `L` (GNU long name): read, each at most 64 KB. `2` (symlink), `1` (hard link), `K` (GNU long link name), `3`, `4`, `6`, `7` and anything else: their data discarded, never read as a file, never followed |
+| Pending metadata (SR-9) | At most one `x` and one `L` before an entry, together at most 64 KB; a second `x` or `L` before an entry, or metadata followed by the end, stops the scan. A `g` header is allowed only before the first repository entry |
 | pax | `path` and `size` of an `x` header apply to the next entry only. A `g` header's `comment` (git writes the commit id there) must equal the commit, if present; any other `g` key is ignored. Malformed records stop the scan |
 | GNU long names | Accepted (git doesn't write them, other tools do), same checks as a pax `path` |
-| Names | Decoded as UTF-8 with `fatal: true`. A name that isn't valid UTF-8 can't match the tree and is skipped |
-| The top folder | Git's archive puts everything under one folder (`{owner}-{repo}-{short id}/`). The first entry's first segment is taken as the prefix; every later entry must start with exactly that prefix, or the scan stops (`unexpected`). The prefix is removed once, never more |
-| The path after the prefix | Never normalised. Skipped (counted, never kept) if it is empty, starts with `/`, contains `\`, NUL, an empty segment, `.` or `..`. It is then looked up as an exact string in the read plan; there is no other use for it |
-| Limits | Compressed bytes 256 MiB, expanded bytes 512 MiB, entries 50,000, one pax or long-name record 64 KB. Over any: the stream is cancelled and the scan fails with `limit` and which one |
+| Names | Decoded as UTF-8 with `fatal: true`. A name that isn't valid UTF-8 can't match the tree and is discarded |
+| The top folder (SR-9) | Git's archive puts everything under one folder (`{owner}-{repo}-{short id}/`). The prefix is taken from **the first repository entry**: the first header that isn't `g`, `x` or `L`, with its pending long name applied. Every later repository entry must start with exactly that prefix, or the scan stops (`unexpected`). The prefix is removed once, never more |
+| The path after the prefix | Never normalised. Discarded (counted, never kept) if it is empty, starts with `/`, contains `\`, NUL, an empty segment, `.` or `..`. It is then looked up as an exact string in the read plan; there is no other use for it |
+| The end (SR-9) | Two zero blocks end the entries. The reader then **drains** the rest of the decompressed stream to gzip's own end, under the same expanded-byte limit: every remaining byte must be zero (git pads to a 10 KiB record), and the gzip stream must end cleanly (its CRC and length checked by `DecompressionStream`, which errors otherwise). Data after the gzip stream, a second gzip member, a corrupt trailer, or a stream ending before the two zero blocks stops the scan |
+| Limits | Compressed bytes 256 MiB, expanded bytes 512 MiB (both counted to the very end, drain included), entries 50,000, one pax or long-name record 64 KB. Over any: the stream is cancelled and the scan fails with `limit` and which one |
 
 Nothing is written anywhere: no file system exists in a Worker, so "path traversal" can only mean one entry being
 taken for another file. The exact-match lookup, the prefix rule and the blob id check together rule that out.
 
-**Each entry is checked against the tree.** For a path in the read plan:
+**Each entry is checked against the tree, before its data is kept (SR-9).** For a path in the read plan:
 
-- the entry's size must equal the tree's, and `blobId(bytes)` (SHA-1 over `blob <size>\0` + bytes, the core's own,
-  §4) must equal the tree's blob id;
-- a path in the plan that arrives twice: the second copy is discarded and the path goes to the blob route;
+- **the size first:** the entry's declared size (the header's, or the pax `size`) must equal the tree's size. If it
+  doesn't (an LFS file expanded to hundreds of megabytes in place of a 130-byte pointer, an `export-subst` file), its
+  data is discarded as it streams, never allocated, and the path goes to the blob route;
+- then the data is read into a buffer of exactly that size, and `blobId(bytes)` (SHA-1 over `blob <size>\0` + bytes,
+  the core's own, §4) must equal the tree's blob id; if not, the buffer is dropped and the path goes to the blob route;
+- a path in the plan that arrives twice: the second copy is discarded and the path goes to the blob route (its first
+  copy is dropped too, so neither copy decides);
 - a path the tree records as a symlink (`120000`) or a submodule (`160000`) is never read from the archive, whatever
   the entry's type: the tree has already listed it as `symlink-skipped` or `excluded`;
-- **missing** (an `export-ignore` file), **different** (an `export-subst` file, or an LFS file put in place of its
-  pointer) or **duplicated**: fetched through the blob route, which gives git's own bytes. A file missing from the
-  archive never means a file missing from the commit.
+- **missing** (an `export-ignore` file) at the end: the blob route. A file missing from the archive never means a file
+  missing from the commit.
+- Two paths with the same blob id: each entry is checked on its own; the bytes are kept once by blob id, as the browser
+  keeps them.
 
 Entries not in the plan (files over the caps, files outside the scope, under `leftOut`, or not in the tree at all) are
-skipped as they stream; their bytes count against the expanded limit only. The same per-file and total caps as the
-browser apply, so the read plan, and with it `configHash` and the snapshot, stay identical.
+discarded as they stream; their bytes count against the expanded limit only. The same per-file and total caps as the
+browser apply, so the read plan, and with it `configHash` and the snapshot, stay identical. Entry order doesn't matter:
+the plan is a map, and the result is built in the tree's order.
 
 **Hashing cost.** The core's TypeScript SHA-1 runs at about 130 MB/s (§4), so checking 40 MB of kept files costs about
-0.3 s of CPU. WebCrypto's SHA-1 would be faster, but one code path for the check is worth more than 0.3 s.
+0.3 s of CPU. One code path for the check is worth more than WebCrypto's speed.
 
-### 24.4 Where it runs, and the limits
+### 24.4 Where it runs, the limits, and what a month may cost
 
 **A separate Worker, `undergit-scanner`, reached only through a service binding from the Pages Function.**
 
 | | Pages Function (today's middleware) | Separate Worker (chosen) |
 |---|---|---|
 | Bundle | Every request to the site, static files included, would load the parser (4.6 MB minified) | Only scans load it; the site's middleware stays small |
-| CPU limit | Whether Pages Functions honour `limits.cpu_ms` is not established | `limits.cpu_ms` in its own config, up to 5 minutes on Workers Paid |
+| CPU limit | Whether Pages Functions honour `limits.cpu_ms` is not established | `limits.cpu_ms` in its own config |
 | Gate | Already there | Not needed in the Worker: it has no route (`workers_dev = false`, no routes, no preview URLs), so only the binding reaches it. The middleware gates as for every `/api` call |
 | Bindings and secrets | D1, every secret of §9 | None at all: it can't write anything anywhere |
 | Analytics | Mixed with every page | Its own script name, so the portal shows scan CPU apart (§24.9) |
@@ -1725,18 +1787,30 @@ browser apply, so the read plan, and with it `configHash` and the snapshot, stay
 Same origin is kept: the browser calls `/api/scan` on the site, which the app's CSP (`connect-src 'self'`) already
 allows. No CORS, no new CSP entry, and Access covers `/api/*` already.
 
+**The deployed bundle is the tested bundle (SR-10).** `npm run build` bundles the scanner with Vite (pinned, D-19) into
+`dist/scanner/index.js`, as it bundles the scan worker. Wrangler deploys that file as it is (`no_bundle = true`), so the
+equivalence tests (§24.10) run the very file that is deployed. What still differs is the runtime (workerd, not Node),
+which S0 and S8 cover with live checks.
+
 **Workers Paid limits that matter** (Cloudflare's "Limits" page for Workers; S0 confirms each before anything relies on
 it, as step F did for the Cloudflare API):
 
 | Limit | Value | What the scanner does |
 |---|---|---|
-| CPU time per request | 30 s by default; raised with `[limits] cpu_ms = 300000` (5 minutes, the maximum) | Sets 300,000. Its own deadline is 4 minutes of wall time from the start, checked before each phase and each blob request, so it fails with its own message before Cloudflare stops it. Waiting on GitHub is not CPU time |
+| CPU time per request | 30 s by default; `[limits] cpu_ms` up to 300,000 (5 minutes) | Set from S0's measurement: twice the CPU of the largest scan S0 runs within the caps, rounded up to 10 s, at most 120,000 (2 minutes). This number is also each scan's **reservation** in the month's budget (below), so it is kept as low as the measurements allow |
 | Whether `cpu_ms` applies through a service binding | Not established | S0 measures it. If it doesn't, the fallback is a Worker route on `undergit.dev/api/scan` once the domain is bought, with the same middleware code in front |
-| Memory | 128 MB per isolate, and concurrent requests can share one isolate | Kept content 48 MiB (not the browser's 64: the parser's trees need room), outside files held 8 MiB, one entry streamed at a time. S0 measures the peak on a synthetic 3,000-file, 40 MB repository. Over the limit Cloudflare ends the request; the page sees a failed answer and offers the browser (§24.8) |
+| Memory (SR-3) | 128 MB per isolate | One scan per isolate (§24.1). The caps below are set from S0's measurements of the **bundled** scanner, with a third of the memory left free, not from input bytes alone: kept content (start 48 MiB), and parsed code (start 16 MiB of TS/JS, since the parser keeps every `SourceFile` tree). Over the limit Cloudflare ends the request; the page sees a broken stream and offers the browser (§24.8) |
 | Subrequests | 1,000 per request on Workers Paid as far as known | Usually about 25: repository 1, history up to 20, tree 1, tarball 2. At worst about 450: a truncated tree's 200 parts and 200 blob fallbacks on top. A scan stops itself at 500 requests (`limit`: `requests`) |
 | Start-up | A script must start within about 1 second | The parser is imported when a scan starts, not at the top level; S0 measures the cold start |
-| Script size | 10 MB compressed on Paid | The worker bundle is 4.6 MB minified, about 1.2 MB compressed |
+| Script size | 10 MB compressed on Paid | The bundle is about 4.6 MB minified, about 1.2 MB compressed |
 | Response size | No limit that matters | The snapshot is capped at 32 MiB of JSON; over it, `limit` (`snapshot-size`) |
+
+**What S0 measures (SR-3),** with the bundled scanner and the real middleware, on the owner's account, each with peak
+memory, CPU-ms and wall time: a dense TS/JS repository (many large, valid source files up to the parsed-code cap); many
+small files (10,000 files of a few lines); an output near 32 MiB; a scoped scan whose analysis asks for outside files
+over several rounds; two scans started at the same moment (to see the per-isolate refusal, and whether Cloudflare
+gives the second its own isolate); the owner-like case of 2,800 files and about 40 MB. The caps are then set with the
+headroom above and recorded here before S1.
 
 **Size caps fail closed with a clear message.** Each limit has a name and UnderGit's own sentence, as in the browser:
 for example "This commit's files to analyse come to more than the server's 48 MB limit. Leave out some folders, or
@@ -1757,81 +1831,131 @@ scan in your browser." The scan never returns a partial snapshot.
 - GitHub charges nothing for API calls; its limits only throttle. The `rate-limit` and `secondary-limit` kinds of §5
   apply unchanged.
 
-**Per-person and daily caps (D1, no content).** Checked in the middleware before the binding is called:
+**The caps (D-25), in D1, no content.** Checked by the middleware, in one D1 batch, before the binding is called:
 
-- **One server scan at a time per person.** A new table `scan_locks` (`email` primary key, `until`). Taken with one
-  conditional upsert (`INSERT … ON CONFLICT (email) DO UPDATE … WHERE scan_locks.until < now RETURNING`), released when
-  the answer ends, and expiring on its own after 6 minutes if the request dies. A second scan meanwhile: 429
-  `{"error":"server_busy"}`. A comparison's two requests are one after the other, so they never collide.
-- **Daily caps**, with the existing `counters` table: `server-scan:<email>` at most 30 a day (a comparison counts 2),
-  `server-scan-all` at most 200 a day for the whole site. Over either: 429 `{"error":"server_cap"}`. Both are settings
-  (`SERVER_SCANS_PER_PERSON`, `SERVER_SCANS_PER_DAY`), not secrets, with these defaults; §24.12 question 3.
-- The counters hold an email and a number, as today. Never a repository, commit or path.
+- **One server scan at a time per person (SR-4).** A table `scan_locks` (`email` primary key, `lock_id`, `until`).
+  - Taken with one conditional upsert that sets a fresh random `lock_id` and `until` = now + the lock's life, and
+    succeeds only if there is no row or the row's `until` has passed (`… ON CONFLICT (email) DO UPDATE … WHERE
+    scan_locks.until < ?now RETURNING lock_id`). The middleware keeps the `lock_id` it got.
+  - Released with `DELETE … WHERE email = ? AND lock_id = ?`: an old request finishing after its lock expired and a
+    newer scan took it deletes nothing.
+  - **The lock's life** is the longest a scan can still be working: the 3-minute fetch deadline (enforced on every
+    wait, §24.2), plus `cpu_ms` for the synchronous analysis (wall time is about CPU time there), plus one minute: at
+    most 6 minutes. After that, a request can only be sending a finished answer, so a newer scan never overlaps a
+    working one.
+  - **Cleanup is designed to be skipped.** If the release never runs (the client went away, the isolate ended), the
+    lock simply expires; retention deletes expired rows once a day.
+  - A second scan while the lock is held: 429 `{"error":"server_busy"}`. A comparison's two requests are one after
+    the other, so they never collide.
+- **Daily caps** with the existing `counters` table: `server-scan:<email>` at most **10** a day (a comparison counts
+  2), `server-scan-all` at most **200** a day for the site. Over either: 429 `{"error":"server_cap"}`. Settings
+  `SERVER_SCANS_PER_PERSON` (10) and `SERVER_SCANS_PER_DAY` (200), not secrets.
+- **The month's CPU budget (SR-1).** The daily caps alone don't bound cost: 200 a day for 30 days is 6,000 scans, and
+  Codex's table shows what that can cost:
+
+  | CPU per scan | 6,000 scans | Overage beyond the included 30 million |
+  |---|---:|---:|
+  | 10 s | 60 million CPU-ms | $0.60 |
+  | 30 s | 180 million | $3.00 |
+  | 120 s (a `cpu_ms` of 2 minutes, every scan using all of it) | 720 million | $13.80 |
+
+  So the middleware also admits a scan only if it fits a monthly CPU budget:
+  - `SERVER_CPU_MS_PER_MONTH`, default **15 million CPU-ms**: half the account's included 30 million, leaving the other
+    half for the site's own Functions, the hourly Worker and the owner's other applications on the same account.
+    Server scans alone therefore never cause overage.
+  - **Each scan reserves its worst case:** `cpu_ms`, whether it succeeds or fails (Cloudflare bills failed requests
+    too). The reservation is one counter per month in D1 (`counters`, key `server-cpu:<YYYY-MM>`, kept 40 days by
+    retention), added in the same batch as the lock and the daily caps. A scan is refused with 429
+    `{"error":"server_budget"}` if the reservation would pass the budget.
+  - **Reconciled to what was really used.** The hourly Worker reads the scanner's CPU for the month so far from
+    GraphQL `workersInvocationsAdaptive` (already available, §9 step F) and, if it can, lowers the month's counter to
+    that real figure plus the reservations made since the reading's end. If the dataset has no CPU sum, it uses an
+    upper estimate (the 99th percentile times the request count); if the reading fails, nothing changes and the
+    reservations stand. The counter is only ever lowered to a real figure, never guessed down.
+  - With a `cpu_ms` of 60,000, the budget admits at least 250 scans a month before any reconciliation, and, at a real
+    20 s each, about 750 once reconciled. The portal shows the budget, what is used and the scans it still allows.
+- **Is the $2 limit real?** S0 establishes, from the account's billing settings and Cloudflare's documentation,
+  whether a spending limit exists for Workers on this account, what it covers (Workers, Pages Functions, D1) and what
+  happens at it. It is an S0 acceptance item: until it is known, the design relies only on the budget above, which
+  stays inside the included allowance whatever the limit does.
 
 ### 24.5 Privacy and security
 
 **The token.**
 
-- Sent once, in the POST body (not a header, so request-header logging can't hold it), over HTTPS to the site.
+- Sent once, in the POST body (not a header, so request-header logging can't hold it), over HTTPS to the site, to a
+  fixed address with redirects refused (§24.1, SR-8).
 - In memory in the middleware for that request only, passed to the scanner in the body of the binding call, used only
   in the `Authorization` header of that scan's `api.github.com` requests, and dropped when the request ends.
-- Never logged, never stored (no D1, KV, R2, Cache, Durable Object), never in a progress line, a failure message,
-  the usage row or the snapshot. The codeload address (§24.2) gets the same treatment.
-- A token in the request body is the one new place it goes. The app's token box keeps its rules (§6): memory by
-  default, "Remember on this device" off by default. In browser mode it is still sent only to GitHub.
+- Never logged by UnderGit's code, never stored (no D1, KV, R2, Cache, Durable Object), never in a progress line, a
+  failure message, the usage row or the snapshot. The codeload address (§24.2) gets the same treatment.
+- The app's token box keeps its rules (§6): memory by default, "Remember on this device" off by default. In browser mode
+  it is sent only to GitHub. The text beside the box says both (§24.13).
 
 **The code.**
 
-- Processed in memory, in one request, and gone when it ends. Nothing is written to D1, KV, R2, the Cache API or a
-  Durable Object; the scanner has no bindings to write with.
-- No logs: the scanner and the scan route never call `console.*` (a source scan in the tests fails the build if they
-  do, like the core-boundary test). The scanner's config turns Workers Logs off (`[observability] enabled = false`), and
-  there is no Logpush or Tail Worker on it; S8 reads both settings back on the deployed account. Cloudflare's own
-  request records hold the address `/api/scan` and the status, never a body.
+- Processed in memory, in one request. Nothing is written to D1, KV, R2, the Cache API or a Durable Object; the scanner
+  has no bindings to write with. GitHub's answers are fetched with `cache: "no-store"`.
+- No logs from UnderGit's code: the scanner and the scan route never call `console.*` (a source scan in the tests fails
+  the build if they do, like the core-boundary test).
 - **Errors never echo repository content.** Every failure is a `GitHubError` with UnderGit's fixed sentence. Any other
-  exception, whatever its text (a runtime error can carry an address, and the codeload address carries a token), becomes
-  `unexpected` with a fixed sentence. Tar names, paths and GitHub's text are read only to decide, never repeated.
+  exception, whatever its text (a runtime error can carry an address, and the codeload address carries a token),
+  becomes `unexpected` with a fixed sentence. Tar names, paths and GitHub's text are read only to decide, never
+  repeated.
 - The snapshot goes back to the visitor's browser only. It is not kept on the server.
 - Plainly: in server mode the code passes through Cloudflare's network and UnderGit's code running there, in memory.
-  That is what the privacy text must say (below).
+  The privacy text says so (§24.13).
 
-**The gate.** `/api/scan` refuses anything outside the rules every `/api` call already meets, plus its own:
+**Unverified until S0 and S8 (SR-12): conditions for turning server mode on.** What the platform itself records can't
+be settled by reading UnderGit's code. These are checked, and recorded in this section, before `SERVER_SCAN` leaves
+`off`; any that can't be shown is a reason to keep it off, not a footnote:
 
-- the allowed host, the path check, a fully verified Access JWT and an `active` grant (or the owner), read from D1 now
-  (§9's response matrix: 403 `not_approved` and the rest);
-- `POST` only; `Origin` equal to the request's own; `Content-Type: application/json`; `X-UnderGit-App: 1` (a header a
-  cross-site form can't send, as the portal's `X-UnderGit-Portal`);
-- the 4 KB body cap and the strict schema;
-- the lock and the daily caps above;
-- a D1 error refuses (503), as everywhere.
+- **The private archive's real path.** With a disposable private repository and a disposable fine-grained token
+  limited to it, both created by the owner for this check (the token through the secure form, never the chat): the
+  tarball's `302`, where the signed query is, that the codeload request carries no `Authorization`, what codeload
+  answers for a bad or expired address, and that neither answer is cached (a second request with the token revoked must
+  fail). The live check prints only outcomes, never an address, a header or a body.
+- **What both layers record:** the Pages Function and the scanner Worker. For each: Workers Logs and its invocation
+  logs, traces (whether subrequest addresses, such as the codeload address, are captured), exception reporting
+  (whether an uncaught error's message is kept), real-time tail, Logpush jobs and any other account-level collection.
+  Every one that could hold a body, a header or a subrequest address must be off or shown not to; the scanner's
+  config sets `[observability] enabled = false`, and S8 reads every setting back on the account.
+- **Cancellation:** whether the browser aborting the fetch cancels the Pages request and, through the binding, the
+  scanner's request. The design doesn't depend on it (the deadlines and the lock's expiry do the work, SR-4), but the
+  privacy text must not claim more than is true.
 
-**The $2 spending limit.** Past it, Cloudflare refuses new invocations on the account. How that looks:
+**The gate.** `/api/scan` refuses anything outside the rules every `/api` call already meets, plus its own (§24.1 step
+2): `SERVER_SCAN`; `POST`; same `Origin`; JSON; `X-UnderGit-App: 1` (a header a cross-site form can't send, as the
+portal's `X-UnderGit-Portal`); 4 KB and the strict schema; the lock, the caps and the budget; a D1 error refuses (503),
+as everywhere.
 
-- It stops **every** Worker and Pages Function of the account, not only the scanner. Because Pages Functions fail
-  closed (§9), the whole gated site (`/app`, `/api`, `/admin`) then stops answering, not just server scans.
-- An app page that is already open sees `/api/scan` answer with a Cloudflare error page or status, not UnderGit's
-  JSON. The page treats any answer that isn't one of its known shapes as `server-unavailable` and offers "Scan in my
-  browser instead". The browser mode needs only `api.github.com`, so it still works in that open page (its usage report
-  will fail quietly, as it already may).
-- A page opened after the limit is hit won't load at all. Nothing UnderGit can do about that; the portal (when it loads
-  again) shows the month's numbers against the included allowance (§24.9), so the owner sees it coming.
-- With the caps above, reaching $2 of overage needs more than 100 million CPU-ms beyond the included 30 million in a
-  month (§24.9), far more than 200 scans a day can spend.
+**If Cloudflare stops the account (SR-7).** If a spending limit does stop invocations (S0), it stops every Worker and
+Pages Function of the account, not only the scanner; Pages Functions fail closed (§9), so the gated site stops
+answering. An open app page then can't count on anything from the site either: each job starts a fresh
+`/app/worker.js`, and each report a fresh `/viewer/` frame, both behind the middleware. So the design **makes no
+promise** that the browser mode works in that state:
+
+- The app offers "Scan in my browser instead" after a server failure, and if starting the scan worker or the viewer
+  then fails, it says "UnderGit's site can't be reached right now. Try again later." It never pretends otherwise.
+- The month's budget (§24.4) keeps server scans inside the included allowance, so they shouldn't be what brings the
+  account to a limit; the portal shows the budget's use, and the owner can lower it.
 
 **The threats.**
 
 | Threat | Defence |
 |---|---|
 | SSRF through the redirect | One hop, by hand; `https:` and exactly `codeload.github.com`, no port or user info, path naming the repository and commit; codeload's own redirects refused. Owner and repository names pass `validRepoName`; the commit is 40 hex characters. The `fetch` wrapper refuses every other origin. The scanner has no bindings or secrets to reach anything else with |
-| Token leak | Body, not header; memory only; only in `Authorization` to `api.github.com`; never to codeload (its address carries GitHub's own short-lived token); fixed error sentences; no `console.*`; logs off. Tests plant a marker token and a marker codeload token and look for them in every line of every answer, every D1 row and every captured console call |
-| A gzip or tar bomb | Expanded bytes 512 MiB, entries 50,000, pax and long-name records 64 KB each, counted as they arrive; the stream is cancelled at the limit. Only planned entries are kept, up to 48 MiB. Decompression is native, so 512 MiB costs a few seconds of CPU at most |
-| Path traversal and name confusion | Nothing is written to disk. Names are never normalised; odd ones are skipped; the top prefix is removed exactly once; the lookup is an exact string match in the tree's plan; every kept entry's blob id is checked against the tree |
-| Symlinks and links | Never followed or resolved: symlink and hard-link entries are skipped, and the tree, not the archive, says what is a symlink or a submodule |
-| The CPU limit | `cpu_ms` at 5 minutes; the scan's own 4-minute wall deadline; caps on content and requests; one scan per person at a time. Past Cloudflare's limit, the request ends and the page offers the browser |
-| Memory | 48 MiB of content, 8 MiB of outside files, one entry streamed at a time; measured in S0 |
+| The token replayed by a redirect (SR-8) | The page's POST to a fixed same-origin address with `redirect: "error"`; the binding call with `redirect: "error"`; a fetch that meets a redirect fails before any second request |
+| Token leak | Body, not header; memory only; only in `Authorization` to `api.github.com`; never to codeload (its address carries GitHub's own short-lived token); fixed error sentences; no `console.*`; platform logging verified off (above). Tests plant a marker token and a marker codeload token and look for them in every line of every answer, every D1 row and every captured console call |
+| A gzip or tar bomb | Expanded bytes 512 MiB and entries 50,000, counted to gzip's end, drain included; pax and long-name records 64 KB, one pending set; sizes checked against the tree before any entry's data is buffered. Decompression is native, so 512 MiB costs a few seconds of CPU at most |
+| Path traversal and name confusion | Nothing is written to disk. Names are never normalised; odd ones are discarded; the top prefix comes from the first repository entry and is removed exactly once; the lookup is an exact string match in the tree's plan; every kept entry's size and blob id are checked against the tree |
+| Symlinks and links | Never followed or resolved: symlink and hard-link entries are discarded, and the tree, not the archive, says what is a symlink or a submodule |
+| The CPU limit | `cpu_ms` from S0's measurements; the fetch deadline on every wait; caps on content, parsed code and requests; one scan per person and per isolate. Past Cloudflare's limit, the request ends and the page offers the browser |
+| Memory | One scan per isolate; caps measured on the bundled scanner with headroom (S0); the middleware never buffers the snapshot |
+| Two scans for one person (SR-4) | A lock with its own id, released only by its holder, living as long as a scan can work; deadlines on every wait |
 | Someone else calling the scanner | No route, no `workers.dev` address, no preview URLs: only the binding. S8 checks the `workers.dev` address answers nothing |
-| Cost abuse by an approved person | One at a time, 30 a day each, 200 a day in all; the $2 limit as the last stop |
-| A hostile repository's text | As today: the analysis never runs anything; the snapshot goes to the same sandboxed viewer |
+| Cost | The month's CPU budget with worst-case reservations, inside the included allowance; 10 a day each, 200 a day in all; `SERVER_SCAN` to turn it off at once |
+| A hostile repository's text | As today: the analysis never runs anything; the snapshot goes to the same sandboxed viewer, after the page's full schema check |
 
 ### 24.6 Choosing folders before a scan (both modes)
 
@@ -1840,67 +1964,89 @@ assets) before the scan.
 
 **Is it worth it?** Yes in browser mode, a little in server mode.
 
-- In the browser each file is one request, so a `docs/` folder of 600 files costs 600 requests and about a minute at
-  the paced rate (§24.7). Unticking it saves exactly that.
+- In the browser, each distinct file content is one request (files with the same blob id are fetched once, SR-13), so
+  a `docs/` folder of 600 different files costs about 600 requests and about a minute at the paced rate (§24.7).
 - Every file in the scope is fetched today, documents and images included, because the inventory records each one's
-  lines and size (and binary status), which need its bytes. Only its blob id comes from the tree.
-- On the server the archive comes whole either way; unticking saves hashing, memory and analysis time, not download.
-- The cost is a partial report. So the report must say what was left out (below), and two scans that left out different
-  folders are compared as such.
+  lines and binary status, which need its bytes. Only its blob id comes from the tree.
+- On the server the archive comes whole either way (the app says so, §24.8); unticking saves hashing, memory and
+  analysis time, not download.
+- The cost is a partial report. So the report must say what was left out, the database analysis must say what it
+  couldn't read (SR-2), and two scans that left out different folders are compared as such (SR-6).
 
 **The flow.**
 
 1. After Pick (a commit, or two for a comparison), the page reads the tree itself through the existing request layer
    (`github/client.ts`: only `api.github.com`, no redirects, the token only in `Authorization`):
    `GET /repos/{o}/{r}/git/trees/{commit}?recursive=1`, **one request** (GitHub accepts a commit id there). For a
-   comparison, one per commit, and the list is the union of both. The same in both modes: in server mode the token
-   is in the page already. Nothing from it is sent anywhere.
+   comparison, one per commit, and the list is the union of both. The same in both modes. Nothing from it is sent
+   anywhere.
 2. If GitHub marks it truncated, the page reads the top level only (one more request) and shows the top folders without
    counts ("sizes unknown"). The real scan walks the full tree, as today.
 3. **The list:** the top-level folders and, opened on demand, their sub-folders, each with its file count and total
    size, the root's own files as one line. Every folder is ticked. Next to each, a short note from the core's own rules
-   (`categoryOf`, `languageOf`): "code", "migrations", "config", or "not analysed: only counted" (documents, images).
-   Unticking a folder that holds migrations, a `package.json` or a tsconfig shows one line saying which part of the
-   report will be incomplete (for example "the database section can't see these migrations").
-4. **The estimate**, updated as folders are ticked: files to fetch, GitHub requests, and in browser mode the expected
-   time at the paced rate, and whether it fits what GitHub said is left of the hour. This is also where the mode is
-   chosen (§24.8).
-5. The unticked folders become `leftOut` (at most 10; past that the page asks to untick a parent folder instead). The
-   tree read here is only for display: the scan reads and checks the tree again (one request), so a list from a stale
-   or forged answer can't change what is analysed, only what is asked for.
+   (`categoryOf`, `languageOf`, `MIGRATION_PATH`): "code", "migrations", "config", or "not analysed: only counted"
+   (documents, images). Unticking a folder that holds migrations, a `package.json` or a tsconfig shows one line saying
+   which part of the report will be incomplete ("the database section will mark the tables these migrations change as
+   unknown").
+4. **The estimate (SR-13)**, updated as folders are ticked, computed with the gatherer's own functions on the listed
+   entries (`limit`, `withinBudget`, distinct blob ids, and for a comparison the union of both plans): files to fetch,
+   GitHub requests, and in browser mode the expected time at the paced rate and whether it fits what GitHub said is
+   left of the hour. It is labelled "about": the identity walk's pages, outside files the analysis may still ask for,
+   and a truncated listing are not known until the scan. In server mode it shows the GitHub requests (about 25) and
+   that the whole archive is downloaded whatever is unticked.
+5. The unticked folders become `leftOut` (at most 10, sorted; past 10 the page asks to untick a parent folder instead).
+   The tree read here is only for display: the scan reads and checks the tree again (one request), so a list from a
+   stale or forged answer can't change what is analysed, only what is asked for.
 
-**In the core.** `GatherOptions.excludePrefixes` is **not** the right tool as it stands, and is left alone:
+**In the core.** `GatherOptions.excludePrefixes` is **not** the right tool, and is left alone:
 
 - `inScope` returns false for an excluded path, so the gatherers drop it **silently**: not in the inventory, not in
   the limitations, not an outside file. That is right for its one use, UnderGit's own output folders
   (`src/node/scan.ts` refuses an output folder that holds tracked files for exactly this reason), and wrong for a
-  visitor's choice, which the report must state.
-- `configHash` doesn't include it ("output folders are not among them", `analyse.ts`), so a scan that left out `docs/`
-  would look like a full scan to the comparison and to the saved-scans list, which replaces a scan of the same commit,
-  scope and `configHash`.
+  visitor's choice.
+- `configHash` doesn't include it ("output folders are not among them", `analyse.ts`).
 
 So a new field, `GatherOptions.leftOut: string[]` (folder paths ending in `/`, sorted, at most 10), with one owner of
-its rule in `gather.ts`:
+its rule in `gather.ts`. Another helper is building the browser's folder picker to exactly these rules:
 
-- A file under a `leftOut` folder is not in the inventory and is not read or fetched. It is recorded as a skipped
-  `excluded` entry whose example is **the folder** (`docs/`), so the snapshot's existing `excluded` limitation counts
-  the files and names the folders. No new limitation kind, so no schema change and no `schemaVersion` bump.
-- `collectLimitations` lists the left-out folders first among the `excluded` examples (then the rest, sorted), so all
-  of at most 10 are always named. No existing golden has a folder example, so the goldens don't change; a test checks.
-- Files under `leftOut` are not outside files either: an unticked folder's configs and migrations are not read.
-- `configHash` includes `leftOut` **only when it isn't empty**, so every existing golden and saved scan keeps its hash,
-  and a partial scan never replaces a full one in the saved scans.
-- The comparison gets one new reason, used only when the two sides' `leftOut` differ: "Different folders left out."
-  (amber, as other option differences). The existing "Different scan options (size limits or untracked files)." stays
-  word for word, because the goldens hold it. The source block doesn't carry the list itself, so the app keeps
-  `leftOut` beside each saved scan (as it keeps `repoIdReason`) to show it and to explain the reason.
-- The viewer shows the `excluded` limitation as today: "412 files left out, e.g. docs/, assets/". A sentence in the
-  report's Overview, "You left out: docs/, assets/", comes from the app's metadata.
-- The command line doesn't change: it has no way to set `leftOut` (a `--leave-out` flag could come later, with the
-  same field).
+- **Real paths stay real (SR-2).** A file under a `leftOut` folder is not in the inventory and is never read or
+  fetched. It is recorded as a skipped entry `{ kind: "excluded", path: <its real path>, shownAs: <the folder> }`.
+  `Skipped` gains the optional `shownAs`, used **only** by the limitation's example. Everything that decides anything
+  uses `path`: `analyse.ts`'s `unread` set (lines 146 to 155) sees the real migration path, which passes
+  `MIGRATION_PATH`, so every table that migration may change is `unknown`, never "RLS not enabled", exactly as for any
+  other unread migration (spec: "A migration that can't be read … makes every table that exists by then `unknown`").
+- **Outside the scope too (SR-2).** In a scoped scan, a left-out file outside the scope stays known to exist without
+  being fetched: it goes into a new `outside.unread: Set<string>` (paths only), which `analyse.ts` adds to `unread`.
+  It is not in `outside.paths`' readable set and never in the inventory or the limitations (the scope's limitations
+  describe the scope, as today).
+- **The limitation.** The snapshot's existing `excluded` limitation counts the left-out files and names the folders
+  (from `shownAs`): "412 files left out, e.g. docs/, assets/". `collectLimitations` lists the `shownAs` folders first
+  among the `excluded` examples (then the rest, sorted), so all of at most 10 are named. No new limitation kind, so no
+  schema change and no `schemaVersion` bump. No existing golden has a `shownAs`, so the goldens don't change; a test
+  checks.
+- **`configHash`** includes `leftOut` **only when it isn't empty**, so every existing golden and saved scan keeps its
+  hash, and a partial scan never replaces a full one in the saved scans.
 
-**In a comparison**, both sides use the same `leftOut` and scope, chosen once from the union of the two trees. A
-`leftOut` folder that isn't in one of the commits simply leaves nothing out there.
+**What a comparison can know (SR-6).** The snapshot itself doesn't carry the `leftOut` list (that would be a schema
+change), and the comparison sees only two snapshots: a downloaded and reloaded file, or one made by the command line,
+has no app metadata. So:
+
+- **The core's reason is generic and always true.** When the scopes match and the `configHash`es differ, and either
+  side's `excluded` limitation has an example ending in `/` (only a left-out folder gives one: file examples never end
+  in `/`), the reason is "Different scan options (folders left out, size limits or untracked files)." Otherwise the
+  existing sentence, "Different scan options (size limits or untracked files).", word for word, as the goldens hold
+  it. Both are amber.
+- **The precise list comes from the app, when it has it.** The app keeps `leftOut` beside each saved scan (as it keeps
+  `repoIdReason`). When both sides have it, the comparison view adds "Left out: before docs/; after none". When either
+  side lacks it (a loaded file), it adds nothing beyond the core's reason and the limitations, which name the folders
+  that existed in that commit. Nothing is inferred.
+- **The report's Overview** says "Folders left out: docs/, assets/" from the app's list when it has one, else from the
+  `excluded` limitation's folder examples, which is true for that commit.
+- **In a comparison scan**, both sides use the same `leftOut` and scope, chosen once from the union of the two trees.
+  A folder that isn't in one of the commits leaves nothing out there; the hashes still match, because the list is the
+  same.
+- The command line doesn't change: it has no way to set `leftOut` (a `--leave-out` flag could come later, with the same
+  field).
 
 ### 24.7 Browser mode improvements
 
@@ -1928,12 +2074,11 @@ The owner's browser scan hit the 3-minute limit. The cause is the arithmetic, no
    | `requests` (per scan) | 3,000 | 4,500 | A 2,800-file scan plus its metadata already passes 2,800; the hourly allowance is checked anyway |
    | Page's job limit (`jobTimeMs`) | sides × 3 min + 1 min | sides × 10 min + 2 min | Follows `timeMs` |
 
-   The progress line shows files done of total and the expected time left, so a long scan doesn't look stuck; Stop
-   still works at any moment.
 4. **A comparison fetches each file once.** Two commits share most of their files. The worker keeps the fetched bytes
-   by blob id across the two sides (like the history pages, in memory for the job only), so the second side fetches only
-   the files that changed. Before any file, it reads both trees (one request each) and checks the hour's allowance
-   against the union of both plans, not twice the first. The content limit counts the union (128 MiB for a comparison).
+   by blob id across the two sides (like the history pages, in memory for the job only), so the second side fetches
+   only the files that changed. Before any file, it reads both trees (one request each) and checks the hour's
+   allowance against the union of both plans, not twice the first. The content limit counts the union (128 MiB for a
+   comparison).
 5. **Leaving out folders** (§24.6) cuts requests directly.
 
 **GitHub's 5,000 an hour, for the owner's repository.** About 2,800 files, so one scan is about 2,800 + 25 requests.
@@ -1951,40 +2096,53 @@ the page says so and offers the server mode.
 
 ### 24.8 The app
 
+**The token box (SR-5)** says, before any choice is made, what happens to the token in each mode: "In your browser,
+the token is sent only to GitHub. On UnderGit's server, it goes with that one scan to UnderGit's server, which uses it
+to read your repository from GitHub and doesn't keep it." The connect screen's lead no longer says the scan runs in
+this browser (§24.13).
+
 **The choice**, on the folder screen (§24.6), right above "Scan", as two options with one line each:
 
-- **On UnderGit's server, faster.** "Your token and code go to UnderGit's server on Cloudflare for this scan only. They
-  are used in memory and not kept. Needs a token."
-- **In your browser, private.** "Your code and token go only between your browser and GitHub. Slower: one request per
-  file, and large repositories can use up GitHub's hourly allowance."
+- **On UnderGit's server, faster.** "Your token and the whole commit (every folder, even ones you untick) go to
+  UnderGit's server on Cloudflare for this scan only. They are used in memory and not stored. Needs a token."
+- **In your browser, private.** "Your code and token go only between your browser and GitHub. Slower: about one
+  request per file, and large repositories can use up GitHub's hourly allowance."
 
 Below them, the estimate for the chosen mode (§24.6 step 4). A "Why two ways?" link opens two short paragraphs with the
-same facts as the privacy page. Without a token, the server option is shown disabled with "Needs a token".
+same facts as the privacy page. The server option is shown only when `/api/me` says it is allowed (`serverScan: true`,
+from `SERVER_SCAN`); without a token it is shown disabled with "Needs a token".
 
-**The default** (owner's decision, §24.12 question 1; §14). Recommended: **server preselected the first time**, then
-the visitor's last choice remembered on that device (`localStorage`, under the email, as the theme is). The choice is
-always visible before "Scan", so nothing is sent to the server without the visitor seeing which way it goes. Reason:
-the browser mode can't finish the owner's own repository within GitHub's limits, and the first scan is where that
-hurts most.
+**The default (D-25):** the server is preselected the first time; after that, the person's last choice, remembered on
+that device (`localStorage`, under the email, as the theme is). The choice is always visible before "Scan", so nothing
+goes to the server without the visitor seeing which way it goes.
 
-**Progress of a server scan.** The NDJSON lines drive the same progress bar as the browser: "Reading the history",
-"Reading the file list", "Downloading the archive" (bytes received, of the size when GitHub sends one), "Checking
-files" (done of total), "Analysing". Elapsed time is shown. **Stop** aborts the request; the Worker's request is then
-cancelled by Cloudflare (the client went away) and the lock is released by the middleware. The page's own limit is
-6 minutes.
+**The live feed** (the owner, 2026-12-17: what is being fetched and processed, as it happens). Both modes show the same
+feed, built from counts only:
+
+- the current step ("Reading the history", "Reading the file list", "Downloading the archive" with the bytes received,
+  "Checking files", "Fetching files" with done of total, "Analysing"), and the elapsed time;
+- the folder list from §24.6, each folder marked waiting, in progress or done, with its files done of total. The page
+  already has the names; the progress lines carry only a folder's index in the request's order, never a name or a
+  path, so nothing new passes through the server or its logs.
+
+**Stop** aborts the request. The scan's own deadlines and the lock's expiry end the server's side whether or not
+Cloudflare passes the cancellation on (§24.5). The page's own limit is 6 minutes.
 
 **Falling back to the browser.**
 
 | What happened | What the page says | Offered |
 |---|---|---|
-| `server_busy` (429) | "A server scan of yours is still running." | Wait, or "Scan in my browser instead" |
-| `server_cap` (429) | "The server's daily scans are used up; they come back at midnight UTC." | "Scan in my browser instead" |
-| Any answer that isn't UnderGit's (a Cloudflare error, the spending limit, the Worker ended for CPU or memory), a broken stream, or `failed` with a server limit (`limit`: `server-content`, `server-time`, `snapshot-size`) | "The server couldn't finish this scan." with the reason when known | "Scan in my browser instead", with the browser estimate |
+| `server_busy` (429), or `failed` / `server-busy` (the isolate was busy) | "A server scan is still running. Try again in a moment." | Try again, or "Scan in my browser instead" |
+| `server_cap` (429) | "Today's server scans are used up; they come back at midnight UTC." | "Scan in my browser instead" |
+| `server_budget` (429) | "This month's server scans are used up." | "Scan in my browser instead" |
+| An answer that isn't UnderGit's (a Cloudflare error, the Worker ended for CPU or memory), a stream that breaks the rules of §24.1.1, or `failed` with a server limit (`limit`: `server-content`, `parsed-code`, `server-time`, `snapshot-size`) | "The server couldn't finish this scan." with the reason when known | "Scan in my browser instead", with the browser estimate |
 | GitHub's answers (`permission`, `not-found`, `rate-limit`, `token-needed`…) | As today | No fallback: the browser would meet the same answer |
 | `not_approved` | As today: the app stops | — |
+| The scan worker or viewer can't be loaded (§24.5, SR-7) | "UnderGit's site can't be reached right now. Try again later." | Nothing more |
 
 The fallback is a button, never automatic: the visitor chose the server, and the browser scan may take minutes and use
-their hourly allowance. Three new error kinds join `ERROR_KINDS`: `server-unavailable`, `server-busy`, `server-cap`.
+their hourly allowance. New error kinds join `ERROR_KINDS`: `server-unavailable`, `server-busy`, `server-cap`,
+`server-budget`.
 
 ### 24.9 Usage and cost
 
@@ -1992,44 +2150,48 @@ their hourly allowance. Three new error kinds join `ERROR_KINDS`: `server-unavai
 
 - a new column `mode` (`'browser'` or `'server'`, default `'browser'`, with a `CHECK`), so every existing row reads as
   a browser scan;
-- a new table `scan_locks` (`email`, `until`), deleted by retention once expired.
+- a new table `scan_locks` (`email`, `lock_id`, `until`), expired rows deleted by retention once a day;
+- the month's CPU counter in `counters` (key `server-cpu:<YYYY-MM>`), kept 40 days instead of 2 for that key.
 
 **Who writes the row.**
 
 - Browser scans: the app, through `/api/usage`, as today (`mode` is always `'browser'` there; the body's schema
   doesn't change).
-- Server scans: the middleware itself, when the answer ends (it watches the last NDJSON line as it passes through,
-  and writes with `waitUntil`): `kind` (`scan`, or `compare` when the body said so, or `failed` with the error kind),
-  `files` (the snapshot's inventory count), `bytes` (the archive's compressed bytes received), `ms` (wall time), `mode`
-  = `'server'`. The app does not also report a server scan, so nothing is counted twice. Unlike the browser's, these
-  rows can't be faked by the visitor.
+- Server scans: the middleware, from the `usage` line (§24.1.1), with `waitUntil` once the stream ends: `kind` (`scan`,
+  or `compare` when the body said so, or `failed` with the error kind), `files` (the snapshot's inventory count),
+  `bytes` (every byte received from GitHub: the same meaning as a browser scan's), `ms` (wall time), `mode` =
+  `'server'`. Without a `usage` line, the row of §24.1.1. The app does not also report a server scan, so nothing is
+  counted twice. Unlike the browser's, these rows can't be faked by the visitor.
 - Still never a repository name, commit, path, code or token.
 
-**The portal** shows usage by day and by person split by mode, and a "Server scans" panel:
+**The portal** shows usage by day and by person, split by mode, and a "Server scans" panel:
 
-- the scanner Worker's own numbers from GraphQL `workersInvocationsAdaptive` (already available, §9 step F), by its
-  script name: requests, errors, the CPU time quantiles (and a CPU sum if the dataset offers one; S7 checks, as step F
-  did), and invocations ended for CPU or memory (the dataset's status);
-- the month so far against Workers Paid's included allowance, and an **estimate** of overage in dollars against the
-  $2 limit, labelled "estimated from Cloudflare's published prices";
+- `SERVER_SCAN`'s state; the month's CPU budget, its reservations and reconciled use, and the scans it still allows;
+- the scanner Worker's own numbers from GraphQL `workersInvocationsAdaptive`, by its script name: requests, errors, CPU
+  (the sum if the dataset offers one, else the quantiles; S7 checks, as step F did), and invocations ended for CPU or
+  memory (the dataset's status);
+- the month so far against Workers Paid's included allowance, and an **estimate** of overage in dollars, labelled
+  "estimated from Cloudflare's published prices";
 - as everywhere, a number that isn't available says so, never zero.
 
-**Cost, for the owner.** Workers Paid ($5 a month) includes **10 million requests and 30 million CPU-ms a month**;
-beyond that, $0.30 per million requests and $0.02 per million CPU-ms (Cloudflare's "Workers pricing" page, Standard
-usage model; confirm there and on the account's Billing page in S0, since prices change). The CPU figures below are
-estimates until S0 measures a real scan.
+**Cost, for the owner (corrected, SR-1).** Workers Paid ($5 a month) includes **10 million requests and 30 million
+CPU-ms a month**; beyond that, $0.30 per million requests and $0.02 per million CPU-ms (Cloudflare's "Workers pricing"
+page, Standard usage model; S0 confirms there and on the account's Billing page, since prices change). The CPU figures
+are estimates until S0 measures real scans.
 
 | Per server scan | Expected | Against the included allowance |
 |---|---|---|
-| Worker requests | 2 (the middleware and the scanner) | 10 million a month: about 5 million scans |
+| Worker requests | 2 (the middleware and the scanner) | 10 million a month: not a constraint |
 | CPU-ms, a small repository (100 files) | about 500 | — |
-| CPU-ms, the owner's repository (2,800 files, ~40 MB) | about 10,000 to 30,000 (decompression, hashing, parsing; S0 measures) | 30 million a month: about 1,000 to 3,000 such scans |
+| CPU-ms, the owner's repository (2,800 files, ~40 MB) | about 10,000 to 30,000 (decompression, hashing, parsing; S0 measures) | — |
+| Reserved per scan in the month's budget | `cpu_ms` (for example 60,000) | The budget is 15 million: half the included 30 million |
 | GitHub API requests | about 25, from the token owner's 5,000 an hour | GitHub charges nothing; it only throttles |
-| D1 | 3 to 4 small writes | Far inside D1's included use |
+| D1 | 4 to 5 small writes | Far inside D1's included use |
 
-So the included allowance covers about a thousand large scans a month at no extra cost. Past it, a large scan costs
-about $0.0006; the $2 limit would stop things after roughly 3,000 more large scans in that month, which the daily caps
-(200 a day) can't reach in practice. The $5 a month is the real cost.
+**What this means:** server scans are admitted only while they fit 15 million CPU-ms a month, half of what the $5
+already includes, so they cost nothing beyond the $5 whatever the daily caps allow. Whether the account as a whole
+stays under its spending limit depends also on the owner's other applications; the portal shows the account's month
+and the budget, and `SERVER_CPU_MS_PER_MONTH` can be lowered at any time.
 
 ### 24.10 Tests
 
@@ -2040,124 +2202,206 @@ as `test/helpers/fake-cloudflare.ts` does.
   network) and by a small tar writer in `test/helpers/tar.ts` for the hostile ones:
   - ordinary files, folders, the pax global comment, pax `path` and `size`, GNU long names, names of exactly 100 and
     155 bytes, empty files, a file of exactly 512 bytes;
+  - **fragmented streams (SR-9):** the same archive delivered in 1-byte chunks, in chunks that split headers, pax
+    records and multi-byte UTF-8 names, and in one chunk: the same result;
   - hostile: `../x`, `/etc/x`, `a/../b`, `a//b`, `.`, a backslash, NUL; a pax `path` that names another planned file;
     a symlink and a hard link named like a planned file; a duplicate entry; an entry outside the top prefix; a second
-    top prefix; a bad checksum; a base-256 size; a pax record of 1 MB; a truncated archive and truncated gzip; a
-    global comment with another commit id;
+    top prefix; a `g` header after the first entry; two `x` headers in a row; metadata at the end; a bad checksum; a
+    base-256 size; an octal field of 12 digits; a pax record whose length lies; a pax record of 1 MB; a global comment
+    with another commit id;
+  - **endings (SR-9):** a truncated archive and truncated gzip; non-zero data after the two zero blocks; a large
+    compressed tail after them (counted to its end, refused at the limit); a corrupt CRC or length in the gzip
+    trailer; data after the gzip stream; a second gzip member;
   - bombs: a gzip stream expanding past 512 MiB (made by compressing zeros as a stream, never held whole), 50,001
-    empty entries; each stops at its limit with the right limit name, without holding the expanded data.
-- **The archive source** (`test/github-archive.test.ts`), with the fake GitHub answering the tarball route with a
-  `302` to a fake codeload:
+    empty entries; each stops at its limit with the right limit name, without holding the expanded data;
+  - **an oversized wanted entry (SR-9):** a planned 130-byte pointer whose entry declares 300 MB: never allocated
+    (the test watches allocation through the reader's buffer hook), discarded as it streams, sent to the blob route.
+- **The archive transport** (`test/github-archive.test.ts`), the shared gatherer with the archive transport and the
+  fake GitHub answering the tarball route with a `302` to a fake codeload:
   - redirects: to another host, to `http:`, with a port, with user info, to a path for another repository, a second
     redirect from codeload, a `200` where a `302` was expected: each refused with `redirect` or `unexpected`, and the
     fake records that nothing else was asked;
   - the token: `Authorization` sent to `api.github.com` only, never to codeload; a marker token and a marker codeload
-    query token appear in no progress line, failure, `GitHubMeta`, snapshot or captured `console` call;
+    query token appear in no line, failure, `GitHubMeta`, snapshot or captured `console` call;
   - mismatches: a file missing (`export-ignore`), changed (`export-subst`), an LFS file's content in place of its
     pointer, a duplicate: each fetched through the blob route and the snapshot still the golden one; more than 200:
     `integrity`;
-  - a submodule's empty folder and a symlink in the archive: recorded from the tree, never read;
-  - each server limit (content, outside files, requests, time, snapshot size): its own message.
-- **Equivalence** (`test/scan-modes-parity.test.ts`): every commit case of `test/github-parity.test.ts` (the 17 golden
-  cases) scanned both ways through the same fake GitHub, serving the case's git objects by the blob route and a tarball
-  made by `git archive` of the same commit. The two snapshots are equal byte for byte with a fixed `scannedAt`, and
-  each equals the command line's golden apart from `repoName`. Also: the identity budget case (`repoId` null both ways),
-  a scoped scan, and two `leftOut` cases (both modes equal; `excluded` names the folders first; `configHash` differs
-  from the full scan's).
-- **Leaving out folders** (`test/gather-left-out.test.ts`, core): files under `leftOut` absent from the inventory and
-  outside files, counted under `excluded` with the folders first; `configHash` unchanged when `leftOut` is empty (every
-  golden byte for byte); the comparison's new reason only when the lists differ; at most 10, each ending in `/`.
+  - entries in another order than the tree's; two paths with the same blob id; a submodule's empty folder and a
+    symlink in the archive: recorded from the tree, never read;
+  - deadlines (SR-4): an archive that stalls mid-stream and a GitHub answer that never ends: the scan ends at its fetch
+    deadline, with the fake clock, and the stream is cancelled;
+  - each server limit (content, parsed code, outside files, requests, time, snapshot size): its own message.
+- **Equivalence (SR-10)** (`test/scan-modes-parity.test.ts`). The transports are tested apart from the endpoint:
+  - **Every one of `test/github-parity.test.ts`'s 18 commit replays,** by both transports through the same fake GitHub
+    (blobs from the case's git objects, a tarball by `git archive` of the same commit), with the case's own options
+    (one passes a non-default `largeFileLines`): the 17 snapshots equal byte for byte between the transports with a
+    fixed `scannedAt`, and each equal to the command line's golden apart from `repoName`; the invalid UTF-8 names case
+    refused with the same kind (`names`) both ways.
+  - **More cases:** a scoped scan whose tsconfig `extends` a chain of JSON files outside the scope, one of them not
+    predicted (fetched in a later round), with the outside files held just under and just over the 8 MiB boundary; a
+    truncated tree walked in parts; NFC and NFD names side by side; duplicate blob ids; a shuffled archive; missing
+    entries; the identity budget case (`repoId` null both ways); two `leftOut` cases.
+  - **The deployed bundle:** the same replays through `dist/scanner/index.js` (the file Wrangler deploys, §24.4),
+    called as a Worker module in Node with a fake binding request, and through `dist/app/worker.js` in Chromium, as
+    `test/github-worker.test.ts` does: the same snapshots from identical inputs and timestamps.
+- **Leaving out folders** (`test/gather-left-out.test.ts`, core):
+  - files under `leftOut` absent from the inventory; skipped with their real `path` and the folder as `shownAs`;
+    counted under `excluded` with the folders first; `configHash` unchanged when `leftOut` is empty (every golden byte
+    for byte); at most 10, each ending in `/`;
+  - **migrations (SR-2):** browser code reading `public.invoices`, with the migration that enables its RLS left out:
+    the table's RLS is `unknown`, never "not enabled"; the same with a migration that disables RLS; two Supabase
+    projects (two `supabase/migrations` folders) with one left out: only its tables become `unknown`; a scoped scan
+    with the migrations outside the scope and left out: `unknown` through `outside.unread`, nothing fetched;
+  - **comparisons (SR-6):** two scans with different `leftOut`: the generic reason; the same `leftOut` with a folder
+    missing from one commit: no reason; `leftOut` and the size limits changed together: the generic reason; one side a
+    downloaded and reloaded snapshot (no app metadata): the core's reason only, no precise list; a web snapshot with
+    `leftOut` against a command-line snapshot: the generic reason; no `leftOut` on either side and different options:
+    the existing sentence, byte for byte.
 - **Browser mode** (`test/github-source.test.ts`, with the fake clock): the pool keeps 8 in flight and never 9; the pace
   never passes 12 a second; the first failure stops the pool; a comparison fetches a shared blob once and checks the
-  union against the allowance before any file; the new time limit.
-- **The endpoint** (`test/scan-endpoint.test.ts`, through the real middleware with the fake D1 and a fake scanner
-  binding): every row of the response matrix for `/api/scan`; another `Origin`, no `X-UnderGit-App`, another
-  content type, a body over 4 KB or without `Content-Length`, unknown fields, a bad token pattern, a short commit id,
-  11 `leftOut` entries: refused before the binding is called; the lock (a second scan refused, released at the end,
-  after a failure, after a broken stream and after 6 minutes); both daily caps, including two requests at once for
-  the last place; a D1 error refusing; the usage row written once with `mode = 'server'`, never with the token or a
-  name; an answer from the binding that isn't NDJSON passed on as `server-unavailable`.
+  union against the allowance before any file; the new time limit; the estimate counts distinct blob ids (SR-13).
+- **The endpoint** (`test/scan-endpoint.test.ts`, through the real middleware with the fake D1, a fake `waitUntil` that
+  records its promises, and a fake scanner binding):
+  - `SERVER_SCAN` (SR-14): `off`, missing and unknown values refuse a direct POST from the owner and from an approved
+    person with 404, and the binding isn't called; `owner` lets the owner in and refuses others; `approved` lets both
+    in; `/api/me`'s `serverScan` follows;
+  - every row of the response matrix for `/api/scan`; another `Origin`, no `X-UnderGit-App`, another content type, a
+    body over 4 KB or without `Content-Length`, unknown fields, a bad token pattern, a short commit id, 11 `leftOut`
+    entries: refused before the binding is called;
+  - **the lock (SR-4):** a second scan refused; released at the end, after a failure, after a broken stream; expired
+    after its life; an old request finishing after its lock expired and a newer scan took it: the newer lock stays,
+    and a third scan is refused;
+  - the caps: 10 a day each (a comparison counting 2) and 200 in all, including two requests at once for the last
+    place; **the month's budget (SR-1):** a reservation that would pass it refused, failed scans reserving too, a
+    reconciliation lowering the counter, a failed reconciliation changing nothing;
+  - a D1 error refusing;
+  - **the stream (SR-11):** a usage row written once with `mode = 'server'`, never with the token or a name; a snapshot
+    line of 30 MiB passed through without the middleware holding more than 1 KB of it; no usage line (a row from what
+    the middleware knows); a failed usage write leaving the answer intact; an answer from the binding that isn't NDJSON;
+  - **redirects (SR-8):** the fake binding answering `307` to `/api/usage` and to `https://api.github.com/`: the
+    middleware refuses it, and no second request receives the body.
+- **The stream's reader** (`test/scan-stream.test.ts`, the page's side, SR-11): lines split across chunks, inside a
+  multi-byte character; a malformed line; an unknown kind; an over-long progress line; two terminal lines; a line
+  after the terminal; a stream truncated inside the snapshot; Stop mid-stream: each discards everything and shows
+  `server-unavailable` (or `stopped`), and nothing is saved or shown.
 - **The scanner's source** has no `console.` and reaches only the two hosts (a file scan, like the core-boundary test).
-- **The app** (Chromium, as today): the folder list from the fake tree, counts and sizes, unticking, the warning for a
-  migrations folder, the estimate; the mode choice and its remembered default; a server scan's progress from a mocked
-  NDJSON answer, and its snapshot in the viewer; each fallback row of §24.8; Stop during a server scan; the token sent
-  to `/api/scan` only in server mode and to nothing else of the site in browser mode.
-- **Live checks** (in `test/live/`, never in `npm test`): S0's measurements, and a deployed server scan of UnderGit's
-  own public repository compared with the browser scan of the same commit.
+- **The app** (Chromium, as today):
+  - the folder list from the fake tree, counts and sizes, unticking, the warning for a migrations folder, the estimate;
+  - the mode choice, shown only when `serverScan` is true, and its remembered default (server the first time);
+  - a server scan's live feed from a mocked NDJSON answer, and its snapshot in the viewer after validation;
+  - each fallback row of §24.8; Stop during a server scan;
+  - **redirects (SR-8):** `/api/scan` answering `307` and `308` to another site address and to `api.github.com`: the
+    page's fetch fails, and Playwright's routing records no second request carrying the body;
+  - **the site unreachable after the page opened (SR-7):** with every site request failing, a server failure's
+    fallback that needs a fresh worker, and a new report frame: the page says the site can't be reached, and shows no
+    result;
+  - the token sent to `/api/scan` only in server mode and to nothing else of the site in browser mode.
+- **Privacy claims (SR-5)** (`test/site.test.ts` and `test/app.test.ts`): every built public page and the app's page,
+  visible text **and** accessible names (`aria-label`, `alt`, `title`), checked against a list of claims that are no
+  longer true without a mode ("does not pass through UnderGit's servers", "never sent to UnderGit", "never your code or
+  token", "in your tab", "runs in this browser" and the rest): each may appear only inside a part marked for the
+  browser mode. The two modes' statements must both be present on the privacy page, the landing page and at the token
+  box.
+- **Live checks** (in `test/live/`, never in `npm test`): S0's measurements and private-archive check, and S8's
+  deployed checks.
 
 ### 24.11 Build order
 
-Each step ends with `npm test` and `npm run typecheck` passing, and a commit. The server mode stays off (the app
-doesn't offer it) until S8.
+Each step ends with `npm test` and `npm run typecheck` passing, and a commit. `SERVER_SCAN` stays `off` on the
+deployed site until S8 is done; the endpoint and the UI exist before then, but the middleware refuses every direct
+request (SR-14).
 
 | Step | What | Done when |
 |---|---|---|
-| **S0. The rules, then the facts** | The owner's yes recorded in `docs/DECISIONS.md` (superseding D-21 for this mode). `AGENTS.md` "Network" amended: the website's server may reach `api.github.com` and `codeload.github.com`, from the scanner Worker only, for `/api/scan` only. Then a throwaway Worker on the owner's account, a live check: `cpu_ms` honoured through a Pages service binding; cold start with the parser; peak memory analysing a synthetic 3,000-file, 40 MB repository; the tarball's `302` and codeload's address, with and without a token, on a public repository; CPU-ms of that scan; prices and limits confirmed on Cloudflare's pages | The answers recorded in §24.4 and §24.9; any that fail change this design before S1 |
-| **S1. Leaving out folders, in the core and the browser** | `leftOut` in `gather.ts`, `configHash`, `collectLimitations`, the comparison's reason; the page's tree read, the folder list, the estimate; `leftOut` kept beside saved scans | §24.10's core and app tests; every golden unchanged |
-| **S2. Browser mode** | The pool, the pacing, the new limits, blobs shared across a comparison, both trees first | §24.10's browser-mode tests; the owner's repository scanned in the browser by the owner (untested here) |
+| **S0. The rules, then the facts** | D-25 recorded (done). `AGENTS.md` "Network" amended: the website's server may reach `api.github.com` and `codeload.github.com`, from the scanner Worker only, for `/api/scan` only. Then live checks on the owner's account: a throwaway Worker bound to the Pages project (`cpu_ms` honoured through the binding; cold start with the parser); **memory and CPU of the bundled scanner** on the cases of §24.4 "What S0 measures"; **the private archive** with a disposable private repository and disposable token from the owner (§24.5); **what both layers record** (§24.5); **the spending limit**: whether it exists, what it covers and what happens at it; prices and limits confirmed on Cloudflare's pages | Each answer recorded in §24.4, §24.5 and §24.9, with the caps and `cpu_ms` set from them; any that fails changes this design before S1. Logging and cancellation that can't be shown are recorded as open, and keep `SERVER_SCAN` off |
+| **S1. Leaving out folders, in the core and the browser** | `leftOut`, `shownAs` and `outside.unread` in `gather.ts` and `analyse.ts`, `configHash`, `collectLimitations`, the comparison's generic reason; the page's tree read, the folder list, the estimate; `leftOut` kept beside saved scans and shown | §24.10's core and app tests; every golden unchanged |
+| **S2. Browser mode** | The pool, the pacing, the new limits, blobs shared across a comparison, both trees first, the live feed | §24.10's browser-mode tests; the owner's repository scanned in the browser by the owner (untested here) |
 | **S3. The tar reader** | `src/core/archive/tar.ts` and its tests | Every tar case of §24.10 |
-| **S4. The archive source** | The redirect, the stream, the checks against the tree, the blob fallback, the server limits, as a transport of the shared gatherer (no second copy of the plan) | The equivalence test on all 17 cases; the archive source's tests |
-| **S5. The scanner Worker and `/api/scan`** | `scanner/` (config with `cpu_ms`, no routes, logs off), the middleware route, the binding, `0003_scan_mode.sql`, the lock, the caps, the server's usage rows | The endpoint's tests; the console and hosts scan |
-| **S6. The app and the words** | The mode choice, server progress, the fallbacks, Stop; the privacy page and the landing page (§24.13); `design-system/README.md` for the new parts | The app's tests, light, dark and a phone width |
-| **S7. The portal** | Usage by mode, the scanner's Cloudflare numbers, the cost estimate | The portal's tests; each number shown or marked unavailable |
-| **S8. Deploy and check** | The owner creates the binding in the Pages project and deploys the scanner (or gives the session the permission to); the settings read back (logs off, no `workers.dev`); a live server scan of UnderGit's own repository equal to the browser's | The deployed checks pass; then the phase's independent audit (D-6) |
+| **S4. The archive transport** | The redirect, the stream, the deadlines, the checks against the tree, the blob fallback, the server limits, as a second transport of the shared gatherer (no second copy of the plan); the scanner bundle built by `npm run build` | The equivalence tests on all 18 replays and the added cases, by the source and by the built bundle |
+| **S5. The scanner Worker and `/api/scan`** | `scanner/` (config with `cpu_ms`, `no_bundle`, no routes, logs off), the middleware route with `SERVER_SCAN`, `waitUntil` passed in, the binding, the stream reader, `0003_scan_mode.sql`, the lock, the caps, the month's budget and its hourly reconciliation, the server's usage rows | The endpoint's tests; the console and hosts scan |
+| **S6. The app and the words** | The token box's two-mode text, the mode choice, the live feed, the stream's validation, the fallbacks, Stop; every privacy statement of §24.13 in the app, the landing page and the privacy page; `design-system/README.md` for the new parts | The app's tests, the privacy-claims test, light, dark and a phone width |
+| **S7. The portal** | Usage by mode, the budget, the scanner's Cloudflare numbers, the cost estimate | The portal's tests; each number shown or marked unavailable |
+| **S8. Deploy, check, then turn on** | The owner creates the binding and deploys the scanner (or gives the session the permission to); every setting of §24.5 read back on both layers; the `workers.dev` address answers nothing; a live server scan of UnderGit's own repository equal to the browser's; `SERVER_SCAN` set to `owner`, the owner's own scans checked, then `approved` (D-25) | The deployed checks pass and every condition of §24.5 is met; then the phase's independent audit (D-6) |
 
-### 24.12 Open questions for the owner
+### 24.12 The owner's answers (D-25, 2026-12-17)
 
-1. **Which mode is preselected?** Recommended: the server, the first time, then each visitor's last choice remembered on
-   their device. The choice is always shown before "Scan". (Alternative: the browser, the privacy-first default, with
-   the server suggested when the estimate passes about 1,000 files.)
-2. **Who may use the server mode?** D-14 allowed a server "as long as it's serving me only". Recommended: every
-   approved person, with the caps of §24.4, since the owner described a choice for "the visitor". (Alternative: the
-   owner alone at first, through a setting listing the emails allowed, everyone else seeing only the browser mode.)
-3. **The caps.** Recommended: one server scan at a time per person, 30 a day each, 200 a day for the site. They are
-   settings, so they can change without a release.
+Round 1's three questions are answered; nothing in this section waits on the owner now except S0's disposable private
+repository and token, and S8's deployment (§14).
 
-Recorded as decided by the owner's message and the spoken discussion, to confirm with question 1: server mode exists,
-the visitor chooses before each scan, the app explains the trade-off, and the privacy text covers both modes.
+1. **Which mode is preselected:** "Server first (Recommended)". The server the first time, then each person's last
+   choice remembered on their device (§24.8).
+2. **Who may use the server mode:** "Everyone approved (Recommended)". `SERVER_SCAN` = `approved` once S8 is done
+   (§24.11); until then `off`, then `owner` for the owner's own checks.
+3. **The caps:** "10/ person 200/site". 10 server scans a day per person (a comparison counting 2), 200 a day for the
+   site, one at a time per person (§24.4). The month's CPU budget (§24.4, SR-1) is added on top as the cost bound; it
+   is a setting the owner can raise or lower.
 
 ### 24.13 What changes elsewhere once it is built
 
-Each in the commit of the step that makes it true (CLAUDE.md: keep the documents true).
+Each in the commit of the step that makes it true (CLAUDE.md: keep the documents true). **Every** statement below is
+changed in S6, before `SERVER_SCAN` leaves `off`, and the privacy-claims test (§24.10) keeps them true (SR-5).
+
+**The app** (`src/web/app/index.html`; named by their text, since the app's page is being restyled):
+
+- The connect screen's lead, "The scan runs in this browser: the files come straight from GitHub and are
+  analysed here.", becomes: "Paste a repository's link. You choose next whether it is scanned in your browser or on
+  UnderGit's server."
+- The token note, "… It is sent only to GitHub (api.github.com), never to UnderGit.", becomes: "Unless you
+  tick "Remember on this device", the token is kept only in this tab's memory and is gone when you close it. **In your
+  browser**, it is sent only to GitHub (api.github.com). **On UnderGit's server**, it goes with that one scan to
+  UnderGit's server, which uses it only to read the repository from GitHub and doesn't store it."
+- The saved scans' lead, "Kept in this browser only": unchanged and still true in both modes (the server keeps nothing).
 
 **The privacy page** (`site/pages/privacy.html`), "Your code" becomes:
 
 - "You choose, before each scan, where your code is analysed."
 - "**In your browser:** your code comes straight from GitHub (api.github.com) to your browser and is analysed there. It
   does not pass through UnderGit's servers."
-- "**On UnderGit's server:** your code comes from GitHub to UnderGit's server on Cloudflare as one archive of the
-  commit, is analysed in memory during that request, and the report is sent back to your browser. Nothing from your
-  repository is written to storage or logs, and it is gone when the request ends. It does pass through Cloudflare's
-  network."
+- "**On UnderGit's server:** the whole commit comes from GitHub to UnderGit's server on Cloudflare as one archive,
+  including folders you chose to leave out of the report. It is analysed in memory during that request, and the report
+  is sent back to your browser. UnderGit doesn't write it to storage or to its logs. It passes through Cloudflare's
+  network, and Cloudflare keeps its usual records of the request (its address and status, not its contents) under its
+  own privacy policy." (The last sentence is confirmed or corrected by S0's logging check, §24.5.)
 - "Nothing from your repository is ever run: UnderGit only reads files." (unchanged)
-- "Your reports and saved scans stay in your browser…" (unchanged)
+- "Your reports and saved scans stay in your browser, in both modes…" (otherwise unchanged)
 
 "Your GitHub token" becomes:
 
 - "**In your browser:** the token stays in your browser and is sent only to GitHub. It is never sent to UnderGit."
 - "**On UnderGit's server:** the token is sent to UnderGit's server with that one scan, used only for that scan's
-  requests to GitHub, and then dropped. It is never stored or logged."
+  requests to GitHub, and not stored or written to UnderGit's logs."
 - the two existing bullets on remembering it and on scripts, unchanged.
 
-"What UnderGit keeps" gains, in the usage log's bullet: "and whether it ran in your browser or on the server". And
-"Daily counters" covers the server scan limits. And one new bullet: "**While a server scan runs,** a note that you
-have one running (your email and an end time), deleted when it ends."
+"What UnderGit keeps" (server storage, as distinct from the browser's):
+
+- the usage log's bullet gains "and whether it ran in your browser or on the server";
+- "Daily counters" gains "and a monthly total of the server's computing time, kept 40 days";
+- a new bullet: "**While a server scan runs,** a note that you have one running: your email, a random id and an end
+  time, at most 6 minutes ahead. It is deleted when the scan ends or, if that fails, at the next daily clean-up."
 
 **The landing page** (`site/pages/landing.html`):
 
-- The headline number "0 lines of your code through UnderGit's servers" becomes **"0 lines of your code kept by
-  UnderGit"**, true in both modes (nothing is stored in either).
-- The privacy section's title "Between your browser and GitHub." becomes "Two ways to scan. Nothing kept.", and its
-  first bullet becomes: "**You choose where it runs.** In your browser, your code comes straight from GitHub and never
-  passes through UnderGit's servers. On UnderGit's server, it is faster: your code is analysed in memory for that one
-  scan and not kept."
-- The token bullet becomes: "**Your GitHub token is never stored by UnderGit.** In browser mode it is sent only to
-  GitHub. In server mode it goes with that one scan to UnderGit's server, which uses it only to read your repository
-  from GitHub. Unless you ask to remember it, the page keeps it in memory and forgets it when you close the tab."
-- "From a link to a report, in your browser." becomes "From a link to a report, in minutes."
+- Line 13, the headline number "0 lines of your code through UnderGit's servers", becomes **"0 lines of your code
+  kept by UnderGit"**, true in both modes (nothing is stored in either).
+- Line 150, "From a link to a report, in your browser.", becomes "From a link to a report, in minutes."
+- Line 155, step 3 "It reads, in your tab: The files come straight from GitHub to your browser and are analysed
+  there.", becomes "**It reads, where you choose:** in your browser, straight from GitHub; or on UnderGit's server,
+  faster. Nothing from the repository runs."
+- Lines 246 and 247, the privacy section's bullets, and its title "Between your browser and GitHub.", become the title
+  "Two ways to scan. Nothing kept." and: "**You choose where it runs.** In your browser, your code comes straight from
+  GitHub and never passes through UnderGit's servers. On UnderGit's server, it is faster: the commit is analysed in
+  memory for that one scan and not stored." and "**Your GitHub token is never stored by UnderGit.** In browser mode it
+  is sent only to GitHub. In server mode it goes with that one scan to UnderGit's server, which uses it only to read
+  your repository from GitHub."
+- Lines 253 to 259, the flow figure: its `aria-label` "Your code and token go only between your browser and GitHub;
+  UnderGit's server sees who signed in and usage counts" and the server node's "never your code or token" become two
+  flows, one per mode, each with its own accessible label: "In your browser: code and token go only between your
+  browser and GitHub" and "On UnderGit's server: the code and token pass through UnderGit's server for one scan, in
+  memory, and are not stored". The motion and design stay as D-23 set them.
 - The coverage section and `test/site.test.ts` follow.
 
 **This document:** §1 (the goals), §3 (the diagram, and "The code and the token travel only between the visitor's
 browser and GitHub"), §5 (the archive: built on the server), §6 (the folder screen, the choice), §8 (the threats of
-§24.5), §9 (the route, the binding, the tables, "may reach only the Cloudflare services"), §10, §14; also
-`docs/06-public-site-plan.md`, `design-system/README.md` and `AGENTS.md` (S0).
+§24.5), §9 (the route, the binding, `SERVER_SCAN`, the tables, "may reach only the Cloudflare services"), §10, §14;
+also `docs/06-public-site-plan.md` (its lines 11, 58 and 82 to 84 state the browser-only promises),
+`design-system/README.md` and `AGENTS.md` (S0).

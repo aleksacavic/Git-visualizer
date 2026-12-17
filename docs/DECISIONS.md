@@ -325,3 +325,33 @@ Consequence (`docs/architecture.md` §9 "As built in step E", `design-system/REA
 - "Covered today" says only what the scanner does; "Coming" lists what the plans agreed (Python, Go and other
   languages first), each marked Planned, with no dates.
 
+
+## D-25 · Server scan mode: a second way to scan, beside the browser (2026-12-17)
+
+The owner, in the session chat:
+
+> "So now can you work on this splitting the code in this server side versus the other side?"
+
+On the plan (two modes, the visitor choosing before each scan; the server faster, the browser keeping code and token
+between the browser and GitHub):
+
+> "Yeah. Yes, yes, do that."
+
+Asked the three open questions of `docs/architecture.md` §24 (Codex review 5, round 1), the owner answered:
+
+> Server scan mode: which mode should be preselected when someone starts a scan? "Server first (Recommended)"
+
+> Who may use server scan mode (it runs on your Cloudflare account)? "Everyone approved (Recommended)"
+
+> Server scan caps: how many scans a day? "10/ person 200/site"
+
+Consequence (`docs/architecture.md` §24, designed, not built; Codex reviews it before building):
+- UnderGit gets a server scan mode: a Cloudflare Worker reads the commit as one archive from GitHub and runs the same
+  analysis, in memory, and returns the snapshot. The browser mode stays as it is.
+- This supersedes D-21's browser-only choice for this mode, and D-14's "as long as it's serving me only": the server
+  mode is for every approved person.
+- The server is preselected the first time; after that each person's last choice is remembered on their device.
+- Caps: 10 server scans a day per person, 200 a day for the site, and one at a time per person. A monthly CPU budget
+  inside Workers Paid's included allowance bounds the cost on top of them (§24.4).
+- The mode stays switched off on the deployed site (`SERVER_SCAN` = `off`) until the build's last step and its
+  privacy checks are done.
