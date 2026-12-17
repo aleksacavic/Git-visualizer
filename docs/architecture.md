@@ -1649,7 +1649,8 @@ address and the Access application stay the same.
 
 Status: **approved by Codex (review 5, round 6: verdict=APPROVE on `aa4f534`), not built.** Codex review 5, rounds 1
 to 6 (`docs/reviews/codex-5/review-1.md` to `review-6.md`: SR-1 to SR-27) are answered here and in `answers-1.md` to
-`answers-6.md` beside them. SR-4's weaker one-scan-at-a-time guarantee is confirmed by the owner (D-27). Nothing above changes until each step of §24.11 lands; §24.13 lists what each
+`answers-6.md` beside them. SR-4's weaker one-scan-at-a-time guarantee is confirmed by the owner (D-27). S0 is done in part (2026-12-17,
+§24.4.1): its memory measurements break the starting caps, reported and not yet decided. Nothing above changes until each step of §24.11 lands; §24.13 lists what each
 built step must then update. The owner's answers to round 1's open questions are D-25.
 
 **Why.** The owner (2026-12-17): "So now can you work on this splitting the code in this server side versus the other
@@ -1932,6 +1933,24 @@ no other way out: no bindings, no secrets (§24.5).
   produces at most one result. S0 measures how far elapsed time runs past CPU time, and whether cancellation reaches
   the scanner; if it does reliably, the early release can later include a confirmed cancellation.
 
+**S0 (2026-12-17, details in §24.4.1).**
+
+- **The clock is frozen during synchronous work (measured; docs).** In a Worker, `Date.now()` "returns the time of the
+  last I/O. It does not advance during code execution" ([security model](https://developers.cloudflare.com/workers/reference/security-model/#step-1-disallow-timers-and-multi-threading)).
+  In the probe it read 0 ms across synchronous analyses of up to 3.6 s of CPU, and a `setTimeout(…, 0)` afterwards
+  advanced it in only two runs of eight, and then by less than the real time. So the check "first thing after the
+  synchronous analysis returns" reads the time of the last I/O before the analysis, not the time after it, and the
+  same holds for a check between rounds of a synchronous loop. Only a check after real I/O sees the lease pass. This
+  is reported, not redesigned; S4 decides how the scanner reads the time after the analysis.
+- **`cpu_ms` is not a hard bound (measured; docs).** Invocations were ended at twice their `cpu_ms`, so the
+  synchronous analysis is bounded by about 2 × `cpu_ms`, not `cpu_ms`.
+- **Cancellation through the binding (docs, not measured):** "If Worker A calls Worker B through an HTTP or RPC service
+  binding, cancellation can continue down that chain … The calling Worker can also be a Pages Function"
+  ([service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#request-cancellation)).
+  "Can", not "does": still **open**, so the lock keeps its full life after an unclear end.
+- **Elapsed time against CPU time:** without I/O, wall time was 1.00 to 1.27 times CPU time; with a slow reader, **open**.
+- **The codeload address of a private repository:** **open** until owner step 2 (§24.12).
+
 ### 24.3 The archive: gzip, tar, and checking each entry
 
 **Streaming, never whole.** `response.body` → `DecompressionStream("gzip")` → the tar reader, as a pull loop. The reader
@@ -2008,17 +2027,17 @@ it, as step F did for the Cloudflare API):
 
 | Limit | Value | What the scanner does |
 |---|---|---|
-| CPU time per request | 30 s by default; `[limits] cpu_ms` up to 300,000 (5 minutes) | Started from S0's preliminary measurement and made final at S5b (SR-17): twice the CPU of the largest scan measured within the caps, rounded up to 10 s, at most 120,000 (2 minutes). This number is also each scan's **reservation** in the month's budget (below), so it is kept as low as the measurements allow |
-| Whether `cpu_ms` applies through a service binding | Not established | S0 measures it. If it doesn't, the fallback is a Worker route on `undergit.dev/api/scan` once the domain is bought, with the same middleware code in front |
-| Memory (SR-3) | 128 MB per isolate | One scan per isolate (§24.1). The caps below start from S0's preliminary measurements and are made final at S5b on the **bundled** scanner (SR-17), with a third of the memory left free, not from input bytes alone: kept content (start 48 MiB), and parsed code (start 16 MiB of TS/JS, since the parser keeps every `SourceFile` tree). Over the limit Cloudflare ends the request; the page sees a broken stream and offers the browser (§24.8) |
-| Subrequests | 1,000 per request on Workers Paid as far as known | Usually about 25: repository 1, history up to 20, tree 1, tarball 2. At worst about 450: a truncated tree's 200 parts and 200 blob fallbacks on top. A scan stops itself at 500 requests (`limit`: `requests`) |
-| Start-up | A script must start within about 1 second | The parser is imported when a scan starts, not at the top level; S0 measures the cold start |
-| Script size | 10 MB compressed on Paid | The bundle is about 4.6 MB minified, about 1.2 MB compressed |
+| CPU time per request | 30 s by default; `[limits] cpu_ms` up to 300,000 (5 minutes). **S0:** not a hard ceiling; runs were ended at twice `cpu_ms` (§24.4.1) | Started from S0's preliminary measurement and made final at S5b (SR-17): twice the CPU of the largest scan measured within the caps, rounded up to 10 s, at most 120,000 (2 minutes). This number is also each scan's **reservation** in the month's budget (below), so it is kept as low as the measurements allow |
+| Whether `cpu_ms` applies through a service binding | Not established; still open after S0 (§24.4.1) | S0 measures it. If it doesn't, the fallback is a Worker route on `undergit.dev/api/scan` once the domain is bought, with the same middleware code in front |
+| Memory (SR-3) | 128 MB per isolate (S0: docs and measured, §24.4.1; S0's starting caps there replace the ones in this row) | One scan per isolate (§24.1). The caps below start from S0's preliminary measurements and are made final at S5b on the **bundled** scanner (SR-17), with a third of the memory left free, not from input bytes alone: kept content (start 48 MiB), and parsed code (start 16 MiB of TS/JS, since the parser keeps every `SourceFile` tree). Over the limit Cloudflare ends the request; the page sees a broken stream and offers the browser (§24.8) |
+| Subrequests | 10,000 per request on Workers Paid by default (S0, docs, §24.4.1) | Usually about 25: repository 1, history up to 20, tree 1, tarball 2. At worst about 450: a truncated tree's 200 parts and 200 blob fallbacks on top. A scan stops itself at 500 requests (`limit`: `requests`) |
+| Start-up | A script must start within 1 second | The parser is imported when a scan starts, not at the top level. S0 measured 152 to 243 ms with it at the top level, 0 without (§24.4.1) |
+| Script size | 64 MiB uncompressed, no compressed limit (S0, docs) | The bundle is about 4.6 MB minified, about 1.2 MB compressed |
 | Response size | No limit that matters | The whole `done` line is capped at `MAX_DONE_LINE`, 32 MiB of UTF-8 (§24.1.1); over it, `limit` (`snapshot-size`) |
 
 **Measured twice (SR-3, SR-17).**
 
-- **S0, feasibility, before S1:** the platform's limits and behaviour (`cpu_ms` through a binding, cold start, isolate
+- **S0, feasibility, before S1** (done in part on 2026-12-17: §24.4.1)**:** the platform's limits and behaviour (`cpu_ms` through a binding, cold start, isolate
   sharing for two requests at once, how far elapsed time can exceed CPU time, cancellation), and **preliminary**
   memory and CPU of the parser and analysis on synthetic `Gathered` inputs: dense TS/JS, 10,000 small files, the
   owner-like 2,800 files and 40 MB. These set the starting caps and `cpu_ms`; they can't account for the archive
@@ -2145,7 +2164,90 @@ So admission also needs room in a CPU budget for the **billing period**, with **
 - **Is the $2 limit real?** S0 establishes, from the account's billing settings and Cloudflare's documentation,
   whether a spending limit exists for Workers on this account, what it covers (Workers, Pages Functions, D1) and what
   happens at it. It is an S0 acceptance item: until it is known, the design relies only on the budget above, which
-  stays inside the included allowance whatever the limit does.
+  stays inside the included allowance whatever the limit does. **S0 (§24.4.1):** a Workers spending limit exists, counts
+  requests and CPU after the included usage (not D1 or other products), and at it rejects new invocations of every
+  Worker on the account; whether Pages Functions are stopped too, and whether this account has a limit and of how much,
+  are open (owner step 1, §24.12).
+
+### 24.4.1 S0: what was established (2026-12-17)
+
+S0's live checks ran on the owner's Cloudflare account with the session's API token, through a throwaway Worker,
+`undergit-s0-probe`: no route, `workers.dev` and preview addresses off, no bindings, no secrets, no outside calls, Workers
+Logs off. A publicly reachable caller in front of it was not deployed (this session's permission checks refused it), so
+the probe ran **on a schedule** (`* * * * *`, one scenario a minute, 12:31 to 12:44 UTC), and was read through the
+account's GraphQL analytics (`workersInvocationsAdaptive`: CPU, wall time, peak memory, start-up CPU, outcome) and a
+real-time tail session (its own log lines: numbers only). Its schedule was then removed and the Worker deleted; the
+account's Worker list was read back unchanged. Nothing else on the account was changed, and nothing was bound to the
+Pages project. The token can upload and delete Worker scripts and read analytics; it can't read billing, Logpush jobs or
+Workers Observability (each refused with an authentication error).
+
+Each answer is marked **measured** (on the account, or locally where it says so), **docs** (Cloudflare's own page,
+read on 2026-12-17) or **open**.
+
+**The platform**
+
+| Question | Answer | How |
+|---|---|---|
+| Maximum `cpu_ms` | 300,000 (5 minutes); default 30,000. An upload with 300,001 is refused: "Cannot set CPU time limit higher than 300 seconds (300000 ms)." | docs ([limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time), [configuration](https://developers.cloudflare.com/workers/wrangler/configuration/#limits)); measured |
+| Is `cpu_ms` a hard ceiling? | **No.** The docs: "Each isolate has some built-in flexibility to allow for cases where your Worker infrequently runs over the configured limit. If your Worker starts hitting the limit consistently, its execution will be terminated according to the limit configured." With `cpu_ms` = 2,000, three synchronous burns were each ended at exactly **4,000 ms** of CPU (`exceededCpu`, "Worker exceeded CPU time limit."), and one run of ten 0.2 s burns with a timer between them finished normally at **2,327 ms**. So an invocation used up to twice its `cpu_ms` | docs (same pages); measured |
+| Does `cpu_ms` apply through a service binding? | Not shown. The docs say only how it is billed: a call through a binding is "One request (for the initial invocation of Worker A)" and "The total amount of CPU time used across both Worker A and Worker B". Whether the callee's own `cpu_ms`, or the caller's, ends it is not stated | **open** (needs the binding to Pages, the owner's step, or a reachable caller) |
+| Can a Pages project set `limits`? | "You can configure limits for your Pages project in the same way you can for Workers." | docs ([Pages configuration](https://developers.cloudflare.com/pages/functions/wrangler-configuration/#limits)); not measured |
+| Memory | "Memory per isolate: 128 MB" … "This limit is per-isolate, not per-invocation. A single isolate can handle many concurrent requests." Two runs over it were ended `exceededMemory` after reaching 262 MB and 362 MB | docs ([limits](https://developers.cloudflare.com/workers/platform/limits/#memory)); measured |
+| Two requests at once in one isolate | The docs say an isolate can take many at once, so §24.1's one-scan-per-isolate flag is needed. Whether two scans at the same moment land in one isolate: not measured (scheduled runs come one a minute; the eight runs that logged used six isolates, some reused across minutes) | docs; **open** |
+| Subrequests | Workers Paid: "10,000 (up to 10M)" per invocation, set with `limits.subrequests`; "Each subrequest in a redirect chain counts against this limit"; a call through a binding counts toward the caller's; "A single request has a maximum of 32 Worker invocations". At most six connections may wait for response headers at once, shared with a Worker called through a binding. The scanner's own stop at 500 stays | docs ([limits](https://developers.cloudflare.com/workers/platform/limits/#subrequests), [service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits)) |
+| Start-up | Limit: "A Worker must parse and execute its global scope … within 1 second." The 4.7 MB bundle with the parser imported **at the top level**: `startup_time_ms` 231, 243 and 152 on three uploads. With the parser imported only when a scan starts: 0, and 0 to 6 ms of start-up CPU per run | docs ([limits](https://developers.cloudflare.com/workers/platform/limits/#worker-startup-time)); measured |
+| Script size | "Worker size (uncompressed): 64 MiB" … "There is no compressed size limit." (not 10 MB compressed, as the table above had it) | docs ([limits](https://developers.cloudflare.com/workers/platform/limits/#worker-size)) |
+| The parser in workerd | The browser parser bundle (`ts-browser.js`) **fails to load in a Worker**: upload refused, "Uncaught TypeError: r.platform is not a function". workerd has a `process` with `nextTick`, and Vite's `require` shim is defined, so TypeScript's `isNodeLikeSystem()` takes it for Node. With that one test replaced by `false` in the built file, it loads and analyses. S4's scanner build must deal with it | measured |
+| The clock | "`Date.now()` returns the time of the last I/O. It does not advance during code execution." In every run the clock read 0 ms across the synchronous analysis (up to 3.6 s of CPU); after a `setTimeout(…, 0)` it read 0 in six runs and 1,977 and 2,886 ms in two (real wall time 4.2 and 5.6 s) | docs ([security model](https://developers.cloudflare.com/workers/reference/security-model/#step-1-disallow-timers-and-multi-threading), [timers](https://developers.cloudflare.com/workers/runtime-apis/performance/)); measured. See §24.2 |
+| Elapsed time against CPU time | Waiting "does **not** count toward CPU time"; an HTTP request has no duration limit "as long as the client remains connected". Without I/O, wall time was 1.00 to 1.27 times CPU time (14 runs). With a slow reader: not measured | docs ([limits](https://developers.cloudflare.com/workers/platform/limits/#duration)); measured without I/O; **open** with a slow reader |
+| Cancellation | "If Worker A calls Worker B through an HTTP or RPC service binding, cancellation can continue down that chain" … "The calling Worker can also be a Pages Function." "Can", not "does" | docs ([service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#request-cancellation)); **open** (not measured) |
+
+**Preliminary memory and CPU of the analysis** (synthetic `Gathered` inputs: generated TS/TSX with imports, functions and
+classes, a few migrations, documents, JSON and binary files; no repository content). Measured **in a Worker** (the
+probe, the analysis bundled as the scan worker is, peak memory from analytics) and **locally** (Node 22, no memory
+limit):
+
+| Case | TS/TSX | Files, bytes in all | Worker: peak memory, CPU | Node: analysis CPU |
+|---|---:|---|---|---:|
+| dense, 10 files of 40 KB | 0.4 MB | 12, 0.4 MB | 35.6 MB, 0.48 s | — |
+| dense, 25 files | 1.0 MB | 27, 1.0 MB | 51.2 MB, 1.46 s | — |
+| dense, 50 files | 1.9 MB | 52, 2.0 MB | 75.4 MB, 1.16 s | — |
+| dense, 100 files | 3.9 MB | 102, 4.1 MB | 125.0 MB, 3.61 s | — |
+| 1,000 small files | 1.0 MB | 1,002, 1.0 MB | 54.0 MB, 1.07 s | — |
+| 10,000 small files | 10.2 MB | 10,002, 10.2 MB | **over the limit** (`exceededMemory` at 262 MB, 5.3 s) | 7.7 s |
+| dense, 400 files | 15.4 MB | 402, 15.4 MB | not run | 11.0 s |
+| owner-like | 12.3 MB | 2,800, 40.1 MB | **over the limit** (`exceededMemory` at 362 MB, 5.5 s) | 9.4 s |
+
+Locally, the parsed trees alone take 44 to 50 bytes of heap per byte of TS (Node keeps full pointers; workerd's numbers
+above work out at about 25), on top of about 43 MB for TypeScript itself, and every case of 1.9 MB of TS or more failed
+under a 128 MB Node heap. In the Worker, memory grows with the TS/JS parsed, about 25 MB per MB, from about 25 MB.
+
+**This breaks the design's numbers (reported, not redesigned).** §24.4's starting caps (48 MiB of kept content, 16 MiB of
+parsed TS/JS) can't fit in 128 MB: 3.9 MB of TS/JS already reaches 125 MB, and the owner-like case (the reason for the
+server mode, §24) fails at about three times the limit. By the rule above (a third of the memory free, so about 85 MB),
+the measured starting caps are **parsed TS/JS 2 MiB** and **kept content 8 MiB** (the content's own bytes sit in the same
+isolate, beside the archive reader's buffers, which aren't measured yet). With those caps the server mode can't scan the
+owner's repository unless most of its code is left out. What to do is open (`docs/DISCUSSION.md`); nothing was changed.
+
+**Starting `cpu_ms`: 10,000**, by the rule of the table above: the largest scan measured within the caps above used 1.46 s
+of CPU, twice that rounded up to 10 s. It is preliminary (no archive reading, hashing or serialisation of a real scan yet),
+and S5b sets it. Since an invocation was seen to run to **twice** its `cpu_ms` (above), the scanner's part of a
+reservation is a bound only at 2 × `cpu_ms`; the reservation of §24.4 counts `cpu_ms` once. That is reported here, not
+changed.
+
+**Billing**
+
+| Question | Answer | How |
+|---|---|---|
+| Does a spending limit exist on Workers Paid? | Yes: "Set a Workers spending limit to block new invocations at a spending threshold. The limit counts request and CPU charges after included usage, excludes the subscription fee, and can interrupt every Worker on your account." | docs ([pricing](https://developers.cloudflare.com/workers/platform/pricing/#control-usage-costs), [spending limits](https://developers.cloudflare.com/workers/platform/spend-management/)) |
+| What it covers | "Requests and CPU time"; excluded: "The Workers Paid subscription fee and charges for other products". "A Workers limit does not include Durable Objects, Workers AI, Workers KV, R2, or other products used by your application" (so not D1). Pages Functions "are billed as Workers", but the spending-limit pages don't name them | docs ([spend management](https://developers.cloudflare.com/billing/manage/spend-management/#what-counts-toward-a-limit), [Pages pricing](https://developers.cloudflare.com/pages/functions/pricing/)) |
+| What happens at it | "Cloudflare rejects new invocations of your Workers, including: Incoming HTTP requests. Cron Triggers. … Calls from other Workers or Durable Objects." "HTTP visitors receive error `1103`." "Static assets served without running your Worker continue to be available." "A Workers limit applies to the whole account". It is not exact: "Usage reporting and blocking take time, so usage can continue after the threshold is reached." The block ends when the limit is raised, turned off or removed, or "at the start of the next subscription billing period" | docs ([spending limits](https://developers.cloudflare.com/workers/platform/spend-management/#what-stops-at-the-limit)) |
+| Does it stop every Worker and the Pages site? | Every Worker of the account: yes (docs). The Pages site: **open**. Its middleware runs on every request (§9), so if Pages Functions are blocked the whole site stops, as §24.5 assumes | docs; **open** for Pages Functions |
+| Is there a limit on this account, and how much? | Not readable with the session's token (billing refused) | **open** (owner step 1) |
+| The billing period and `BILLING_DAY` | "Usage data is aligned to your billing cycle, not the calendar month. Your billing period start date is determined by the first purchase date on your account." "If your subscription renews on the 15th, the limit resets on the 15th." The account's own day: not readable with the token | docs ([billable usage](https://developers.cloudflare.com/billing/manage/billable-usage/#select-a-billing-period), [spend management](https://developers.cloudflare.com/billing/manage/spend-management/#resume-service-or-change-a-limit)); **open** (owner step 1) |
+| Which period a request across the boundary is billed to | The docs don't say. The two-period reservation of §24.4 stays | **open** |
+| Prices | Workers Paid: $5 a month minimum; Standard: 10 million requests a month included, then $0.30 a million; 30 million CPU-ms included, then $0.02 a million; "No charge or limit for duration". Pages Functions count against the same quotas. A call through a service binding is one request in all, and the CPU of both Workers | docs ([pricing](https://developers.cloudflare.com/workers/platform/pricing/#workers), [service bindings](https://developers.cloudflare.com/workers/platform/pricing/#service-bindings)) |
+| The account's usage model | `standard` (account default and the hourly Worker's) | measured |
 
 ### 24.5 Privacy and security
 
@@ -2192,13 +2294,44 @@ be settled by reading UnderGit's code. These are checked, and recorded in this s
   scanner's request. The design doesn't depend on it (the deadlines and the lock's expiry do the work, SR-4), but the
   privacy text must not claim more than is true.
 
+**S0 (2026-12-17): what is known of these conditions.** None is met yet; `SERVER_SCAN` stays `off`.
+
+- **The private archive's real path: open.** It needs the owner's disposable private repository and token (owner step 2,
+  §24.12).
+- **What the scanner Worker records (docs; settings measured).**
+  - Workers Logs is on by default for new Workers: "All newly created Workers will come with the observability setting
+    enabled by default." So the scanner's config must say `[observability] enabled = false`. The probe, uploaded through
+    the API with `observability.enabled = false`, read back `false`.
+  - What an invocation log holds, when on: "the request URL, including any query string, after redaction", the method,
+    "the request headers" (values redacted when the name contains `auth`, `token`, `key`, `secret` and the like), and
+    the response status; "Invocation logs do not include request bodies, response headers, or response bodies." Kept
+    up to 7 days. The token travels in the body, so an invocation log wouldn't hold it; console output and uncaught
+    exceptions would be logged too ([Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/#invocation-logs)).
+  - Traces are off unless asked for (`traces.enabled` "defaults to `false`"); when on, they record "All outbound HTTP
+    requests, capturing timing, status codes, and request metadata", which could include the codeload address, so they
+    must stay off ([traces](https://developers.cloudflare.com/workers/observability/traces/)).
+  - **Real-time tail works on any Worker for anyone whose token may read it, whatever the logging setting.** S0 opened a
+    tail session on the probe (Workers Logs off) with the session's token and received each run's outcome, its console
+    lines and its exception messages. That is why the scanner never calls `console.*` and its errors are fixed
+    sentences.
+  - Workers Logpush is a per-Worker setting: `logpush` read `false` on the hourly Worker. The account's Logpush jobs
+    couldn't be read (the token has no Logs permission): **open** (owner step 3).
+  - GraphQL analytics keep, per invocation group, counts, CPU, wall time, peak memory, response size, status and colo;
+    no address, header or body (the dataset's fields, read in S0).
+- **What the Pages Function records (docs; partly open).** "Pages Functions provide real-time log tailing. For persistent
+  log storage, queryable logs, and tracing, use Workers Observability on Cloudflare Workers"
+  ([Pages debugging](https://developers.cloudflare.com/pages/functions/debugging-and-logging/)): no stored logs by
+  default, but a tail shows each request's URL, headers, console lines and exceptions while it is open. The Pages
+  project's settings read back no logging setting. Logpush for Pages: **open** (owner step 3).
+- **Cancellation: open** (docs say it "can" pass down the binding; §24.2).
+
 **The gate.** `/api/scan` refuses anything outside the rules every `/api` call already meets, plus its own (§24.1 step
 2): `SERVER_SCAN`; `POST`; same `Origin`; JSON; `X-UnderGit-App: 1` (a header a cross-site form can't send, as the
 portal's `X-UnderGit-Portal`); `MAX_SCAN_REQUEST` and the strict schema; the lock, the caps and the budget; a D1 error refuses (503),
 as everywhere.
 
-**If Cloudflare stops the account (SR-7).** If a spending limit does stop invocations (S0), it stops every Worker and
-Pages Function of the account, not only the scanner; Pages Functions fail closed (§9), so the gated site stops
+**If Cloudflare stops the account (SR-7).** If a spending limit does stop invocations (S0: it does for every Worker of
+the account; for Pages Functions the docs don't say, §24.4.1), it stops every Worker and Pages Function of the account, not only the scanner; Pages Functions fail closed (§9), so the gated site stops
 answering. An open app page then can't count on anything from the site either: each job starts a fresh
 `/app/worker.js`, and each report a fresh `/viewer/` frame, both behind the middleware. So the design **makes no
 promise** that the browser mode works in that state:
@@ -2475,15 +2608,15 @@ the browser's `/api/usage` still accepts unchanged.
 
 **Cost, for the owner (corrected, SR-1).** Workers Paid ($5 a month) includes **10 million requests and 30 million
 CPU-ms a month**; beyond that, $0.30 per million requests and $0.02 per million CPU-ms (Cloudflare's "Workers pricing"
-page, Standard usage model; S0 confirms there and on the account's Billing page, since prices change). The CPU figures
-are estimates until S0 and S5b measure real scans.
+page, Standard usage model; S0 confirmed these on that page on 2026-12-17, §24.4.1; the account's Billing page is owner
+step 1). The CPU figures are estimates until S5b measures real scans; S0's preliminary ones are in §24.4.1.
 
 | Per server scan | Expected | Against the included allowance |
 |---|---|---|
-| Worker requests | 2 (the middleware and the scanner) | 10 million a month: not a constraint |
+| Worker requests | 1: "Requests made from your Worker to another worker via a Service Binding do not incur additional request fees" (S0, docs) | 10 million a month: not a constraint |
 | CPU-ms, a small repository (100 files) | about 500 | — |
-| CPU-ms, the owner's repository (2,800 files, ~40 MB) | about 10,000 to 30,000 (decompression, hashing, parsing; measured in S0 and S5b) | — |
-| Reserved per scan in the period's budget, never released | `cpu_ms` (enforced) + `MIDDLEWARE_CPU_MS` (estimated), for example 60,000 + 1,000 | The budget is 15 million: half the included 30 million; 245 scans at that reservation |
+| CPU-ms, the owner's repository (2,800 files, ~40 MB) | about 10,000 to 30,000 (decompression, hashing, parsing). S0, preliminary: its analysis alone took 9,400 in Node, and in a Worker ran out of memory after 5,500 (§24.4.1) | — |
+| Reserved per scan in the period's budget, never released | `cpu_ms` (enforced) + `MIDDLEWARE_CPU_MS` (estimated), for example 60,000 + 1,000. S0: the starting `cpu_ms` is 10,000, and a run was seen to use twice its `cpu_ms` (§24.4.1) | The budget is 15 million: half the included 30 million; 245 scans at that reservation |
 | GitHub API requests | about 25, from the token owner's 5,000 an hour | GitHub charges nothing; it only throttles |
 | D1 | 4 to 5 small writes | Far inside D1's included use |
 
@@ -2701,7 +2834,7 @@ before then, but the middleware refuses every direct request (SR-14, SR-17).
 
 | Step | What | Done when |
 |---|---|---|
-| **S0. The rules, then feasibility** | D-25 recorded (done). `AGENTS.md` "Network" amended: the website's server may reach `api.github.com` and `codeload.github.com`, from the scanner Worker only, for `/api/scan` only. Then live checks on the owner's account (SR-17: platform facts and preliminary numbers only): a throwaway Worker bound to the Pages project (`cpu_ms` honoured through the binding; cold start with the parser; two requests at once; elapsed time against CPU time, with a slow reader; cancellation); **preliminary** memory and CPU of the parser and analysis on synthetic inputs (§24.4 "Measured twice"); **the private archive** with a disposable private repository and disposable token from the owner (§24.5); **what both layers record** (§24.5); **billing**: whether a spending limit exists, what it covers and what happens at it, the billing cycle's first day (`BILLING_DAY`), **which period an invocation running across the boundary is billed to** (SR-1; the two-period reservation in §24.4 holds whichever it is, and is dropped only if S0 shows it isn't needed), prices and limits on Cloudflare's pages | Each answer recorded in §24.2, §24.4, §24.5 and §24.9, with starting caps and `cpu_ms`; any that fails changes this design before S1. Logging and cancellation that can't be shown are recorded as open, and keep `SERVER_SCAN` off |
+| **S0. The rules, then feasibility** | D-25 recorded (done). `AGENTS.md` "Network" amended (done, 2026-12-17): the website's server may reach `api.github.com` and `codeload.github.com`, from the scanner Worker only, for `/api/scan` only. Then live checks on the owner's account (SR-17: platform facts and preliminary numbers only): a throwaway Worker bound to the Pages project (`cpu_ms` honoured through the binding; cold start with the parser; two requests at once; elapsed time against CPU time, with a slow reader; cancellation); **preliminary** memory and CPU of the parser and analysis on synthetic inputs (§24.4 "Measured twice"); **the private archive** with a disposable private repository and disposable token from the owner (§24.5); **what both layers record** (§24.5); **billing**: whether a spending limit exists, what it covers and what happens at it, the billing cycle's first day (`BILLING_DAY`), **which period an invocation running across the boundary is billed to** (SR-1; the two-period reservation in §24.4 holds whichever it is, and is dropped only if S0 shows it isn't needed), prices and limits on Cloudflare's pages | Each answer recorded in §24.2, §24.4, §24.5 and §24.9, with starting caps and `cpu_ms`; any that fails changes this design before S1. Logging and cancellation that can't be shown are recorded as open, and keep `SERVER_SCAN` off. **Status (2026-12-17): done in part** (§24.4.1, §24.2, §24.5, §24.9). Waiting on the owner's steps (§24.12) and on a decision about the memory finding (§24.4.1, `docs/DISCUSSION.md`) before S1 |
 | **S1. Leaving out folders, in the core and the browser** | `leftOut`, `shownAs` and `withheld` in `gather.ts` and `analyse.ts` (every existence consumer audited, SR-15), `configHash`, `collectLimitations`; the page's tree read, the folder list, the estimate; `leftOut` kept beside saved scans and shown. Then, in a commit of its own, the comparison's reason "Different scan options." and the deliberate update of the goldens that hold the old sentence, nothing else (SR-6) | §24.10's core and app tests; every other golden unchanged |
 | **S2. Browser mode** | The pool, the pacing, the new limits, blobs shared across a comparison, both trees first; `readTree`'s verified `rootFolders`, `folderOrder` and its hash's serialisation (SR-25: the one definition, which S4 reuses); the live feed | §24.10's browser-mode tests and the folder-order tests through the real `readTree`; the owner's repository scanned in the browser by the owner (untested here) |
 | **S3. The tar reader** | `src/core/archive/tar.ts` and its tests | Every tar case of §24.10 |
@@ -2714,8 +2847,7 @@ before then, but the middleware refuses every direct request (SR-14, SR-17).
 
 ### 24.12 The owner's answers (D-25, 2026-12-17)
 
-Round 1's three questions are answered. Waiting on the owner: the confirmation below, S0's disposable private
-repository and token, and S8's deployment (§14).
+Round 1's three questions are answered. Waiting on the owner: S0's steps below, and S8's deployment (§14).
 
 1. **Which mode is preselected:** "Server first (Recommended)". The server the first time, then each person's last
    choice remembered on their device (§24.8).
@@ -2739,6 +2871,33 @@ can actually guarantee (§24.2):
 - **Recommended:** accept this. A strict guarantee would need the scan run where it can be stopped from outside (a
   Durable Object or a container), which is more machinery and cost for a rare case with no effect on results or
   privacy. Codex review 5, round 3 also recommends accepting it, described this way.
+
+**S0: still to do with the owner (2026-12-17).** Each is a click or a form, never a command line, and no secret ever
+goes in the chat.
+
+1. **Billing (gives `BILLING_DAY` and the spending limit).** In the Cloudflare dashboard: **Manage Account → Billing →
+   Subscriptions**, note the day of the month the Workers Paid subscription renews. Then **Billing → Spend
+   Management**: note whether the **Workers** row has a limit, its amount, and whether it is **On**. Say the day and
+   the three facts in the chat (none of them is a secret).
+2. **The private archive (§24.5).** In GitHub: **New repository**, private, any name (for example `s0-private-check`),
+   tick **Add a README file**, **Create repository**. Then **Settings → Developer settings → Fine-grained tokens →
+   Generate new token**: expiry 7 days, **Only select repositories** → that repository, **Contents: Read-only**,
+   **Generate**. Don't copy it into the chat: Claude asks for it through the session's secure credential form, and you
+   paste it there. When Claude says so, **Delete** the token on the same page (the check needs one request after it is
+   revoked), then delete the repository (**Settings → Delete this repository**) and remove the saved credential from the
+   environment's settings.
+3. **Logging (§24.5).** In the Cloudflare dashboard: **Analytics & Logs → Logpush**: say whether any job is listed and,
+   if so, its dataset. The session's token can't read it.
+4. **The measurements that need a caller (§24.4.1: `cpu_ms` through a binding, two scans at once, a slow reader,
+   cancellation).** This session's permission checks refused to deploy a publicly reachable Worker. Two ways, for the
+   owner to choose:
+   - (a) **Recommended:** say "approve the S0 front Worker" in the chat. Claude then deploys, for one session, a
+     throwaway caller with a `workers.dev` address that answers only requests carrying a random one-time header, bound
+     to the probe (no route on the site, no secrets of the site, nothing else reachable), runs the checks and deletes
+     both. The live site is untouched; S5b's staging pair has the same shape.
+   - (b) Bind a throwaway Worker to the Pages project (**Workers & Pages → undergit → Settings → Bindings → Add →
+     Service binding**). This changes the live site and needs a site deployment with code that calls it, so it is
+     not recommended before S5.
 
 ### 24.13 What changes elsewhere once it is built
 
