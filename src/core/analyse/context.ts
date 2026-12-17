@@ -8,8 +8,7 @@
 //     Tests are neither seeds nor carriers: a test importing a module says nothing about where the app runs it.
 //  3. Result. Browser together with server or edge → shared; server with edge → server; nothing reached → unknown.
 import type { Context, FileEntry } from "../schema.ts";
-import { ts } from "../ts.ts";
-import { directivesOf, type Parsed } from "./parse.ts";
+import type { Parsed } from "./parse.ts";
 import { type Workspace, withinWorkspace, workspaceOf } from "./workspaces.ts";
 
 export type Side = "browser" | "server" | "edge";
@@ -78,16 +77,7 @@ export function assignContexts(input: ContextInput, via: Via = new Map()): Map<s
 function markerOf(path: string, p: Parsed): Side | null {
   if (path.startsWith("supabase/functions/") || path.includes("/supabase/functions/")) return "edge";
   if (/\.server\.[cm]?[jt]sx?$/.test(path)) return "server";
-  if (!p.sf) return null;
-  const d = directivesOf(p.sf);
-  if (d.has("use client")) return "browser";
-  if (d.has("use server")) return "server";
-  for (const st of p.sf.statements) {
-    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
-    if (st.moduleSpecifier.text === "server-only") return "server";
-    if (st.moduleSpecifier.text === "client-only") return "browser";
-  }
-  return null;
+  return p.facts?.marker ?? null; // a directive or `import "server-only"`, read when the file was parsed
 }
 
 function seedOf(path: string, workspaces: Workspace[], fw: Map<string, Set<string>>): Side | null {

@@ -154,6 +154,34 @@ Rules:
   `src/node/git.ts`), so it now passes without seeing a read. `test/core-split-sparse.test.ts` is the same check
   through `src/node/git.ts`.
 
+**As built for D-32 (2026-12-17): the analysis keeps no syntax trees.** A tree takes 25 to 50 bytes of memory per byte
+of code (§24.4.1), so the core no longer holds every file's tree at once. Nothing in the snapshot changes (the goldens
+and the parity tests are unchanged).
+
+- **Facts, not trees** (`src/core/analyse/file-facts.ts`). `parseCodeFiles` (`parse.ts`) parses each code file, takes
+  what the later steps read (its imports for `graph.ts`, its context marker for `context.ts`, and, for source files,
+  whether it creates a Supabase client and whether it calls a method the Supabase pass reads) and drops the tree.
+- **The Supabase pass parses again, one file at a time** (`supabase.ts`, `supabase-calls.ts`), through a `load`
+  function `analyse.ts` gives it, and only: the files that create a client (held to the end of the pass, since both of
+  its passes use their nodes); the files with a `.from`, `.rpc` or `.invoke` call (dropped after pass 2); a file a
+  client's key constant is imported from, the first time it is followed (dropped after pass 2, or at once if pass 2
+  doesn't read it). Every other file is parsed once. `test/lean-analysis.test.ts` counts the parses.
+- **One list of the calls pass 2 reads:** `SUPABASE_CALLS` in `supabase-clients.ts`. Pass 2 switches over it (a
+  method added to the list and not read there fails the type check) and the prefilter uses it. A test runs every
+  fixture with the prefilter off and compares the snapshots.
+- **A second parse that fails** (a `RangeError`, or parse errors the first parse didn't have) gives `load` null. The
+  file is then reported `unparsed`, with the `unparsed` limitation, as when its first parse fails, and the pass reads
+  nothing from it (`reparseFailed`). Any other error from the parser is not caught.
+- **Names are copied** (`ownCopy`, `src/core/text.ts`). In V8 a substring of 13 characters or more is a view that keeps
+  its whole parent string alive, so a name read from a tree would keep the file's text after the tree is gone. Import
+  specifiers, table, schema, bucket, RPC, edge function, enclosing-function, factory and environment-variable names are
+  copied before they are kept. `test/lean-strings.test.ts` checks a real heap, in its own process, for any file's text.
+- **Freed before validation:** the facts and the graph's edge maps are cleared once used, before the snapshot is built
+  and validated (a copy).
+- **The memory bound:** `npm run check:memory` (`test/memory/check.ts`, not part of `npm test`) analyses the owner-like
+  synthetic case (2,800 files, 12 MB of TS/TSX, 40 MB in all), with and without Supabase calls in every file, each in
+  a Node process limited to a 96 MB heap, and fails if either doesn't complete.
+
 **Two baselines, so a shared mistake can't hide (AR-3).**
 
 1. **Before any refactoring,** the current command line records golden outputs:
@@ -1789,7 +1817,8 @@ address and the Access application stay the same.
 Status: **approved by Codex (review 5, round 6: verdict=APPROVE on `aa4f534`), not built.** Codex review 5, rounds 1
 to 6 (`docs/reviews/codex-5/review-1.md` to `review-6.md`: SR-1 to SR-27) are answered here and in `answers-1.md` to
 `answers-6.md` beside them. SR-4's weaker one-scan-at-a-time guarantee is confirmed by the owner (D-27). S0 is done in part (2026-12-17,
-§24.4.1): its memory measurements break the starting caps, reported and not yet decided. Nothing above changes until each step of §24.11 lands; §24.13 lists what each
+§24.4.1): its memory measurements broke the starting caps; D-32 (a leaner analysis, §24.4.1 "D-32") brings the
+owner-like case within a Worker's memory, and new starting caps are open. Nothing above changes until each step of §24.11 lands; §24.13 lists what each
 built step must then update. The owner's answers to round 1's open questions are D-25.
 
 **Why.** The owner (2026-12-17): "So now can you work on this splitting the code in this server side versus the other
@@ -2168,7 +2197,7 @@ it, as step F did for the Cloudflare API):
 |---|---|---|
 | CPU time per request | 30 s by default; `[limits] cpu_ms` up to 300,000 (5 minutes). **S0:** not a hard ceiling; runs were ended at twice `cpu_ms` (§24.4.1) | Started from S0's preliminary measurement and made final at S5b (SR-17): twice the CPU of the largest scan measured within the caps, rounded up to 10 s, at most 120,000 (2 minutes). This number is also each scan's **reservation** in the month's budget (below), so it is kept as low as the measurements allow |
 | Whether `cpu_ms` applies through a service binding | Not established; still open after S0 (§24.4.1) | S0 measures it. If it doesn't, the fallback is a Worker route on `undergit.dev/api/scan` once the domain is bought, with the same middleware code in front |
-| Memory (SR-3) | 128 MB per isolate (S0: docs and measured, §24.4.1; S0's starting caps there replace the ones in this row) | One scan per isolate (§24.1). The caps below start from S0's preliminary measurements and are made final at S5b on the **bundled** scanner (SR-17), with a third of the memory left free, not from input bytes alone: kept content (start 48 MiB), and parsed code (start 16 MiB of TS/JS, since the parser keeps every `SourceFile` tree). Over the limit Cloudflare ends the request; the page sees a broken stream and offers the browser (§24.8) |
+| Memory (SR-3) | 128 MB per isolate (S0: docs and measured, §24.4.1; S0's starting caps there replace the ones in this row) | One scan per isolate (§24.1). The caps below start from S0's preliminary measurements and are made final at S5b on the **bundled** scanner (SR-17), with a third of the memory left free, not from input bytes alone: kept content (start 48 MiB), and parsed code (start 16 MiB of TS/JS; since D-32 the analysis keeps no syntax trees, §4). Over the limit Cloudflare ends the request; the page sees a broken stream and offers the browser (§24.8) |
 | Subrequests | 10,000 per request on Workers Paid by default (S0, docs, §24.4.1) | Usually about 25: repository 1, history up to 20, tree 1, tarball 2. At worst about 450: a truncated tree's 200 parts and 200 blob fallbacks on top. A scan stops itself at 500 requests (`limit`: `requests`) |
 | Start-up | A script must start within 1 second | The parser is imported when a scan starts, not at the top level. S0 measured 152 to 243 ms with it at the top level, 0 without (§24.4.1) |
 | Script size | 64 MiB uncompressed, no compressed limit (S0, docs) | The bundle is about 4.6 MB minified, about 1.2 MB compressed |
@@ -2366,13 +2395,66 @@ parsed TS/JS) can't fit in 128 MB: 3.9 MB of TS/JS already reaches 125 MB, and t
 server mode, §24) fails at about three times the limit. By the rule above (a third of the memory free, so about 85 MB),
 the measured starting caps are **parsed TS/JS 2 MiB** and **kept content 8 MiB** (the content's own bytes sit in the same
 isolate, beside the archive reader's buffers, which aren't measured yet). With those caps the server mode can't scan the
-owner's repository unless most of its code is left out. What to do is open (`docs/DISCUSSION.md`); nothing was changed.
+owner's repository unless most of its code is left out. What to do was open (`docs/DISCUSSION.md`); D-32 answers it below.
 
 **Starting `cpu_ms`: 10,000**, by the rule of the table above: the largest scan measured within the caps above used 1.46 s
 of CPU, twice that rounded up to 10 s. It is preliminary (no archive reading, hashing or serialisation of a real scan yet),
 and S5b sets it. Since an invocation was seen to run to **twice** its `cpu_ms` (above), the scanner's part of a
 reservation is a bound only at 2 × `cpu_ms`; the reservation of §24.4 counts `cpu_ms` once. That is reported here, not
 changed.
+
+**D-32 (2026-12-17): the analysis without its syntax trees, measured again.** Option (c) of the open question was built
+(D-32, §4 "As built for D-32"): each file's tree is dropped once its facts are taken, and the Supabase pass parses again
+only the files it reads. Every snapshot below is byte for byte the one the analysis gave before D-32.
+
+*Locally* (Node 22; "least heap" is the smallest `--max-old-space-size`, in steps of 4 MB, at which the case completes;
+"peak" is the largest heap the garbage collector reported). "+ Supabase calls": every file reads a table, calls an RPC
+and an edge function through a client made in every 25th file from a key constant in another file, so the Supabase pass
+parses every file again.
+
+| Case | TS/TSX | Before: least heap, peak | D-32: least heap, peak | D-32 within 128 / 96 MB |
+|---|---:|---|---|---|
+| dense, 10 files | 0.4 MB | 62 MB, 80 MB | 47 MB, 63 MB | yes / yes |
+| dense, 25 files | 1.0 MB | 93 MB, 135 MB | 47 MB, 64 MB | yes / yes |
+| dense, 50 files | 1.9 MB | 141 MB, 158 MB | 47 MB, 66 MB | yes / yes |
+| dense, 100 files | 3.9 MB | 234 MB, 251 MB | 51 MB, 69 MB | yes / yes |
+| 1,000 small files | 1.0 MB | 93 MB, 113 MB | 47 MB, 72 MB | yes / yes |
+| 10,000 small files | 10.2 MB | 547 MB, 619 MB | 105 MB, 185 MB | yes / no |
+| 10,000 small files + Supabase calls | 6.5 MB | 391 MB, 469 MB | 156 MB, 279 MB | no / no |
+| owner-like | 12.3 MB | 645 MB, 666 MB | 74 MB, 100 MB | yes / yes |
+| owner-like + Supabase calls | 11.8 MB | 621 MB, 654 MB | 78 MB, 110 MB | yes / yes |
+
+Analysis CPU is about the same without Supabase calls (owner-like: 7.2 to 7.3 s before, 6.3 to 6.6 s after, on a busy
+machine) and up to about 40% more when every file is parsed twice (owner-like + Supabase calls: 6.9 to 7.2 s before,
+9.0 to 10.3 s after). `npm run check:memory` keeps the owner-like case, in both variants, within 96 MB.
+
+*In a Worker*, as S0 measured (the same throwaway `undergit-s0-probe`: no route, `workers.dev` and preview addresses
+off, no bindings, no secrets, Workers Logs off; one scenario a minute on a `* * * * *` schedule, 13:55 to 14:14 UTC;
+read from `workersInvocationsAdaptive`; then its schedule removed, the Worker deleted, a read of it answered 404 and the
+account's Worker list read back unchanged). The bundle is the D-32 core, built and patched as in S0. Two runs a case:
+
+| Case | S0, before: peak memory, CPU | D-32: peak memory, CPU (two runs) |
+|---|---|---|
+| dense, 10 files | 35.6 MB, 0.48 s | 30.4 MB, 0.61 s · 30.6 MB, 0.68 s |
+| dense, 25 files | 51.2 MB, 1.46 s | 30.4 MB, 0.48 s · 28.9 MB, 0.85 s |
+| dense, 50 files | 75.4 MB, 1.16 s | 31.2 MB, 2.21 s (two runs that minute) · 36.6 MB, 0.97 s |
+| dense, 100 files | 125.0 MB, 3.61 s | 35.7 MB, 3.40 s · 35.0 MB, 1.54 s |
+| 1,000 small files | 54.0 MB, 1.07 s | 33.0 MB, 0.77 s · 34.0 MB, 1.50 s |
+| 10,000 small files | **over the limit** (262 MB, 5.3 s) | 87.0 MB, 6.37 s · 91.8 MB, 7.80 s |
+| owner-like | **over the limit** (362 MB, 5.5 s) | 78.6 MB, 6.58 s · 87.6 MB, 9.67 s · 89.3 MB, 4.35 s (a third run) |
+| owner-like + Supabase calls | not run | 83.6 MB, 8.71 s · 83.8 MB, 7.08 s · 93.1 MB, 7.32 s |
+
+Every case now completes within 128 MB. Peak memory is the isolate's, not the run's: a run with nothing to do, straight
+after the owner-like case, read 83.8 MB, so a run in a reused isolate can include the last run's garbage, and the
+figures are upper bounds. CPU varied by up to two times between runs of the same case.
+
+**What it changes.** The owner-like case fits the Worker with 35 to 49 MB to spare, against three times the limit before.
+It sits at or above S0's working line of about 85 MB (a third of the memory free), before the archive reader's buffers,
+the outside preload and serialisation, which don't exist yet. So S0's measured starting caps (2 MiB of parsed TS/JS,
+8 MiB of content) no longer follow from the measurements, and new starting caps are **open**: S1 or S5b sets them, by
+the rule of §24.4, on the bundled scanner. 10,000 small files with Supabase calls on every file still needed more than
+128 MB of Node heap locally (its snapshot alone is 42 MB of JSON, with 100,000 relationships and 10,451 facts), and
+wasn't run in the Worker.
 
 **Billing**
 

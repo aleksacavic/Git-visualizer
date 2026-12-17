@@ -52,3 +52,7 @@
   keep less in memory (for example, not every syntax tree at once), a change to the core that the browser would share;
   (d) stop the server mode. **Recommendation:** decide before S1; first measure what (c) could save, since it would
   help both modes, and keep (a) as the fallback.
+  Settled by D-32: (c), built. Each file's syntax tree is dropped once its facts are taken; nothing in the result
+  changes. The owner-like case now completes within a 96 MB Node heap (645 MB before) and, in a Worker, peaked at 79
+  to 93 MB where it was ended at 362 MB (`docs/architecture.md` §24.4.1 "D-32"). New starting caps are set at S1 or
+  S5b by §24.4's rule, on the bundled scanner.

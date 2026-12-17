@@ -3,7 +3,7 @@
 // import() or require() whose argument isn't a string literal is one `unresolved` relationship per file, plus a
 // `dynamic-import` limitation. Declared packages and builtins are external: they show up as dependency facts.
 import type { Evidence, Relationship } from "../schema.ts";
-import { extractImports, Resolver } from "./imports.ts";
+import type { Resolver } from "./imports.ts";
 import type { Parsed } from "./parse.ts";
 
 export type Graph = {
@@ -42,10 +42,10 @@ export function buildGraph(parsed: Map<string, Parsed>, resolver: Resolver): Gra
   };
 
   for (const [path, p] of [...parsed].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (p.unparsed || !p.sf) continue; // what the parser could not read is a limitation, not a guess
+    if (p.unparsed || !p.facts) continue; // what the parser could not read is a limitation, not a guess
     let hasDynamic = false;
     const keepInline = resolver.keepsInlineTypeImports(path);
-    for (const imp of extractImports(p.sf)) {
+    for (const imp of p.facts.imports) {
       if (imp.inlineTypeOnly && !keepInline) continue; // erased at compile time, like `import type`
       const ev = { file: path, line: imp.line };
       if (imp.specifier === null) {
