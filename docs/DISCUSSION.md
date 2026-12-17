@@ -56,3 +56,12 @@
   changes. The owner-like case now completes within a 96 MB Node heap (645 MB before) and, in a Worker, peaked at 79
   to 93 MB where it was ended at 362 MB (`docs/architecture.md` §24.4.1 "D-32"). New starting caps are set at S1 or
   S5b by §24.4's rule, on the bundled scanner.
+- **The brand kit's wordmark face (raised by D-34, 2026-12-17).** D-34 made Geist 600 the display face everywhere the
+  design system reaches. The brand kit (`branding/`) still outlines "UnderGit" in Bricolage Grotesque Bold: its tool
+  (`branding/tools/outline.py`, `type.json`) reads the old `BricolageGrotesque-Bold.woff2`, which left
+  `design-system/fonts/` with D-34, and the mark's line weight is matched to that face's stem (145 font units). The kit's
+  files are already made and unchanged; the site's top bar sets the name as live text (now Geist), so Bricolage shows
+  only in the kit's outlined lockups and the social card image (`og:image`). Options, for the owner: (a) keep the wordmark as it is, a logo being allowed its own face;
+  (b) redraw it in Geist SemiBold, matching the mark's line to Geist's stem, and remake the kit (favicon, lockups,
+  social card). **Recommendation:** (b), so the name reads in the same precise face as the headline; it is a small,
+  separate change to the kit, done once the owner agrees.

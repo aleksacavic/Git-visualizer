@@ -1,8 +1,8 @@
-// The landing page's pictures (D-33), written at build time from real data, never drawn by hand: the hero's map card
-// (landing-sample.ts's map, its legend, its counts and its table), the report tour's small pictures (the sample's
-// findings, tiers, tables and share of TypeScript; fixture 07's comparison of its two recorded versions), the coverage
-// strip, the kinds of line and the RLS states as the report names them, and a small picture of the sample report's
-// own map (fixture 02). Every text goes through the `html` template, so it is escaped as in every report.
+// The landing page's pictures (D-33, D-34), written at build time from real data, never drawn by hand: the report
+// tour's small pictures (the sample's findings, tiers, tables and share of TypeScript, landing-sample.ts; fixture
+// 07's comparison of its two recorded versions), the coverage strip, the kinds of line and the RLS states as the
+// report names them, and a small picture of the sample report's own map (fixture 02). Every text goes through the
+// `html` template, so it is escaped as in every report.
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Snapshot } from "../../core/schema.ts";
@@ -14,40 +14,15 @@ import { RULE_TEXT, STATUS_TONE, STATUS_WORD, byUrgency, num, plural, rlsLabel }
 import { shareBar, where } from "../../report/parts.ts";
 import { TIERS, buildMap, renderMap } from "../../report/draw-map.ts";
 import { mapGeometry } from "../../report/map.ts";
-import { KIND_WORDS, SAMPLE_PARTS, kindsOf, type HeroMap } from "./landing-sample.ts";
+import { KIND_WORDS, type Showcase } from "./landing-sample.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const RECORDED = join(ROOT, "test", "golden", "recorded");
 const readSnapshot = (p: string): Snapshot => JSON.parse(readFileSync(join(RECORDED, p), "utf8")) as Snapshot;
 
-const fixtures = SAMPLE_PARTS.map((p) => p.fixture.slice(0, 2)).join(", ").replace(/, (\d+)$/, " and $1");
-
-/** The hero's map card: what it is, the legend (each kind a switch), the map, the side panel, its counts, its table. */
-export function heroFigure(m: HeroMap): Html {
-  const legend = kindsOf(m.data).map((k) =>
-    html`<button type="button" class="site-legend-item" data-kind="${k.kind}" aria-pressed="true" title="Show or hide the ${k.word}"><span class="swatch swatch-${k.kind}" aria-hidden="true"></span>${k.word}<b>${num(k.lines)}</b></button>`);
-  const stats: [number, string][] = [[m.stats.tiers, "tiers"], [m.stats.boxes, "boxes"], [m.stats.lines, "lines"], [m.stats.links, "links"], [m.stats.attention, "findings to look at"]];
-  return html`<figure class="site-map" id="hero-map" aria-labelledby="hero-map-caption">
-<div class="site-map-bar">
-<p class="site-map-name"><span class="site-map-chip">Sample</span><code>undergit-sample</code><span class="site-map-sub">fixtures ${fixtures}, scanned when this page was built</span></p>
-<div class="site-legend" role="group" aria-label="Kinds of line: press one to show or hide it">${legend}</div>
-</div>
-<div class="site-map-stage">
-<div class="site-map-scroll" id="hero-scroll">${trustedSvg(m.svg)}</div>
-<aside class="site-map-panel" id="hero-panel" aria-labelledby="hero-panel-title" hidden></aside>
-</div>
-<div class="site-map-foot">
-<dl class="site-map-stats">${stats.map(([n, w]) => html`<div><dt>${num(n)}</dt><dd>${w}</dd></div>`)}</dl>
-<p class="site-map-hint" id="hero-hint">Hover or focus a box to light up its lines. Click a line, or a box, to see its links.</p>
-</div>
-<figcaption class="site-map-caption" id="hero-map-caption">A sample, not anyone's code: UnderGit's own map of three of its test fixtures (${fixtures}), read as one small monorepo by the same analysis your scans use. <a href="/sample/">Open a full sample report</a></figcaption>
-<details class="more site-map-table"><summary>The map as a table</summary><div class="more-body">${trustedSvg(m.table)}</div></details>
-</figure>`;
-}
-
 /**
- * Markup the core's renderer made (renderMap, renderMapTable), every repository text in it escaped there, with only
- * UnderGit's own markup added or renamed after (landing-sample.ts's ground, the thumbnail's marker ids).
+ * Markup the core's renderer made (renderMap), every repository text in it escaped there, with only UnderGit's own
+ * markup renamed after (the thumbnail's marker ids).
  */
 const trustedSvg = (text: string): Html => trusted(text);
 
@@ -58,10 +33,10 @@ function overviewArt(s: Snapshot): Html {
   return html`<p class="site-art-title">Needs attention <span class="site-art-count">${num(rows.length)}</span></p><ul class="site-art-list">${rows}</ul>`;
 }
 
-/** Map: the five tiers as a strip, each with the sample's own boxes, the busiest first. */
-function tierArt(m: HeroMap): Html {
-  return html`<ol class="site-tiers">${TIERS.map((t) => {
-    const boxes = m.model.nodes.filter((n) => n.tier === t.key && n.group === undefined).sort((a, b) => b.weight - a.weight).slice(0, 3);
+/** Map: the five tiers as a strip, each with the sample graph's own boxes, the busiest first. */
+function tierArt(g: Showcase): Html {
+  return html`<ol class="site-tiers">${TIERS.map((t, r) => {
+    const boxes = g.nodes.filter((n) => n.tier === r).sort((a, b) => b.files.length - a.files.length).slice(0, 3);
     return html`<li class="site-tier site-tier-${t.key}"><b>${t.name}</b><small>${t.note}</small>${boxes.map((n) => html`<span class="site-tier-box">${n.label}</span>`)}</li>`;
   })}</ol><p class="site-art-kinds">${kindSwatches()}</p>`;
 }
@@ -131,6 +106,6 @@ export function sampleThumb(): Html {
 
 export type LandingArt = Record<"overview" | "tiers" | "supabase" | "code" | "compare", Html>;
 
-export function tourArt(s: Snapshot, m: HeroMap): LandingArt {
-  return { overview: overviewArt(s), tiers: tierArt(m), supabase: supabaseArt(s), code: codeArt(s), compare: compareArt() };
+export function tourArt(s: Snapshot, g: Showcase): LandingArt {
+  return { overview: overviewArt(s), tiers: tierArt(g), supabase: supabaseArt(s), code: codeArt(s), compare: compareArt() };
 }

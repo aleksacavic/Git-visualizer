@@ -200,7 +200,7 @@ describe("the landing page as the owner asked for it (2026-12-17)", () => {
 describe("the third-party notices and the source link (audit P6-7, P6-12)", () => {
   const root = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
   const LINKS = '<a href="https://github.com/aleksacavic/Git-visualizer">Source code</a> (AGPL-3.0) · <a href="/third-party-notices.txt">Third-party notices</a>';
-  const OFL = ["OFL-BricolageGrotesque.txt", "OFL-Figtree.txt", "OFL-JetBrainsMono.txt"];
+  const OFL = ["OFL-Geist.txt", "OFL-Figtree.txt", "OFL-JetBrainsMono.txt"];
 
   it("serves the notices of everything the bundles carry, in full, at a fixed address", () => {
     const notices = read("third-party-notices.txt");
@@ -405,22 +405,20 @@ describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, un
     await context.close();
   });
 
-  it("with reduced motion, shows the finished map at once and runs no animation (D-33)", async () => {
+  it("with reduced motion, shows the finished graph at once and runs no animation (D-34)", async () => {
     const { context, page, console } = await openWith("/", { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
     await page.waitForTimeout(500);
-    expect(await page.locator("#hero-map svg.map-svg g.map-edge").count()).toBeGreaterThan(5);
-    expect(await page.locator("#hero-map .site-pulse").count()).toBe(0);
+    expect(await page.locator("#hero-map #hg g.g-edge").count()).toBeGreaterThan(5);
+    expect(await page.locator("#hero-map .g-pulse").count()).toBe(0);
     expect(await page.evaluate(() => document.getAnimations().filter((a: any) => a.playState === "running").length)).toBe(0);
-    // Nothing waits for a scroll to appear.
-    expect(await page.evaluate(() => document.querySelectorAll(".site-hidden").length)).toBe(0);
     expect(console).toEqual([]);
     await context.close();
   });
 
-  it("draws the map in when motion is allowed, then sets pulses on its lines (D-33)", async () => {
+  it("sweeps the scan across the graph when motion is allowed, then sets pulses on its lines (D-34)", async () => {
     const { context, page, console } = await open("/");
     expect(await page.evaluate(() => document.getAnimations().length)).toBeGreaterThan(0);
-    await page.waitForFunction(() => document.querySelectorAll("#hero-map .site-pulse").length > 0, null, { timeout: 20_000 });
+    await page.waitForFunction(() => document.querySelectorAll("#hero-map .g-pulse").length > 0, null, { timeout: 20_000 });
     expect(console).toEqual([]);
     await context.close();
   });

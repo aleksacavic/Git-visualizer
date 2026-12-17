@@ -19,13 +19,41 @@
   /* The one quick change a field makes when it is hovered or focused */
   --web-time-150: 150ms; --web-ease: ease;
   /* The landing page's map (D-33): how far what isn't lit steps back, and how strong the glow behind its card is */
-  --web-opacity-22: 0.22; --web-opacity-30: 0.3;
+  --web-opacity-22: 0.22;
   /* A shadow pulled in under a floating card, so it falls below it rather than around it */
   --web-size-minus-24: -24px;
+  /* The landing page's graph (D-34): the sizes it is laid out in (src/web/build/landing-graph.ts reads them), the
+     ground under it, its tiers' bands, its boxes, and how strongly its lines glow. Light and dark are each chosen:
+     paper with a cool wash and quiet glows by day, a deep night with brighter glows by night */
+  --web-size-40: 40px; --web-size-52: 52px; --web-size-64: 64px; --web-size-84: 84px; --web-size-104: 104px;
+  --web-size-188: 188px; --web-size-212: 212px; --web-size-420: 420px; --web-size-1600: 1600px;
+  --web-graph-ground-light: #FCFBF8; --web-graph-ground-dark: #0A141A;
+  --web-graph-ground: var(--web-graph-ground-light);
+  --web-graph-dot-light: rgba(23,23,23,.10); --web-graph-dot-dark: rgba(238,232,222,.08);
+  --web-graph-dot: var(--web-graph-dot-light);
+  --web-graph-band-light: rgba(23,23,23,.028); --web-graph-band-dark: rgba(238,232,222,.032);
+  --web-graph-band: var(--web-graph-band-light);
+  --web-graph-band-lit-light: rgba(42,79,134,.07); --web-graph-band-lit-dark: rgba(158,189,235,.09);
+  --web-graph-band-lit: var(--web-graph-band-lit-light);
+  --web-graph-node-light: #FFFFFF; --web-graph-node-dark: #13212B;
+  --web-graph-node: var(--web-graph-node-light);
+  --web-graph-pulse-light: currentColor; --web-graph-pulse-dark: #FFF8EC;
+  --web-graph-pulse: var(--web-graph-pulse-light);
+  --web-opacity-16: 0.16; --web-opacity-45: 0.45; --web-opacity-12: 0.12; --web-opacity-35: 0.35;
+  --web-graph-halo: var(--web-opacity-16);
+  --web-graph-wash: var(--web-opacity-12);
 }
 
 :root[data-scheme="dark"] {
   --web-focus-soft: var(--web-focus-soft-dark);
+  --web-graph-ground: var(--web-graph-ground-dark);
+  --web-graph-dot: var(--web-graph-dot-dark);
+  --web-graph-band: var(--web-graph-band-dark);
+  --web-graph-node: var(--web-graph-node-dark);
+  --web-graph-pulse: var(--web-graph-pulse-dark);
+  --web-graph-band-lit: var(--web-graph-band-lit-dark);
+  --web-graph-halo: var(--web-opacity-45);
+  --web-graph-wash: var(--web-opacity-35);
 }
 
 :root {
@@ -36,11 +64,29 @@
   --line-focus: 0 var(--line-width) 0 var(--focus-ring); /* the second pixel of a focused field's line */
   --motion-quick: var(--web-time-150) var(--web-ease); /* a colour change on hover or focus; none for reduced motion */
   --control-square: var(--size-34);                    /* the site's small squares: a step's number, the close */
-  --type-step: var(--weight-700) var(--size-13) var(--font-display); /* a step's number on the landing page */
+  --type-step: var(--weight-600) var(--size-13) var(--font-display); /* a step's number on the landing page */
   --layout-feed: var(--size-360);                      /* the app's live feed of files: its height at most (D-24) */
   --opacity-dim: var(--web-opacity-22);                /* what steps back while something else is lit */
-  --opacity-glow: var(--web-opacity-30);               /* a soft coloured glow behind a card */
   --elev-float: 0 var(--space-6) var(--space-12) var(--web-size-minus-24) var(--shadow-strong); /* a card that floats over the page: its shadow below it */
+  /* The landing page's graph (D-34): the sizes it is laid out in, wide (columns) and on a phone (rows and arcs) */
+  --layout-hero-pad: var(--size-24); --layout-hero-head: var(--web-size-64); --layout-hero-column: var(--web-size-188);
+  --layout-hero-gap-x: var(--web-size-104); --layout-hero-node: var(--web-size-52); --layout-hero-gap-y: var(--size-16);
+  --layout-hero-lane: var(--size-12); --layout-hero-port: var(--size-8); --layout-hero-callout: var(--web-size-84);
+  --layout-hero-callout-gap: var(--size-12); --layout-hero-inset: var(--size-12); --layout-hero-icon: var(--size-16);
+  --layout-hero-line: var(--size-16); --layout-hero-radius: var(--size-10); --layout-hero-arrow: var(--size-8);
+  --layout-hero-max: var(--web-size-1600);           /* the graph's width at most, on a very wide screen */
+  --layout-phone-pad: var(--size-8); --layout-phone-head: var(--web-size-40); --layout-phone-row: var(--size-44);
+  --layout-phone-gap-y: var(--size-8); --layout-phone-tier-gap: var(--size-20); --layout-phone-width: var(--web-size-212);
+  --layout-phone-lane: var(--size-10); --layout-phone-arc-pad: var(--size-12); --layout-phone-port: var(--size-6);
+  --layout-phone-radius: var(--size-8);
+  /* Its ground, its tiers' bands, its boxes, and how strongly its lines glow and its wash shows, per scheme */
+  --graph-ground: var(--web-graph-ground); --graph-dot: var(--web-graph-dot); --graph-band: var(--web-graph-band);
+  --graph-node: var(--web-graph-node); --opacity-halo: var(--web-graph-halo); --opacity-wash: var(--web-graph-wash);
+  --graph-pulse: var(--web-graph-pulse);             /* the bright head of a pulse along a line */
+  --graph-band-lit: var(--web-graph-band-lit);       /* a tier's band while the scan's beam passes it */
+  --line-width-halo: var(--size-6);                  /* the soft glow under a line */
+  --layout-hero-above: var(--web-size-420);          /* the first screen above and below the graph: the bar, the headline, the card's edges, the readout */
+  --type-graph-tier: var(--weight-600) var(--size-14) var(--font-display); /* a tier's name over its column */
 }
 
 :root {
@@ -90,16 +136,49 @@
   --step-number-label: var(--brand-you);
   --step-number-type: var(--type-step);
 
-  /* The landing page's map (D-33): what steps back while a box or a line is lit, the glow of its card in the map's
-     colours, the dots of its ground, and its pulses' colour by kind */
+  /* The landing page's graph (D-33, D-34): what steps back while a box or a line is traced, and its card's shadow */
   --hero-map-dim: var(--opacity-dim);
   --hero-map-shadow: var(--elev-float);
-  --hero-map-glow: var(--opacity-glow);
-  --hero-map-glow-1: var(--data-series-1);
-  --hero-map-glow-2: var(--data-series-2);
-  --hero-map-dot: var(--hairline);
-  --hero-map-ground: var(--page);
-  --hero-pulse-imports: var(--data-series-1);
-  --hero-pulse-data: var(--data-series-2);
-  --hero-pulse-invokes: var(--data-series-3);
+
+  /* The landing page's graph (D-34). Its sizes, read by src/web/build/landing-graph.ts to lay it out */
+  --hero-graph-pad: var(--layout-hero-pad);
+  --hero-graph-head: var(--layout-hero-head);
+  --hero-graph-column: var(--layout-hero-column);
+  --hero-graph-gap-x: var(--layout-hero-gap-x);
+  --hero-graph-node: var(--layout-hero-node);
+  --hero-graph-gap-y: var(--layout-hero-gap-y);
+  --hero-graph-lane: var(--layout-hero-lane);
+  --hero-graph-port: var(--layout-hero-port);
+  --hero-graph-callout: var(--layout-hero-callout);
+  --hero-graph-callout-gap: var(--layout-hero-callout-gap);
+  --hero-graph-inset: var(--layout-hero-inset);
+  --hero-graph-icon: var(--layout-hero-icon);
+  --hero-graph-line: var(--layout-hero-line);
+  --hero-graph-radius: var(--layout-hero-radius);
+  --hero-graph-arrow: var(--layout-hero-arrow);
+  --hero-graph-grid: var(--space-6);
+  --hero-phone-pad: var(--layout-phone-pad);
+  --hero-phone-head: var(--layout-phone-head);
+  --hero-phone-row: var(--layout-phone-row);
+  --hero-phone-gap-y: var(--layout-phone-gap-y);
+  --hero-phone-tier-gap: var(--layout-phone-tier-gap);
+  --hero-phone-width: var(--layout-phone-width);
+  --hero-phone-lane: var(--layout-phone-lane);
+  --hero-phone-arc-pad: var(--layout-phone-arc-pad);
+  --hero-phone-port: var(--layout-phone-port);
+  --hero-phone-radius: var(--layout-phone-radius);
+  /* Its colours and states, drawn by site/site-hero.css */
+  --hero-graph-max: var(--layout-hero-max);
+  --hero-graph-ground: var(--graph-ground);
+  --hero-graph-dot: var(--graph-dot);
+  --hero-graph-band: var(--graph-band);
+  --hero-graph-box: var(--graph-node);
+  --hero-graph-halo: var(--opacity-halo);
+  --hero-graph-wash: var(--opacity-wash);
+  --hero-graph-band-lit: var(--graph-band-lit);
+  --hero-graph-pulse: var(--graph-pulse);
+  --hero-graph-halo-width: var(--line-width-halo);
+  --hero-graph-above: var(--layout-hero-above);
+  --hero-graph-min: var(--layout-map-fill-min);
+  --hero-graph-tier-type: var(--type-graph-tier);
 }

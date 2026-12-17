@@ -68,7 +68,10 @@ The palette values are Agorium's, unchanged, but only the roles the report uses 
 (table widths, cost layers, the Analysis Board, the other accents, chart hues 4 and 5) are gone. Added, as new tokens
 in the same layers (marked `[gv]` in `meaning.css`):
 
-- a **presentation scale**: `--type-display` (44px) for the report's title and `--type-lead` for its summary;
+- a **presentation scale**: `--type-display` (44px) for the report's title and `--type-lead` for its summary. Since
+  D-34 every display style (`--type-display`, `--type-title`, `--type-heading`, `--type-figure`) is Geist 600
+  (`--font-display`, `--family-geist`), set a little tight as Geist wants at size: `--track-display` -0.04em,
+  `--track-title` and `--track-figure` -0.03em, `--track-heading` -0.02em (`--em-minus-0-02…04`);
 - the report's own layout sizes (`--layout-*`) and `--line-width-chart`;
 - **map tokens** (`--map-*` in `component.css`): boxes and one categorical hue per kind of arrow, from the validated
   `--viz-1…3` chart hues in their fixed order.
@@ -258,6 +261,44 @@ the component tokens `--hero-map-dim`, `--hero-map-shadow`, `--hero-map-glow`, `
 pulses) is played by `site/hero-motion.ts`, with its durations kept there; with reduced motion the map is shown
 finished, without pulses.
 
+The landing page a third time (D-34, 2026-12-17): the hero is the graph of a real scan of a sample app, drawn for
+this page (`src/web/build/landing-graph.ts`, `landing-layout.ts`), and the display face is Geist (below, "Fonts").
+`site/site-hero.css` is rewritten; it styles:
+
+- **the card** (`.site-graph`, at most `--hero-graph-max` wide): the bar (the "Sample" label, the app's name in
+  `--type-code`, the legend's toggle pills), the stage on `--hero-graph-ground`, the readout, the caption and the
+  folded table. The wide drawing is at most `--layout-screen` less `--hero-graph-above` tall, so the whole graph and its
+  readout fit the first screen at 1440 × 900;
+- **the ground**, drawn inside each SVG so no gradient or `url()` is needed in CSS: a faint wash in the three data
+  colours (`.g-wash-1…3`, at `--hero-graph-wash`), a dot grid (`.g-dot` in `--hero-graph-dot`, every `--hero-graph-grid`)
+  and a vignette fading to the ground (`.g-fade`). Light and dark each have their own ground, dots, bands, box fill,
+  halo and wash strength (the `--web-graph-*` primitives' `-light` and `-dark` pairs): a paper ground with hairline
+  dots and a halo at 0.16 by day; a deep ground, a fuller wash and a halo at 0.45 at night;
+- **the drawing**: the tiers as bands (`--hero-graph-band`; `--hero-graph-band-lit` while the scan passes) under their
+  number in `--type-code` and name in `--hero-graph-tier-type`; lines in `--map-edge-*` at `--line-width-chart`, each
+  over a blurred halo (`--hero-graph-halo-width`, `--hero-graph-halo`) and ending in a head in its colour; boxes on
+  `--hero-graph-box` with an icon in `--text-quiet`, the name in `--type-code`, the detail in `--type-caption`, a
+  table's row-level security as a dot in `--success`, `--warn` or `--outline`; the finding under its box in the
+  warning's colours (`--warn-quiet`, `--warn`);
+- **tracing**: everything not traced steps back to `--hero-map-dim`, the traced lines thicken to `--line-width-strong`,
+  the traced box takes `--accent-text`, keyboard focus `--focus-ring`; the fade is `--motion-quick`, none with reduced
+  motion;
+- **the scan's beam** (an `--accent-text` edge and a gradient trail) and **the pulses** (a core in `--hero-graph-pulse`:
+  a warm white at night, the line's own colour by day, over a glow in the line's colour);
+- **the rules between sections** (`.site-rule`, in `site/site.css`): the graph's own line, a port, a curve and a head,
+  in one kind's colour with its halo.
+
+Its sizes are component tokens too (`--hero-graph-*`, `--hero-phone-*`), read by name when the site is built
+(`tokenPx`, as the report's map reads its own) to lay the drawing out; `test/ui-tokens.test.ts` counts those reads as
+uses. Added in `web.css`: the primitives `--web-size-*` the sizes need, the `--web-graph-*` colours with their light
+and dark pairs, `--web-opacity-12`, `-16`, `-35` and `-45`; the meaning tokens `--layout-hero-*`, `--layout-phone-*`,
+`--graph-*`, `--opacity-halo`, `--opacity-wash`, `--line-width-halo` and `--type-graph-tier`; the component tokens
+`--hero-graph-*` and `--hero-phone-*`. Removed with D-33's map: `--hero-map-glow`, `--hero-map-glow-1`,
+`--hero-map-glow-2`, `--hero-map-dot`, `--hero-map-ground`, `--hero-pulse-*`, `--opacity-glow` and `--web-opacity-30`
+(`--hero-map-dim`, `--hero-map-shadow` and `--elev-float` stay). The motion is `site/hero-motion.ts`'s, its durations
+kept there; with reduced motion the graph is shown finished and still. `.site-hidden` is gone: no part of the page
+waits to be scrolled to (D-33's reveals left blank gaps in a page read without scrolling).
+
 Inside the app or the sample, which hand their theme to the viewer, the viewer hides its own logo and theme switch
 (`[data-embedded]` in `viewer.css`): the page's bar already shows them.
 
@@ -282,9 +323,10 @@ buttons but will be just like text that is less prominent ... tokenize them prop
   `--control-line`, `--icon-small`, `--layout-page-wide`, `--line-focus`, `--motion-quick`, since D-26
   `--control-square` and `--type-step`, and since D-24 `--layout-feed`) and its component tokens (`--field-*`,
   `--quiet-action-*`, `--control-focus-soft`, `--page-wide-max`, `--step-number-*`, `--feed-max-height`, and since D-28
-  `--scan-bar-*` and `--countdown-near-*`, and since D-33 `--hero-map-*` and `--hero-pulse-*`), each exactly one meaning
-  token. D-33 also added the primitives `--web-opacity-22`, `--web-opacity-30` and `--web-size-minus-24` and the
-  meaning tokens `--opacity-dim`, `--opacity-glow` and `--elev-float`.
+  `--scan-bar-*` and `--countdown-near-*`, since D-33 `--hero-map-dim` and `--hero-map-shadow`, and since D-34
+  `--hero-graph-*` and `--hero-phone-*`), each exactly one meaning token. D-33 also added the primitives
+  `--web-opacity-22` and `--web-size-minus-24` and the meaning tokens `--opacity-dim` and `--elev-float`; D-34's are
+  listed under "The public site".
 - **`src/web/controls.css`**, the parts every page shares, from those tokens only:
   - **the line field** (`.line-field`, `.line-label`, `.line-box`, `.line-input`, `.line-icon`): the label above, a
     bottom line in `--field-line` (`--outline`, 3:1 on the page, a card and the quiet ground) and no box; hovered, the
@@ -308,9 +350,9 @@ pairs.
 
 ## Fonts
 
-`fonts/`: Bricolage Grotesque 700 (display), Figtree 400 and 600 (text), JetBrains Mono 500 (code), as Latin-subset
-WOFF2 files, all under the SIL OFL 1.1 (licences beside them). `primitives.css` names them as `url('fonts/…')`, and the
-report inlines them as `data:` URLs (`src/node/assets.ts`). The website copies each `fonts/` folder with the
+`fonts/`: Geist 600 (display, since D-34; Bricolage Grotesque 700 before it), Figtree 400 and 600 (text), JetBrains
+Mono 500 (code), as Latin-subset WOFF2 files, all under the SIL OFL 1.1 (licences beside them). `primitives.css` names
+them as `url('fonts/…')`, and the report inlines them as `data:` URLs (`src/node/assets.ts`). The website copies each `fonts/` folder with the
 `OFL-*.txt` licences beside the fonts, and its third-party notices (`THIRD-PARTY-NOTICES.txt`) carry them in full
 (`src/web/build/legal.ts`). How they were made: `fonts/README.md`.
 

@@ -287,7 +287,9 @@ describe("the website's tokens (design-system/web.css)", () => {
       if (/-(light|dark)$/.test(name)) continue; // read through the scheme's own, as --swatch-steel-light and -dark are
       expect(readers.has(name), `${name} is never read`).toBe(true);
     }
-    const sheets = new Set([...used(CONTROLS), ...used(APP), ...used(SITE_CSS), ...used(ADMIN)]);
+    // The landing graph is laid out at build time in its tokens' sizes, read by name (D-34): px("graph-pad") reads --hero-graph-pad.
+    const laidOut = [...read("src/web/build/landing-graph.ts").matchAll(/px\("([a-z0-9-]+)"\)/g)].map((m) => `--hero-${m[1]}`);
+    const sheets = new Set([...used(CONTROLS), ...used(APP), ...used(SITE_CSS), ...used(ADMIN), ...laidOut]);
     const componentReads = new Set([...l.component.values(), ...l.meaning.values()].flatMap((v) => [...used(v)]));
     for (const name of l.meaning.keys()) expect(sheets.has(name) || componentReads.has(name), `${name} is never used`).toBe(true);
     for (const name of l.component.keys()) expect(sheets.has(name), `${name} is never used by a website stylesheet`).toBe(true);

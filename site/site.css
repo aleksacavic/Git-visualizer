@@ -64,12 +64,16 @@
 .site-stats dd { margin: var(--space-1) 0 0; font: var(--type-small); color: var(--text-quiet); }
 
 /* ---------- The landing page: its sections ---------- */
-.site-section { margin-top: calc(var(--space-12) * 2); scroll-margin-top: calc(var(--top-bar-height) + var(--space-4)); }
-.site-section-head { max-width: var(--reading-width); margin-bottom: var(--space-8); }
-.site-h2 { margin: 0; font: var(--type-display); letter-spacing: var(--track-display); }
+.site-section { margin-top: calc(var(--space-12) + var(--space-6)); scroll-margin-top: calc(var(--top-bar-height) + var(--space-4)); }
+.site-section-head { max-width: var(--reading-width); margin-bottom: var(--space-6); }
+.site-h2 { margin: 0; font: var(--type-display); font-size: calc(var(--space-8) + var(--space-1)); letter-spacing: var(--track-display); }
+/* A rule between the page's parts, in the graph's own line: a box's port, a curve, a head (D-34) */
+.site-rule { display: block; width: 100%; height: auto; margin: 0 0 var(--space-8); overflow: visible; }
+.site-rule-line { fill: none; stroke-width: var(--line-width-chart); }
+.site-rule-halo { fill: none; stroke-width: var(--hero-graph-halo-width); opacity: var(--hero-graph-halo); }
+.site-rule-end { fill: currentColor; stroke: none; }
 .site-h3 { margin: 0 0 var(--space-4); font: var(--type-heading); letter-spacing: var(--track-heading); }
 .site-sub { margin: var(--space-3) 0 0; font: var(--type-body); color: var(--text-quiet); max-width: var(--reading-width); }
-.site-hidden { opacity: 0; transform: translateY(var(--space-6)); }
 
 /* The report tour: tabs, then one panel (all of them, one after another, without the script) */
 .site-tabs { display: inline-flex; max-width: 100%; overflow-x: auto; gap: var(--segment-inset); padding: var(--segment-inset); margin-bottom: var(--space-6); background: var(--segmented-background); border-radius: var(--radius-pill); }

@@ -5,5 +5,5 @@
     "types": []
   },
   "include": ["viewer/**/*.ts", "app/**/*.ts", "admin/**/*.ts", "../../site/**/*.ts", "../../test/helpers/viewer-host-page.ts"],
-  "exclude": []
+  "exclude": ["../../site/sample-repo"]
 }

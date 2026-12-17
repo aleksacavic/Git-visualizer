@@ -1,16 +1,19 @@
 # Fonts
 
-Latin subsets, as WOFF2, of the static cuts Agorium ships (`packages/design-system/src/assets/fonts/`, 2026-11-18,
-copied through Costing-model). Each family is under the SIL Open Font License 1.1, in the `OFL-*.txt` beside it. The
-report inlines them as `data:` URLs, so it never fetches a font (AGENTS.md: no network calls).
+Latin subsets, as WOFF2. Figtree and JetBrains Mono are from the static cuts Agorium ships
+(`packages/design-system/src/assets/fonts/`, 2026-11-18, copied through Costing-model); Geist is from the npm package
+`geist` 1.9.2 (Vercel; published 2026-11-06, its sha512 integrity checked; 1.10.0, of 2026-12-10, was under two
+weeks old), its static `Geist-SemiBold.ttf`, replacing Bricolage Grotesque (D-33, D-34). Each family is under the SIL
+Open Font License 1.1, in the `OFL-*.txt` beside it. The report inlines them as `data:` URLs, so it never fetches a
+font (AGENTS.md: no network calls).
 
 | Role | Family | File |
 |---|---|---|
-| display (titles, headline numbers) | Bricolage Grotesque 700 | `BricolageGrotesque-Bold.woff2` |
+| display (titles, headline numbers) | Geist 600 | `Geist-SemiBold.woff2` |
 | text | Figtree 400 and 600 | `Figtree-Regular.woff2`, `Figtree-SemiBold.woff2` |
 | mono (paths, code) | JetBrains Mono 500 | `JetBrainsMono-Medium.woff2` |
 
-Made once with fontTools 4.55.3 (`pyftsubset`, with brotli 1.1.0), not a dependency of the project:
+Each made once with fontTools 4.55.3 (`pyftsubset`, with brotli 1.1.0), not a dependency of the project:
 
 ```bash
 pyftsubset <Font>.ttf --flavor=woff2 --no-hinting --desubroutinize \

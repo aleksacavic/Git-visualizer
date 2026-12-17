@@ -13,7 +13,7 @@ Contents
   1. TypeScript 6.0.2 (Apache License 2.0), with its own third-party notices
   2. @ts-morph/common 0.29.1 (MIT): the copy of TypeScript the scan worker uses
   3. zod 4.6.7 (MIT)
-  4. Bricolage Grotesque (SIL Open Font License 1.1)
+  4. Geist (SIL Open Font License 1.1)
   5. Figtree (SIL Open Font License 1.1)
   6. JetBrains Mono (SIL Open Font License 1.1)
 
@@ -337,19 +337,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-4. Bricolage Grotesque, SIL Open Font License 1.1
+4. Geist 1.9.2, SIL Open Font License 1.1
 ==============================================================================
 
-Used for: headings.
-Carried by: the fonts/ folders of app/, admin/ and site/ (as .woff2 files, beside this licence as OFL-BricolageGrotesque.txt), and
+Used for: headings (Geist SemiBold, from the npm package geist 1.9.2, as a Latin subset).
+Carried by: the fonts/ folders of app/, admin/ and site/ (as .woff2 files, beside this licence as OFL-Geist.txt), and
 viewer/index.html (inline, as data: addresses).
 
-Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
+Copyright (c) 2023 Vercel, in collaboration with basement.studio
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://scripts.sil.org/OFL
-
+http://scripts.sil.org/OFL
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
@@ -364,7 +363,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded, 
+fonts, including any derivative works, can be bundled, embedded,
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The
@@ -390,7 +389,7 @@ new environment.
 "Author" refers to any designer, engineer, programmer, technical
 writer or other person who contributed to the Font Software.
 
-PERMISSION & CONDITIONS
+PERMISSION AND CONDITIONS
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of the Font Software, to use, study, copy, merge, embed, modify,
 redistribute, and sell modified and unmodified copies of the Font

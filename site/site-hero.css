@@ -1,28 +1,27 @@
-/* The landing page's first screen (D-33): a short headline, centred, over UnderGit's own map of a real sample, as
- * wide as the window less the gutter (as D-31's map), in a card with a soft glow in the map's colours. The map is the
- * core's drawing (report.css styles it); this file adds what the landing page's script does to it: boxes and lines
- * that light up while the rest steps back, the panel beside it, the legend's switches, the pulses. Tokens only, as
- * site.css (test/ui-tokens.test.ts). Nothing here moves on its own: site/hero-motion.ts plays the map's motion, and
- * the only transition, the lighting's quick fade, is dropped for a reader who asks for reduced motion. */
+/* The landing page's first screen (D-34): a short headline over the graph of a real scan of the sample app, drawn at
+ * build time (src/web/build/landing-graph.ts): five tiers as columns on a wide screen, rows with arcs on a phone. Its
+ * ground is quiet (a dot grid, a vignette, a faint wash in the lines' colours); its lines glow softly, one colour
+ * per kind. This file draws every part and state of it; site/hero.ts and site/hero-motion.ts only set the states
+ * and play the motion (the scan's sweep, the pulses), and only for a reader who hasn't asked for reduced motion.
+ * Tokens only, as site.css (test/ui-tokens.test.ts). The only transition is the lighting's quick fade, dropped for
+ * reduced motion. */
 
 /* ---------- The headline ---------- */
-.site-main > #hero { max-width: none; } /* the window's width less the gutter, as the map in the viewer (D-31) */
-.site-main { overflow-x: clip; } /* the map card's glow spreads past the window's edge without widening the page */
-.site-hero { position: relative; isolation: isolate; padding: var(--space-8) 0 var(--space-2); }
+.site-main > #hero { max-width: none; } /* the graph's card takes the window's width less the gutter, as the viewer's map (D-31) */
+.site-main { overflow-x: clip; }
+.site-hero { position: relative; isolation: isolate; padding: var(--space-6) 0 0; }
 .site-hero-copy { max-width: var(--page-max-width); margin: 0 auto; text-align: center; }
-.site-hero-copy .site-lede { margin-inline: auto; }
-.site-hero-copy .site-actions { justify-content: center; }
+.site-hero-copy .site-eyebrow { margin-bottom: var(--space-3); }
+.site-hero-copy .site-lede { margin: var(--space-3) auto 0; max-width: none; }
+.site-hero-copy .site-actions { justify-content: center; margin-top: var(--space-6); }
 
-/* ---------- The map's card ---------- */
-.site-map { position: relative; margin: var(--space-6) 0 0; padding: var(--space-3); background: var(--panel-background); border-radius: var(--radius-card); box-shadow: var(--hero-map-shadow), var(--elev-flat); }
-.site-map::before, .site-map::after { content: ""; position: absolute; z-index: -1; top: var(--space-12); bottom: var(--space-12); width: 40%; border-radius: var(--radius-pill); filter: blur(calc(var(--space-12) * 1.5)); opacity: var(--hero-map-glow); pointer-events: none; }
-.site-map::before { left: calc(var(--space-6) * -1); background: var(--hero-map-glow-1); }
-.site-map::after { right: calc(var(--space-6) * -1); background: var(--hero-map-glow-2); }
-.site-map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); padding: var(--space-1) var(--space-2) var(--space-3); }
-.site-map-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; min-width: 0; font: var(--type-small); color: var(--text-quiet); }
-.site-map-name code { font: var(--type-code); color: var(--text); }
+/* ---------- The graph's card ---------- */
+.site-graph { position: relative; max-width: var(--hero-graph-max); margin: var(--space-6) auto 0; padding: var(--space-2); background: var(--panel-background); border-radius: var(--radius-card); box-shadow: var(--hero-map-shadow), var(--elev-flat); }
+.site-graph-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); padding: var(--space-1) var(--space-2) var(--space-2); }
+.site-graph-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; min-width: 0; font: var(--type-small); color: var(--text-quiet); }
+.site-graph-name code { font: var(--type-code); color: var(--text); }
+.site-graph-sub { font: var(--type-caption); }
 .site-map-chip { display: inline-flex; align-items: center; height: var(--badge-height); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--brand-ground); color: var(--brand-you); font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; }
-.site-map-sub { font: var(--type-caption); }
 
 /* The legend: each kind a switch that shows or hides its lines */
 .site-legend { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
@@ -33,75 +32,98 @@
 .site-legend-item[aria-pressed="false"] .swatch { background: var(--outline); }
 .site-legend-item:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: var(--focus-offset); }
 
-/* The map and, once a line or a box is clicked, the panel beside it */
-.site-map-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-.site-map-stage.site-map-open { grid-template-columns: minmax(0, 1fr) var(--cell-note-width); }
-.site-map-scroll { overflow-x: auto; border-radius: var(--radius-control); background: var(--hero-map-ground); box-shadow: var(--elev-flat); }
-.site-map .map-svg { margin: 0 auto; }
-.site-map-open .map-svg { width: 100%; height: 100%; min-width: 0; max-height: none; }
-.site-map-dot { fill: var(--hero-map-dot); }
-.site-map-panel { height: 0; min-height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--page); border-radius: var(--radius-control); box-shadow: var(--elev-flat); font: var(--type-small); color: var(--text); overflow-wrap: anywhere; }
-.site-map-panel[hidden] { display: none; }
+/* The stage: the ground under the drawing, which draws its own wash, dots and vignette (landing-graph.ts) */
+.site-graph-stage { position: relative; overflow: hidden; border-radius: var(--radius-control); background: var(--hero-graph-ground); box-shadow: var(--elev-flat); }
+.site-graph-svg { display: block; width: 100%; height: auto; overflow: hidden; }
+.site-graph-wide { max-height: calc(var(--layout-screen) - var(--hero-graph-above)); min-height: var(--hero-graph-min); }
+.site-graph-phone { display: none; }
 
-/* What the script makes of the map: boxes, lines and tier names to press; what isn't lit steps back */
-.site-live .map-node, .site-live .map-edge, .site-live .map-tier { cursor: pointer; outline: none; }
-.site-live .map-node, .site-live .map-edge { transition: opacity var(--motion-quick); }
-.site-focus .map-edge:not(.is-lit), .site-focus .map-node:not(.is-lit):not(.is-end) { opacity: var(--hero-map-dim); }
-.site-focus .map-edge.is-lit .map-line, .map-edge.is-picked .map-line, .site-live .map-edge:focus-visible .map-line { stroke-width: var(--map-line-width-hover); }
-.map-node.is-end rect { stroke: var(--map-node-border-hover); }
-.map-node.is-lit rect, .site-live .map-node:focus-visible rect { stroke: var(--focus-ring); stroke-width: var(--line-width-strong); }
-.site-live .map-tier:hover, .site-live .map-tier:focus-visible { fill: var(--accent-text); text-decoration: underline; }
-.site-hide-imports .map-edge-imports, .site-hide-data .map-edge-data, .site-hide-invokes .map-edge-invokes { display: none; }
-.site-pulse { pointer-events: none; }
-.map-edge-imports .site-pulse { fill: var(--hero-pulse-imports); }
-.map-edge-data .site-pulse { fill: var(--hero-pulse-data); }
-.map-edge-invokes .site-pulse { fill: var(--hero-pulse-invokes); }
+/* ---------- Inside the drawing ---------- */
+.g-wash { opacity: var(--hero-graph-wash); }
+.g-wash-1 { stop-color: var(--data-series-1); }
+.g-wash-2 { stop-color: var(--data-series-2); }
+.g-wash-3 { stop-color: var(--data-series-3); }
+.g-dot { fill: var(--hero-graph-dot); }
+.g-fade { stop-color: var(--hero-graph-ground); }
+.g-band { fill: var(--hero-graph-band); }
+.g-tier-n { font: var(--type-code); fill: var(--text-quiet); }
+.g-tier-name { font: var(--hero-graph-tier-type); letter-spacing: var(--track-heading); fill: var(--text); }
+.g-tier-note { font: var(--type-caption); fill: var(--text-quiet); }
 
-/* The panel's parts: a lighter version of the viewer's (D-29) */
-.site-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.site-panel-eyebrow { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); }
-.site-panel-close { display: inline-grid; place-items: center; width: var(--control-compact); height: var(--control-compact); border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-quiet); font: var(--type-heading); cursor: pointer; }
-.site-panel-close:hover { box-shadow: var(--state-layer-hover); }
-.site-panel-close:focus-visible, .site-panel-line:focus-visible, .site-panel-title:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: var(--focus-offset); }
-.site-panel-title { margin: var(--space-2) 0 var(--space-1); font: var(--type-heading); letter-spacing: var(--track-heading); }
-.site-panel-sum, .site-panel-note { margin: 0 0 var(--space-2); color: var(--text-quiet); }
-.site-panel-h { margin: var(--space-4) 0 var(--space-2); font: var(--type-small-strong); }
-.site-panel-flags, .site-panel-rows, .site-panel-lines, .site-panel-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1-5); }
-.site-panel-flags li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); }
-.site-panel-flags li span:last-child { flex-basis: 100%; color: var(--text-quiet); }
-.site-panel-group { margin-top: var(--space-3); }
-.site-panel-file { font: var(--type-code); }
-.site-panel-rows { margin-top: var(--space-1); padding-left: var(--space-3); border-left: var(--border-hairline); }
-.site-panel-kind { font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); }
-.site-panel-where { display: block; font: var(--type-code); color: var(--text-quiet); }
-.site-panel-line { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-1-5) var(--space-2); border: 0; border-radius: var(--radius-inner); background: none; color: var(--text); font: var(--type-small); text-align: left; cursor: pointer; }
-.site-panel-line:hover { box-shadow: var(--state-layer-hover); }
-.site-panel-meta { margin-left: auto; color: var(--text-quiet); white-space: nowrap; }
-.site-panel-files code { font: var(--type-code); }
+/* Lines: one colour per kind, a soft glow under each, an arrow head where it arrives; a wide, unseen band to point at */
+.g-k-imports { stroke: var(--map-edge-imports); color: var(--map-edge-imports); }
+.g-k-data { stroke: var(--map-edge-data); color: var(--map-edge-data); }
+.g-k-invokes { stroke: var(--map-edge-invokes); color: var(--map-edge-invokes); }
+.g-line { fill: none; stroke-width: var(--line-width-chart); }
+.g-halo { fill: none; stroke-width: var(--hero-graph-halo-width); opacity: var(--hero-graph-halo); }
+.g-edge .g-hit { fill: none; stroke: transparent; stroke-width: var(--map-hit-width); pointer-events: stroke; cursor: pointer; }
+.g-arrow { fill: currentColor; stroke: none; }
+.g-pulse { fill: none; pointer-events: none; }
+.g-pulse-core { stroke: var(--hero-graph-pulse); stroke-width: var(--line-width-strong); }
+.g-pulse-glow { stroke-width: var(--hero-graph-halo-width); opacity: var(--hero-graph-halo); }
 
-/* Under the map: its counts, how to use it, what it is, and the same lines as a table */
-.site-map-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-6); padding: var(--space-4) var(--space-2) var(--space-1); }
-.site-map-stats { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; }
-.site-map-stats div { display: flex; align-items: baseline; gap: var(--space-1-5); }
-.site-map-stats dt { font: var(--type-heading); letter-spacing: var(--track-heading); font-variant-numeric: tabular-nums; }
-.site-map-stats dd { margin: 0; font: var(--type-small); color: var(--text-quiet); }
-.site-map-hint { margin: 0; font: var(--type-caption); color: var(--text-quiet); }
-.site-map-caption { padding: var(--space-1) var(--space-2) 0; font: var(--type-caption); color: var(--text-quiet); }
-.site-map-table { margin: var(--space-2) var(--space-2) var(--space-1); }
+/* Boxes: a card, a small drawing of what it is, its name in the code's type, its detail; a table's RLS as a dot */
+.g-node { cursor: pointer; outline: none; }
+.g-box { fill: var(--hero-graph-box); stroke: var(--hairline); stroke-width: var(--line-width); }
+.g-icon { fill: none; stroke: var(--text-quiet); stroke-width: var(--line-width); }
+.g-label { font: var(--type-code); fill: var(--text); }
+.g-detail { font: var(--type-caption); fill: var(--text-quiet); }
+.g-state-ok { fill: var(--success); }
+.g-state-warn { fill: var(--warn); }
+.g-state-fail { fill: var(--danger); }
+.g-state-neutral { fill: var(--outline); }
+.g-node:hover .g-box, .g-node.is-end .g-box { stroke: var(--outline); }
+.g-node.is-lit .g-box, .g-node[aria-pressed="true"] .g-box { stroke: var(--accent-text); stroke-width: var(--line-width-chart); }
+.g-node:focus-visible .g-box { stroke: var(--focus-ring); stroke-width: var(--focus-width); }
+.g-warn .g-box { stroke: var(--warn); }
 
+/* The finding the graph ends on, under its box, in the warning's colours */
+.g-callout-box { fill: var(--warn-quiet); stroke: var(--warn); stroke-width: var(--line-width); }
+.g-callout-tick { stroke: var(--warn); stroke-width: var(--line-width-chart); }
+.g-callout-icon { fill: none; stroke: var(--warn); stroke-width: var(--line-width-chart); }
+.g-callout-word { font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; fill: var(--warn); }
+.g-callout-title { font: var(--type-small-strong); fill: var(--text); }
+.g-callout-from { font: var(--type-code); fill: var(--text-quiet); }
+
+/* The scan's beam: unseen until the script sweeps it across */
+.g-beam { opacity: 0; pointer-events: none; }
+.g-beam-stop { stop-color: var(--accent-text); }
+.g-beam-edge { fill: none; stroke: var(--accent-text); stroke-width: var(--line-width); }
+.is-scanning .g-tier.is-scanned .g-band { fill: var(--hero-graph-band-lit); }
+
+/* Tracing: a box (or line) lit with what it touches; everything else steps back */
+.g-edge, .g-halo, .g-node { transition: opacity var(--motion-quick); }
+.is-tracing .g-edge:not(.is-lit), .is-tracing .g-node:not(.is-lit):not(.is-end), .is-tracing .g-callout:not(.is-end) { opacity: var(--hero-map-dim); }
+.is-tracing .g-halo:not(.is-lit) { opacity: 0; }
+.is-tracing .g-edge.is-lit .g-line { stroke-width: var(--line-width-strong); }
+.site-hide-imports .g-k-imports, .site-hide-data .g-k-data, .site-hide-invokes .g-k-invokes { display: none; }
+
+/* ---------- Under the drawing: what is lit, what the sample is, the same lines as a table ---------- */
+.site-graph-readout { display: flex; align-items: center; min-height: calc(var(--control-compact) + var(--space-2)); margin: 0; padding: var(--space-1) var(--space-2) 0; font: var(--type-small); color: var(--text); overflow-wrap: anywhere; }
+.site-graph-hint { color: var(--text-quiet); }
+.site-graph-readout-phone { display: none; }
+.site-graph-caption { padding: 0 var(--space-2); font: var(--type-caption); color: var(--text-quiet); }
+.site-graph-caption code, .site-graph-rows code { font: var(--type-code); }
+.site-graph-table { margin: var(--space-2) var(--space-2) var(--space-1); }
+.site-graph-rows { width: 100%; border-collapse: collapse; font: var(--type-cell); }
+.site-graph-rows caption { text-align: left; font: var(--type-caption); color: var(--text-quiet); padding-bottom: var(--space-2); }
+.site-graph-rows th { text-align: left; font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); }
+.site-graph-rows th, .site-graph-rows td { padding: var(--space-1-5) var(--cell-pad-x); border-bottom: var(--border-hairline); }
+.site-graph-rows small { color: var(--text-quiet); }
+
+/* ---------- A phone: the rows and arcs drawing, its readout kept in sight while the drawing is ---------- */
 @media (max-width: 760px) {
-  .site-hero { padding: var(--space-8) 0 var(--space-4); }
-  .site-map { margin-top: var(--space-6); padding: var(--space-2); }
-  .site-map::before, .site-map::after { width: 60%; }
-  /* A phone: the map at its own size, legible, scrolling sideways inside its card; the panel under it */
-  .site-map .map-svg { width: auto; min-width: 0; max-height: none; }
-  .site-map-stage.site-map-open { grid-template-columns: minmax(0, 1fr); }
-  .site-map-open .map-svg { width: auto; height: auto; }
-  .site-map-panel { height: auto; min-height: 0; }
-  .site-map-foot { padding-inline: var(--space-1); }
-  .site-map-stats { gap: var(--space-1) var(--space-4); }
+  .site-hero { padding-top: var(--space-6); }
+  .site-graph { margin-top: var(--space-6); padding: var(--space-1-5); }
+  .site-graph-bar { padding-inline: var(--space-1); }
+  .site-graph-sub { display: none; } /* the caption under the graph says it too */
+  .site-graph-wide { display: none; }
+  .site-graph-phone { display: block; }
+  .site-graph-readout { display: none; }
+  .site-graph-readout-phone { display: flex; }
+  .site-graph.is-reading .site-graph-readout-phone { position: sticky; bottom: 0; z-index: var(--z-top-bar); margin: 0 calc(var(--space-1-5) * -1); padding: var(--space-2) var(--space-3); background: var(--panel-background); border-top: var(--border-hairline); border-radius: 0 0 var(--radius-card) var(--radius-card); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .site-live .map-node, .site-live .map-edge { transition: none; }
+  .g-edge, .g-halo, .g-node { transition: none; }
 }

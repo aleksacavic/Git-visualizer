@@ -1,66 +1,72 @@
-// The landing page's map (D-33): built from a real scan (fixtures 02, 03 and 05 as one monorepo, landing-sample.ts),
-// drawn by the core's renderer, escaped, the same on every build; then in Chromium at the production origin, under
-// the site's own headers: the map in the hero at 1440 and 390 px, its draw-in and pulses (none under reduced motion),
-// lighting on hover and focus, the panel a line or a box opens, the legend's switches, with no console message and no
-// request outside the page's own.
+// The landing page's graph (D-34): built from a real scan of the sample app (site/sample-repo, landing-sample.ts),
+// with no box, line or finding the scan didn't make, escaped, the same on every build; then in Chromium at the
+// production origin, under the site's own headers: the graph whole on the first screen at 1440 and 1920, its labels
+// clear of each other and of the lines, its own drawing on a phone, the trace on hover and focus, the legend's
+// switches, the scan's sweep and pulses (none under reduced motion, paused off screen), and every part of the page
+// shown without scrolling to it (the blank gaps of D-33's reveals). No console message, no request outside the page.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { buildSite } from "../src/web/build/build.ts";
-import { heroMap, sampleSnapshot, SAMPLE_PARTS } from "../src/web/build/landing-sample.ts";
-import { buildMap } from "../src/report/draw-map.ts";
+import { sampleSnapshot, showcase } from "../src/web/build/landing-sample.ts";
+import { heroGraph } from "../src/web/build/landing-graph.ts";
 import { StaticSite, SITE } from "./helpers/static-site.ts";
 import { tempDir } from "./helpers/repo.ts";
 import { chromium, skipBrowser, type Browser } from "./helpers/viewer-browser.ts";
 
-declare const document: any, getComputedStyle: any;
+declare const document: any, getComputedStyle: any, window: any;
 
 const dist = tempDir("undergit-hero-");
 const read = (p: string) => readFileSync(join(dist, p), "utf8");
+const g = showcase();
 
 beforeAll(async () => {
   await buildSite(dist);
 }, 180_000);
 afterAll(() => rmSync(dist, { recursive: true, force: true }));
 
-describe("the landing page's map, as built (D-33)", () => {
-  it("is drawn from a real scan of three fixtures, the same on every build", () => {
-    const m = heroMap();
-    expect(SAMPLE_PARTS.map((p) => p.fixture)).toEqual(["02-vite-supabase", "03-next-boundaries", "05-edge-functions"]);
-    expect(m.model.nodes.map((n) => n.id)).toEqual(buildMap(sampleSnapshot()).nodes.map((n) => n.id));
-    // All five tiers have boxes, and every kind of line is there.
-    for (const t of ["browser", "shared", "server", "edge", "supabase"]) expect(m.model.nodes.some((n) => n.tier === t), t).toBe(true);
-    for (const k of ["imports", "data", "invokes"]) expect(m.data.lines.some((l) => l.kind === k), k).toBe(true);
-    expect(m.stats.attention).toBeGreaterThan(0); // the sample has findings: an RLS warning and a key in browser code
-    expect(heroMap().svg).toBe(m.svg);
+describe("the landing page's graph, as built (D-34)", () => {
+  it("is a real scan of the sample app: every box and line is the map model's, none repeated, the same on every build", () => {
+    expect(sampleSnapshot().source.repoName).toBe("acme-billing");
+    for (const t of [0, 1, 2, 3, 4]) expect(g.nodes.some((n) => n.tier === t), `tier ${t}`).toBe(true);
+    for (const k of ["imports", "data", "invokes"]) expect(g.edges.some((e) => e.kind === k), k).toBe(true);
+    // Nothing invented: each line is one of the model's, between the same two boxes, of the same kind and count.
+    const model = new Set(g.model.edges.map((e) => `${e.from}|${e.to}|${e.kind}|${e.count}`));
+    for (const e of g.edges) expect(model.has(`${g.nodes[e.from]!.id}|${g.nodes[e.to]!.id}|${e.kind}|${e.count}`)).toBe(true);
+    expect(g.edges.length).toBe(g.model.edges.length);
+    for (const n of g.nodes) expect(g.model.nodes.some((m) => m.id === n.id)).toBe(true);
+    expect(new Set(g.nodes.map((n) => n.label)).size).toBe(g.nodes.length);
+    // The finding it ends on is the scan's own.
+    expect(g.finding).not.toBeNull();
+    expect(sampleSnapshot().findings.some((f) => f.ruleId === g.finding!.ruleId && f.status === g.finding!.status)).toBe(true);
+    expect(heroGraph(showcase()).figure.text).toBe(heroGraph(g).figure.text);
   });
 
-  it("puts the map in the hero, under the headline, labelled as a sample, with the same lines as a table", () => {
+  it("puts the graph in the hero under a short headline, labelled as a sample, with the same lines as a table", () => {
     const html = read("index.html");
     const hero = html.slice(html.indexOf('id="hero"'), html.indexOf('id="tour"'));
-    expect(hero.indexOf("<h1")).toBeLessThan(hero.indexOf('<figure class="site-map" id="hero-map"'));
-    expect(hero).toContain('<svg class="map-svg"');
-    expect(hero).toMatch(/<span class="site-map-chip">Sample<\/span>/);
+    expect(hero.indexOf("<h1")).toBeLessThan(hero.indexOf('<figure class="site-graph" id="hero-map"'));
+    expect(hero).toContain('<svg class="site-graph-svg site-graph-wide" id="hg"');
+    expect(hero).toContain('<svg class="site-graph-svg site-graph-phone" id="hp"');
+    expect(hero).toMatch(/<span class="site-map-chip">Sample<\/span><code>acme-billing<\/code>/);
     expect(hero).toContain("A sample, not anyone's code");
-    expect(hero).toContain("The map as a table");
-    // Sign in and Request access stay in the top bar (D-23); coverage comes after the map.
+    expect(hero).toContain("The graph as a table");
+    expect((hero.match(/<tr><td>/g) ?? []).length).toBe(g.edges.length);
     expect(html.indexOf('id="hero-map"')).toBeLessThan(html.indexOf('id="covered"'));
-    expect(html.indexOf('id="hero-map"')).toBeLessThan(html.indexOf('id="coming"'));
-    expect(html).not.toContain('id="scan"'); // the old example window is gone
   });
 
-  it("escapes every text from the snapshot, and its script sets text only and fetches nothing", () => {
+  it("escapes every text from the scan, and its script sets text only, fetches nothing and stays small", () => {
     const html = read("index.html");
     expect(html).not.toMatch(/<script>|<script(?![^>]*\ssrc=)[^>]*>|<style|\sstyle=|\son[a-z]+=/i);
     expect(html).toContain('<script type="module" src="/site/hero.js"></script>');
     for (const p of ["privacy/index.html", "terms/index.html", "404.html"]) expect(read(p), p).not.toContain("/site/hero.js");
     const js = read("site/hero.js");
     expect(js).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket|sendBeacon|innerHTML|insertAdjacentHTML|document\.write|eval\(/);
-    expect(js.length).toBeLessThan(40_000);
+    expect(js.length).toBeLessThan(16_000);
   });
 });
 
-describe.skipIf(skipBrowser("the landing page's map"))("the landing page's map in Chromium (D-33)", () => {
+describe.skipIf(skipBrowser("the landing page's graph"))("the landing page's graph in Chromium (D-34)", () => {
   let browser: Browser;
   let site: StaticSite;
   beforeAll(async () => {
@@ -69,6 +75,7 @@ describe.skipIf(skipBrowser("the landing page's map"))("the landing page's map i
   }, 60_000);
   afterAll(() => browser?.close());
 
+  const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
   async function open(options: object = {}) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
     await site.attach(context);
@@ -79,131 +86,180 @@ describe.skipIf(skipBrowser("the landing page's map"))("the landing page's map i
     page.on("request", (r: any) => requests.push(r.url()));
     const from = site.refused.length;
     await page.goto(`${SITE}/`);
+    await page.evaluate(() => document.fonts.ready); // measured in the page's own fonts
     return { context, page, console, requests, refused: () => site.refused.slice(from) };
   }
-  /** A point on line `k` of the map, in the window, to click or hover. */
-  const pointOn = (page: any, selector: string) => page.evaluate((sel: string) => {
-    const line = document.querySelector(sel).querySelector(".map-line");
-    const p = line.getPointAtLength(line.getTotalLength() * 0.3), m = line.getScreenCTM();
-    return { x: p.x * m.a + m.e, y: p.y * m.d + m.f };
-  }, selector);
 
-  it("fills the width at 1440, centred under the headline, with nothing loaded from outside the page", async () => {
-    const { context, page, console, requests, refused } = await open({ reducedMotion: "reduce" });
-    const card = await page.locator("#hero-map").boundingBox();
-    const svg = await page.locator("#hero-map svg.map-svg").boundingBox();
-    expect(card.width).toBeGreaterThan(1440 - 2 * 16 - 1);
-    expect(Math.abs(card.x - (1440 - card.x - card.width))).toBeLessThanOrEqual(1);
-    expect(svg.width).toBeGreaterThan(1300);
-    expect(card.y).toBeLessThan(900); // it starts on the first screen
-    expect(await page.locator("#hero-map g[data-node]").count()).toBe(heroMap().model.nodes.length);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
-    expect(requests.every((u) => u.startsWith(`${SITE}/`)), requests.join("\n")).toBe(true);
-    expect(console).toEqual([]);
-    expect(refused()).toEqual([]);
-    await context.close();
-  });
+  /** Every text of a drawing and every box, in the window; and whether any line runs through a box not its own. */
+  const measure = (page: any, svg: string) => page.evaluate((sel: string) => {
+    const root = document.querySelector(sel);
+    const rect = (el: any) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+    const texts = [...root.querySelectorAll("text")].map((t: any) => ({ text: t.textContent, ...rect(t) }));
+    const boxes = [...root.querySelectorAll("g.g-node .g-box")].map((b: any) => ({ node: b.parentNode.getAttribute("data-node"), ...rect(b) }));
+    const through: string[] = [];
+    for (const e of root.querySelectorAll("g.g-edge")) {
+      const line = e.querySelector(".g-line"), m = line.getScreenCTM(), len = line.getTotalLength();
+      const ends = [e.getAttribute("data-from"), e.getAttribute("data-to")];
+      for (let s = 0; s <= len; s += 4) {
+        const p = line.getPointAtLength(s), x = p.x * m.a + m.e, y = p.y * m.d + m.f;
+        for (const b of boxes) if (!ends.includes(b.node) && x > b.x + 1 && x < b.x + b.w - 1 && y > b.y + 1 && y < b.y + b.h - 1) through.push(`${e.getAttribute("data-line")} in ${b.node}`);
+      }
+    }
+    const callout = root.querySelector(".g-callout-box");
+    return { texts, boxes, through: [...new Set(through)], callout: callout ? rect(callout) : null, svg: rect(root) };
+  }, svg);
+  const overlaps = (rs: { text?: string; x: number; y: number; w: number; h: number }[]) => {
+    const out: string[] = [];
+    for (let i = 0; i < rs.length; i++)
+      for (let j = i + 1; j < rs.length; j++) {
+        const a = rs[i]!, b = rs[j]!;
+        if (a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5) out.push(`${a.text} / ${b.text}`);
+      }
+    return out;
+  };
 
-  it("stays legible on a phone: the map at its own size, scrolling sideways inside its card, not the page", async () => {
-    const { context, page, console, refused } = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
-    const sizes = await page.evaluate(() => {
-      const svg = document.querySelector("#hero-map svg.map-svg"), scroll = document.querySelector("#hero-scroll");
-      return { drawn: svg.getBoundingClientRect().width, own: svg.viewBox.baseVal.width, scroll: scroll.scrollWidth, room: scroll.clientWidth, page: document.documentElement.scrollWidth };
+  for (const [w, h] of [[1440, 900], [1920, 1080]] as const)
+    it(`holds the whole graph on the first screen at ${w}×${h}, nothing loaded from outside the page`, async () => {
+      const { context, page, console, requests, refused } = await open({ viewport: { width: w, height: h }, reducedMotion: "reduce" });
+      const svg = await page.locator("#hg").boundingBox();
+      expect(svg.y).toBeGreaterThan(0);
+      expect(svg.y + svg.height).toBeLessThanOrEqual(h);
+      expect(svg.width).toBeGreaterThan(w * 0.6);
+      expect(await page.locator("#hp").isVisible()).toBe(false);
+      expect(await page.locator("#hg g.g-node").count()).toBe(g.nodes.length);
+      expect(await page.locator("#hg g.g-edge").count()).toBe(g.edges.length);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+      expect(requests.every((u) => u.startsWith(`${SITE}/`)), requests.join("\n")).toBe(true);
+      expect(console).toEqual([]);
+      expect(refused()).toEqual([]);
+      await context.close();
     });
-    expect(sizes.drawn).toBeCloseTo(sizes.own, 0); // one unit, one pixel: the map's text at its own size
-    expect(sizes.scroll).toBeGreaterThan(sizes.room);
-    expect(sizes.page).toBeLessThanOrEqual(390);
+
+  it("keeps every label clear of the others and of the lines, and inside its box", async () => {
+    const { context, page, console } = await open({ reducedMotion: "reduce" });
+    const m = await measure(page, "#hg");
+    expect(overlaps(m.texts)).toEqual([]);
+    expect(overlaps(m.boxes.map((b: any) => ({ text: b.node, ...b })).concat(m.callout ? [{ text: "callout", ...m.callout }] : []))).toEqual([]);
+    expect(m.through).toEqual([]);
+    for (const t of m.texts) expect(t.x + t.w, t.text).toBeLessThanOrEqual(m.svg.x + m.svg.w + 1);
+    const labels = await page.evaluate(() => [...document.querySelectorAll("#hg g.g-node")].map((n: any) => {
+      const b = n.querySelector(".g-box").getBoundingClientRect(), l = n.querySelector(".g-label").getBoundingClientRect(), d = n.querySelector(".g-detail").getBoundingClientRect();
+      return { name: n.querySelector(".g-label").textContent, inside: l.right <= b.right && d.right <= b.right && l.top >= b.top && d.bottom <= b.bottom };
+    }));
+    for (const l of labels) expect(l.inside, l.name).toBe(true);
+    expect(console).toEqual([]);
+    await context.close();
+  });
+
+  it("has a drawing of its own on a phone: top to bottom, at a readable size, its labels clear, no sideways scroll", async () => {
+    const { context, page, console, refused } = await open({ ...PHONE, reducedMotion: "reduce" });
+    expect(await page.locator("#hg").isVisible()).toBe(false);
+    expect(await page.locator("#hp").isVisible()).toBe(true);
+    const size = await page.evaluate(() => {
+      const svg = document.querySelector("#hp"), label = svg.querySelector(".g-label");
+      return { drawn: svg.getBoundingClientRect().width, own: svg.viewBox.baseVal.width, text: label.getBoundingClientRect().height, page: document.documentElement.scrollWidth };
+    });
+    expect(size.drawn / size.own).toBeGreaterThan(0.95); // one unit is about a pixel: the text at its own size
+    expect(size.text).toBeGreaterThanOrEqual(11);
+    expect(size.page).toBeLessThanOrEqual(390);
+    const m = await measure(page, "#hp");
+    expect(overlaps(m.texts)).toEqual([]);
+    expect(m.through).toEqual([]);
     expect(console).toEqual([]);
     expect(refused()).toEqual([]);
     await context.close();
   });
 
-  it("draws its lines in and sets pulses on them that travel their way; none of it under reduced motion", async () => {
-    const moving = await open();
-    const drawing = await moving.page.evaluate(() => document.getAnimations().filter((a: any) => a.effect?.target?.classList?.contains("map-line")).length);
-    expect(drawing).toBe(heroMap().data.lines.length);
-    await moving.page.waitForFunction(() => document.getAnimations().filter((a: any) => a.effect?.target?.closest?.("#hero-map")).every((a: any) => a.playState !== "running"), null, { timeout: 10_000 });
-    const after = await moving.page.evaluate(() => ({
-      pulses: document.querySelectorAll("#hero-map g.map-edge > .site-pulse animateMotion mpath").length,
-      dashed: document.querySelectorAll("#hero-map .map-line[stroke-dasharray]").length,
-      heads: document.querySelectorAll("#hero-map g.map-edge > .map-line[marker-end]").length,
-      lines: document.querySelectorAll("#hero-map g.map-edge").length,
-    }));
-    expect(after.pulses).toBeGreaterThanOrEqual(after.lines);
-    expect(after.dashed).toBe(0);
-    expect(after.heads).toBe(after.lines); // the heads are back once each line is drawn
-    expect(moving.console).toEqual([]);
-    await moving.context.close();
-
-    const still = await open({ reducedMotion: "reduce" });
-    await still.page.waitForTimeout(400);
-    expect(await still.page.locator("#hero-map .site-pulse").count()).toBe(0);
-    expect(await still.page.evaluate(() => document.getAnimations().length)).toBe(0);
-    expect(await still.page.locator("#hero-map .map-line[stroke-dasharray]").count()).toBe(0);
-    expect(still.console).toEqual([]);
-    await still.context.close();
-  });
-
-  it("lights a box's lines and steps the rest back, on hover and on keyboard focus", async () => {
+  it("traces a box's lines and steps the rest back, on hover, on keyboard focus and when pressed", async () => {
     const { context, page, console } = await open({ reducedMotion: "reduce" });
-    const m = heroMap();
-    const n = m.data.lines[0]!.from;
-    const mine = m.data.lines.filter((l) => l.from === n || l.to === n).length;
+    const n = g.finding!.node;
+    const mine = g.edges.filter((e) => e.from === n || e.to === n).length;
     const state = () => page.evaluate(() => ({
-      focus: document.querySelector("#hero-map svg").classList.contains("site-focus"),
-      lit: document.querySelectorAll("#hero-map g.map-edge.is-lit").length,
-      box: document.querySelector("#hero-map g[data-node].is-lit")?.getAttribute("data-node") ?? null,
+      tracing: document.querySelector("#hg").classList.contains("is-tracing"),
+      lit: document.querySelectorAll("#hg g.g-edge.is-lit").length,
+      box: document.querySelector("#hg g.g-node.is-lit")?.getAttribute("data-node") ?? null,
+      readout: document.querySelector("#hg-readout").textContent,
     }));
-    await page.hover(`#hero-map g[data-node="${n}"]`);
-    expect(await state()).toEqual({ focus: true, lit: mine, box: String(n) });
-    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#hero-map g.map-edge:not(.is-lit)")).opacity)).not.toBe("1");
+    await page.hover(`#hg g[data-node="${n}"]`);
+    const on = await state();
+    expect(on).toMatchObject({ tracing: true, lit: mine, box: String(n) });
+    expect(on.readout).toBe(g.data.nodes[n]);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#hg g.g-edge:not(.is-lit)")).opacity)).not.toBe("1");
     await page.mouse.move(2, 2);
-    expect((await state()).focus).toBe(false);
-    await page.focus(`#hero-map g[data-node="${n}"]`);
-    expect(await state()).toEqual({ focus: true, lit: mine, box: String(n) });
-    expect(console).toEqual([]);
-    await context.close();
-  });
-
-  it("opens a line's links in the panel beside the map when the line is clicked, and closes it with Escape", async () => {
-    const { context, page, console } = await open({ reducedMotion: "reduce" });
-    const m = heroMap();
-    const k = m.data.lines.findIndex((l) => l.kind === "data");
-    const l = m.data.lines[k]!;
-    const sel = `#hero-map g.map-edge-data[data-from="${l.from}"][data-to="${l.to}"]`;
-    const at = await pointOn(page, sel);
-    await page.mouse.click(at.x, at.y);
-    await page.waitForSelector("#hero-panel:not([hidden])");
-    expect(await page.textContent("#hero-panel-title")).toBe(`${m.data.nodes[l.from]!.label} → ${m.data.nodes[l.to]!.label}`);
-    expect(await page.textContent("#hero-panel")).toContain(l.groups[0]!.file);
-    expect(await page.evaluate(() => document.activeElement?.id)).toBe("hero-panel-title");
-    expect(await page.locator(`${sel}.is-picked`).count()).toBe(1);
-    const panel = await page.locator("#hero-panel").boundingBox(), map = await page.locator("#hero-scroll").boundingBox();
-    expect(panel.x).toBeGreaterThanOrEqual(map.x + map.width - 1); // beside the map, which stays on screen
+    expect((await state()).tracing).toBe(false);
+    await page.focus(`#hg g[data-node="${n}"]`);
+    expect(await state()).toMatchObject({ tracing: true, lit: mine, box: String(n) });
+    await page.keyboard.press("Enter");
+    expect(await page.getAttribute(`#hg g[data-node="${n}"]`, "aria-pressed")).toBe("true");
+    await page.mouse.move(2, 2);
+    expect((await state()).tracing).toBe(true); // pressed, it stays traced
     await page.keyboard.press("Escape");
-    expect(await page.isVisible("#hero-panel")).toBe(false);
-    expect(await page.evaluate((s: string) => document.activeElement === document.querySelector(s), sel)).toBe(true);
-    // A box opens its lines and files; a line there opens that line.
-    await page.click(`#hero-map g[data-node="${l.from}"]`);
-    expect(await page.textContent("#hero-panel-title")).toBe(m.data.nodes[l.from]!.label);
-    await page.click("#hero-panel .site-panel-line >> nth=0");
-    expect(await page.textContent("#hero-panel-title")).toContain("→");
+    expect(await page.getAttribute(`#hg g[data-node="${n}"]`, "aria-pressed")).toBe("false");
+    expect((await state()).tracing).toBe(false);
     expect(console).toEqual([]);
     await context.close();
   });
 
-  it("shows or hides each kind of line from the legend", async () => {
+  it("shows or hides each kind of line from the legend, in both drawings", async () => {
     const { context, page, console } = await open({ reducedMotion: "reduce" });
-    const shown = (kind: string) => page.evaluate((k: string) => [...document.querySelectorAll(`#hero-map g.map-edge-${k}`)].filter((g: any) => getComputedStyle(g).display !== "none").length, kind);
+    const shown = (kind: string) => page.evaluate((k: string) => [...document.querySelectorAll(`#hg g.g-edge.g-k-${k}`)].filter((e: any) => getComputedStyle(e).display !== "none").length, kind);
     const before = await shown("imports");
-    expect(before).toBeGreaterThan(0);
+    expect(before).toBe(g.edges.filter((e) => e.kind === "imports").length);
     await page.click('#hero-map .site-legend-item[data-kind="imports"]');
     expect(await page.getAttribute('#hero-map .site-legend-item[data-kind="imports"]', "aria-pressed")).toBe("false");
     expect(await shown("imports")).toBe(0);
+    expect(await page.evaluate(() => document.querySelector("#hp").classList.contains("site-hide-imports"))).toBe(true);
     expect(await shown("data")).toBeGreaterThan(0);
     await page.click('#hero-map .site-legend-item[data-kind="imports"]');
     expect(await shown("imports")).toBe(before);
     expect(console).toEqual([]);
     await context.close();
+  });
+
+  it("under reduced motion, shows the finished graph at once: every line drawn, the finding shown, nothing moving", async () => {
+    const { context, page, console } = await open({ reducedMotion: "reduce" });
+    await page.waitForTimeout(400);
+    const s = await page.evaluate(() => ({
+      animations: document.getAnimations().length,
+      pulses: document.querySelectorAll("#hero-map .g-pulse").length,
+      dashed: [...document.querySelectorAll("#hg .g-line")].filter((l: any) => getComputedStyle(l).strokeDasharray !== "none").length,
+      callout: getComputedStyle(document.querySelector("#hg .g-callout")).opacity,
+      scanning: document.querySelector("#hg").classList.contains("is-scanning"),
+      dim: [...document.querySelectorAll("#hg g.g-edge, #hg g.g-node")].filter((e: any) => getComputedStyle(e).opacity !== "1").length,
+    }));
+    expect(s).toEqual({ animations: 0, pulses: 0, dashed: 0, callout: "1", scanning: false, dim: 0 });
+    expect(console).toEqual([]);
+    await context.close();
+  });
+
+  it("sweeps a scan across the columns, ends on the finding, then sends pulses along the lines; paused off screen", async () => {
+    const { context, page, console } = await open();
+    await page.waitForFunction(() => document.querySelector("#hg").classList.contains("is-scanning"), null, { timeout: 5_000 });
+    await page.waitForFunction(() => document.querySelectorAll("#hg .g-tier.is-scanned").length === 5, null, { timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelectorAll("#hg .g-pulse").length > 0, null, { timeout: 10_000 });
+    const running = () => page.evaluate(() => document.getAnimations().filter((a: any) => a.effect?.target?.closest?.("#hero-map") && a.playState === "running").length);
+    expect(await running()).toBeGreaterThan(0);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#hg .g-callout")).opacity)).toBe("1");
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForFunction(() => document.getAnimations().filter((a: any) => a.effect?.target?.closest?.("#hero-map")).every((a: any) => a.playState !== "running"), null, { timeout: 5_000 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForFunction(() => document.getAnimations().some((a: any) => a.effect?.target?.closest?.("#hero-map") && a.playState === "running"), null, { timeout: 5_000 });
+    expect(console).toEqual([]);
+    await context.close();
+  });
+
+  // D-33 hid every part below the first screen until it was scrolled to, so a page printed, captured whole or read
+  // by a tool that doesn't scroll had blank gaps where its sections were (seen on a phone, 2026-12-17).
+  it("shows every part of the page without waiting to be scrolled to", async () => {
+    for (const options of [PHONE, {}]) {
+      const { context, page, console } = await open(options);
+      await page.waitForTimeout(300);
+      const hidden = await page.evaluate(() => [...document.querySelectorAll(".site-section-head, .site-cover, .site-coming li, .site-steps li, .site-flow, .site-cta")]
+        .filter((p: any) => p.classList.contains("site-hidden") || getComputedStyle(p).opacity !== "1")
+        .map((p: any) => p.textContent.trim().slice(0, 40)));
+      expect(hidden).toEqual([]);
+      expect(console).toEqual([]);
+      await context.close();
+    }
   });
 });

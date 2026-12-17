@@ -1500,6 +1500,68 @@ None are in the repository.
   the panel beside the map, Escape returns focus, a box's panel opens its lines; the legend toggles; no console error
   and no request beyond the page's own. `test/site.test.ts`'s motion tests check the map instead of the old window.
 
+**As built for D-34 (2026-12-17): the landing page rebuilt around a graph of its own, and Geist. Where it differs
+from "As built for D-33" above, this replaces it.**
+
+- **The sample.** `site/sample-repo/` is a small made-up invoicing app written for this page, "acme-billing": a Vite
+  web app (`apps/web`), a shared package (`packages/billing`), a Hono API server (`apps/api`, its files `.server.ts`),
+  three Supabase edge functions and the migrations of three tables (one without RLS), a bucket and an RPC function.
+  Its files are UnderGit's own, read and never run; it is outside `test/fixtures` (not a golden case) and outside the
+  type check (`src/web/tsconfig.json` excludes it). `src/web/build/landing-sample.ts` reads it from disk with the same
+  `analyse()` a scan uses, a fixed name, commit and time, so the page is the same on every build, and takes the map
+  model (`buildMap`, the RPC box opened out by function). It keeps the boxes that have a line, leaving out the folders
+  whose lines all stay inside their own tier (`apps/web/src`, `apps/web/src/lib`, `apps/api/src`,
+  `supabase/functions/_shared`, named in the caption); it adds no box, line or finding. Today: 16 boxes in five tiers,
+  19 lines (5 imports, 11 Supabase calls, 3 edge function calls), and the scan's warning that browser code reads
+  `public.invoices` without RLS in the migrations, which the graph ends on. What the readout says of each box and line
+  (its files, its links by file, as the viewer's `reportOf` and `linesOf` group them) is built here too.
+- **The drawing.** `src/web/build/landing-layout.ts` lays the graph out twice, in the sizes of the `--hero-graph-*` and
+  `--hero-phone-*` tokens (read with `tokenPx`, as the report's map reads its own). Wide: the tiers as five columns; a
+  line that skips a tier passes through it as a point of its own; each column is ordered by barycentre sweeps and
+  neighbour swaps, keeping the order with the fewest crossings (4 today); each box is placed as near its neighbours as
+  the gaps allow, leaning a little towards the middle so a short column doesn't drift; ports are spread along a box's
+  side in the order of their other ends; each line is a cubic curve with level ends, drawn from its own start. The
+  finding hangs under its box. Phone: the tiers as rows, every box under the last in the wide drawing's order, each
+  line an arc in the gutter at the right; a box's lines of one kind going one way share one trunk, each trunk in the
+  innermost lane free over its span. `src/web/build/landing-graph.ts` writes both as SVG (ids `hg` and `hp`): the
+  ground (a wash in the data colours, a dot grid, a vignette, all inside the SVG), the tier bands and names, a blurred
+  halo under each line, the lines with their heads, the boxes (icon, name, detail, RLS dot) as focusable buttons, the
+  finding, and the scan's beam. Every text goes through `html`; the page is complete and still without its script.
+- **Where it sits.** The hero is the headline, one line, the three actions, then the card (`figure#hero-map`): the bar
+  (the "Sample" label, `acme-billing`, the legend's toggles), the stage with both drawings (the wide one at most the
+  window's height less `--hero-graph-above`, so it is whole on the first screen at 1440 × 900 and 1920 × 1080; the
+  phone one under 760 px), the readout, the caption and the folded table of every line.
+- **The script.** `/site/hero.js` (`site/hero.ts`, `site/hero-motion.ts`; D-33's `hero-panel.ts` is gone), about
+  14.6 KB as bundled (3.4 KB gzipped, of which about 3.1 KB is the sample's readout text), against D-33's 21 KB. It
+  fetches nothing and sets text only. Hovering or focusing a box traces it: its lines and halos lit, the boxes at
+  their other ends marked, everything else stepped back, the readout saying what the box holds and uses; a line does
+  the same for itself. A click, a tap, Enter or Space presses a box (it stays traced, `aria-pressed`); again, Escape
+  or a tap on the ground lets it go. The legend hides or shows a kind in both drawings. On a phone the readout sticks
+  to the bottom of the screen only while something is traced. Motion, only when allowed, with the Web Animations API:
+  the beam sweeps across the shown drawing (down it on a phone); each tier lights as it passes, its boxes come up, the
+  lines leaving it draw to their heads; the finding comes in under its box; then a short pulse travels each line in
+  its direction, tier after tier through one cycle. Every animation fills only before it starts, so the page's own
+  drawing is the finished state; all are paused while the card is off screen or the tab hidden. With
+  `prefers-reduced-motion: reduce` nothing moves.
+- **Below the graph.** Rules between sections in the graph's own line (a port, a curve, a head, a halo), one kind's
+  colour each; section titles a step smaller and less space between sections. `site/site.ts` no longer hides parts
+  until they are scrolled to (D-33's reveals left blank gaps in a page captured whole or printed), and the old
+  example scan's dead code is gone. The tour's pictures are drawn from the new sample; the sample report (fixture 02)
+  is unchanged.
+- **Geist.** `--font-display` is Geist 600 (`design-system/fonts/Geist-SemiBold.woff2`, from the npm package `geist`
+  1.9.2), in the report, viewer, app, portal and site alike; Bricolage Grotesque is removed. The report's goldens
+  change in the font, its weights and tracking, and the style's CSP hash only.
+- **Unchanged.** The site's CSP; no inline script or style; no new dependency.
+- **Tests.** `test/site-hero.test.ts`: the sample is a real, repeatable scan whose every box and line is one of the
+  map model's, no name repeated, its finding the scan's; the graph is in the hero, labelled, with its table; no inline
+  script or style, the script fetches nothing, sets no HTML and stays under 16 KB. In Chromium: the whole graph inside
+  the first screen at 1440 × 900 and 1920 × 1080; no text overlapping another, no box overlapping another or the
+  finding, no line running through a box not its own, each name inside its box; at 390 px the phone drawing at its own
+  size, its texts clear, no sideways scroll; tracing on hover, focus and press, released by Escape; the legend in both
+  drawings; with reduced motion no animation, every line whole, the finding shown; with motion, the sweep lights all
+  five tiers, ends on the finding, the pulses run and pause off screen; every section shown without scrolling (the
+  blank-gap bug, which failed first); no console message, no request beyond the page's own.
+
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**
 

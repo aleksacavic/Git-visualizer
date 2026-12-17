@@ -9,8 +9,8 @@ import { NOTICES_PATH } from "../../server/links.ts";
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const FONT_DIR = join(ROOT, "design-system", "fonts");
 
-export const FONTS = ["BricolageGrotesque-Bold.woff2", "Figtree-Regular.woff2", "Figtree-SemiBold.woff2", "JetBrainsMono-Medium.woff2"];
-export const FONT_LICENCES = ["OFL-BricolageGrotesque.txt", "OFL-Figtree.txt", "OFL-JetBrainsMono.txt"];
+export const FONTS = ["Geist-SemiBold.woff2", "Figtree-Regular.woff2", "Figtree-SemiBold.woff2", "JetBrainsMono-Medium.woff2"];
+export const FONT_LICENCES = ["OFL-Geist.txt", "OFL-Figtree.txt", "OFL-JetBrainsMono.txt"];
 export const NOTICES_FILE = join(ROOT, "THIRD-PARTY-NOTICES.txt");
 
 /** Copies the fonts and their licences into `dir`; returns the names written. */

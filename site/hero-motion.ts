@@ -1,94 +1,121 @@
-// The landing page map's motion (D-33), only for a reader who hasn't asked for reduced motion (hero.ts checks): the
-// tiers and their boxes come in from left to right, each line draws itself from its start to its head, the counts
-// appear, then small pulses travel along the lines in their direction, both ways on a line that goes both ways.
-// The draw-in is the Web Animations API; the pulses are SVG animations along each line (animateMotion), paused while
-// the map is off screen. Attributes and the Web Animations API only: no inline style, so the site's CSP holds.
+// The landing page graph's motion (D-34), only for a reader who hasn't asked for reduced motion (hero.ts checks):
+// - the scan: a beam sweeps across the drawing, from the screens to the database (down the rows on a phone); each tier
+//   lights as it passes, its boxes come up, the lines leaving it draw themselves to their heads; the graph ends on its
+//   finding, under its box;
+// - then the pulses: a short light travels each line its way, tier after tier, so the app's requests are seen flowing
+//   from the screens through the server to the database, again and again.
+// Everything is the Web Animations API, paused while the graph is off screen or the tab is hidden. The page's own
+// drawing is the finished state: every animation fills only before it starts, so a paused, cancelled or finished
+// animation leaves the graph as the page has it. Attributes and the Web Animations API only: the site's CSP holds.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const EASE = "cubic-bezier(0.33, 1, 0.68, 1)";
-// The map's motion: when each part starts and how long it takes (ms); a pulse's speed in the map's units a second.
-const MS = { tier: 90, box: 420, sweep: 900, line: 900, count: 320 } as const;
-const PULSE_SPEED = 150;
-const PULSE_MIN_S = 1.6, PULSE_MAX_S = 5;
+// When each part starts and how long it takes (ms); a pulse's speed in the drawing's units a second.
+const MS = { lead: 500, sweep: 2600, rise: 420, draw: 520, settle: 700, cycle: 5200 } as const;
+const PULSE_SPEED = 420;
+const PULSE = 34; // a pulse's length, in the drawing's units
 
-/** How long the draw-in lasts, so the pulses start once the lines are drawn. */
-export const DRAW_MS = 4 * MS.tier + MS.sweep + MS.line;
+type Axis = { pos: (b: DOMRect) => number; size: (b: DOMRect) => number; move: (d: number) => string };
+const ACROSS: Axis = { pos: (b) => b.x, size: (b) => b.width, move: (d) => `translateX(${d}px)` };
+const DOWN: Axis = { pos: (b) => b.y, size: (b) => b.height, move: (d) => `translateY(${d}px)` };
 
-/** The boxes and tier names come in by column, the lines draw from left to right, then the counts appear. */
-export function drawIn(svg: SVGSVGElement): Animation[] {
+/** The scan's sweep across one drawing; resolves when it has ended on the finding. */
+function scan(svg: SVGSVGElement, axis: Axis, length: number): Promise<unknown> {
   const all: Animation[] = [];
-  const width = svg.viewBox.baseVal.width || 1;
-  const columns = [...svg.querySelectorAll<SVGTextElement>("text.map-tier")].map((t) => Number(t.getAttribute("x")));
-  const column = (x: number) => Math.max(0, columns.filter((c) => c <= x + 1).length - 1);
-  const rise = (el: Element, delay: number) =>
-    all.push(el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: MS.box, delay, easing: EASE, fill: "backwards" }));
-  for (const t of svg.querySelectorAll("text.map-tier, text.map-tier-note")) rise(t, column(Number(t.getAttribute("x"))) * MS.tier);
-  for (const g of svg.querySelectorAll("g.map-node")) rise(g, column(Number(g.querySelector("rect")?.getAttribute("x") ?? 0)) * MS.tier + MS.tier / 2);
-  for (const g of svg.querySelectorAll<SVGGElement>("g.map-edge")) {
-    const line = g.querySelector<SVGPathElement>(".map-line");
+  const beam = svg.querySelector<SVGGElement>(".g-beam");
+  // Where the beam is at a point of the drawing, in ms from the start.
+  const at = (p: number) => MS.lead + (Math.max(0, Math.min(length, p)) / length) * MS.sweep;
+  svg.classList.add("is-scanning");
+  if (beam)
+    all.push(beam.animate([{ opacity: 0, transform: axis.move(0) }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.92 }, { opacity: 0, transform: axis.move(length) }],
+      { duration: MS.sweep, delay: MS.lead, easing: "linear" }));
+  for (const tier of svg.querySelectorAll<SVGGElement>(".g-tier")) {
+    const band = tier.querySelector<SVGGraphicsElement>(".g-band");
+    if (!band) continue;
+    const b = band.getBBox() as DOMRect;
+    const t = at(axis.pos(b) + axis.size(b) * 0.15);
+    const a = tier.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: MS.rise, delay: t, easing: EASE, fill: "backwards" });
+    all.push(a);
+    void a.finished.then(() => tier.classList.add("is-scanned"), () => undefined);
+  }
+  for (const n of svg.querySelectorAll<SVGGElement>("g.g-node")) {
+    const box = n.querySelector<SVGGraphicsElement>(".g-box")!.getBBox() as DOMRect;
+    all.push(n.animate([{ opacity: 0.15, transform: axis.move(-6) }, { opacity: 1, transform: axis.move(0) }], { duration: MS.rise, delay: at(axis.pos(box)), easing: EASE, fill: "backwards" }));
+  }
+  for (const e of svg.querySelectorAll<SVGGElement>("g.g-edge")) {
+    const line = e.querySelector<SVGPathElement>(".g-line");
+    if (!line) continue;
+    const len = line.getTotalLength(), b = line.getBBox() as DOMRect;
+    const head = line.getPointAtLength(0), tail = line.getPointAtLength(len);
+    const forward = axis === ACROSS ? head.x <= tail.x : head.y <= tail.y;
+    const t0 = at(axis.pos(b)), t1 = at(axis.pos(b) + axis.size(b));
+    const marker = line.getAttribute("marker-end");
+    line.removeAttribute("marker-end"); // the head comes when the line has reached it
+    const d = line.animate([{ strokeDasharray: `${len} ${len}`, strokeDashoffset: forward ? len : -len }, { strokeDasharray: `${len} ${len}`, strokeDashoffset: 0 }],
+      { duration: Math.max(MS.draw, t1 - t0), delay: t0, easing: "ease-in-out", fill: "backwards" });
+    all.push(d);
+    const back = () => marker && line.setAttribute("marker-end", marker);
+    void d.finished.then(back, back);
+    const halo = svg.querySelector(`.g-halo[data-line="${e.getAttribute("data-line")}"]`);
+    if (halo) all.push(halo.animate([{ opacity: 0 }, { opacity: getComputedStyle(halo).opacity }], { duration: MS.settle, delay: t1, easing: EASE, fill: "backwards" }));
+  }
+  const callout = svg.querySelector<SVGGElement>(".g-callout");
+  const end = MS.lead + MS.sweep;
+  if (callout) all.push(callout.animate([{ opacity: 0, transform: axis.move(8) }, { opacity: 1, transform: axis.move(0) }], { duration: MS.settle, delay: end, easing: EASE, fill: "backwards" }));
+  const warn = svg.querySelector<SVGGElement>("g.g-warn .g-box");
+  if (warn) all.push(warn.animate([{ strokeWidth: "1px" }, { strokeWidth: "4px" }, { strokeWidth: "1px" }], { duration: MS.settle * 2, delay: end - MS.rise, easing: EASE }));
+  return Promise.all(all.map((a) => a.finished)).then(() => svg.classList.remove("is-scanning"));
+}
+
+/** The pulses: on each line, a short light and its glow, leaving tier after tier through one cycle. */
+function pulses(svg: SVGSVGElement): void {
+  for (const e of svg.querySelectorAll<SVGGElement>("g.g-edge")) {
+    const line = e.querySelector<SVGPathElement>(".g-line");
     if (!line) continue;
     const len = line.getTotalLength();
-    const delay = 2 * MS.tier + (line.getPointAtLength(0).x / width) * MS.sweep;
-    // The heads would show before their line: they come back when it is drawn.
-    const heads = (["marker-start", "marker-end"] as const).map((a) => [a, line.getAttribute(a)] as const).filter(([, v]) => v !== null);
-    for (const [a] of heads) line.removeAttribute(a);
-    line.setAttribute("stroke-dasharray", `${len} ${len}`);
-    const a = line.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: MS.line, delay, easing: EASE, fill: "backwards" });
-    const done = () => {
-      line.removeAttribute("stroke-dasharray");
-      for (const [n, v] of heads) line.setAttribute(n, v!);
-    };
-    a.finished.then(done, done);
-    all.push(a);
-    for (const c of g.querySelectorAll(".map-count-bg, .map-count"))
-      all.push(c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MS.count, delay: delay + MS.line, easing: EASE, fill: "backwards" }));
-  }
-  return all;
-}
-
-/**
- * A pulse on each line, travelling the way the line goes (and one back on a line that goes both ways), coloured as
- * its line. They start after the draw-in, spread out, and loop.
- */
-export function pulses(svg: SVGSVGElement, after: number): number {
-  let n = 0;
-  const now = svg.getCurrentTime();
-  const size = Number(svg.querySelector("marker")?.getAttribute("markerWidth") ?? 8);
-  svg.querySelectorAll<SVGGElement>("g.map-edge").forEach((g, i) => {
-    const line = g.querySelector<SVGPathElement>(".map-line");
-    if (!line) return;
-    if (!line.id) line.id = `hero-line-${i}`;
-    const dur = Math.min(PULSE_MAX_S, Math.max(PULSE_MIN_S, line.getTotalLength() / PULSE_SPEED));
-    const ways = line.hasAttribute("marker-start") || g.querySelector(".map-count")?.textContent?.includes("⇄") ? [false, true] : [false];
-    for (const back of ways) {
-      const begin = `${(now + after / 1000 + ((i * 0.61 + (back ? 0.5 : 0)) % 1) * dur).toFixed(2)}s`;
-      const dot = document.createElementNS(SVG_NS, "circle");
-      dot.setAttribute("class", "site-pulse");
-      dot.setAttribute("r", String(size * 0.4));
-      dot.setAttribute("opacity", "0");
-      const motion = document.createElementNS(SVG_NS, "animateMotion");
-      for (const [k, v] of Object.entries({ dur: `${dur.toFixed(2)}s`, begin, repeatCount: "indefinite", calcMode: "linear", keyPoints: back ? "1;0" : "0;1", keyTimes: "0;1" })) motion.setAttribute(k, v);
-      const path = document.createElementNS(SVG_NS, "mpath");
-      path.setAttribute("href", `#${line.id}`);
-      motion.append(path);
-      const fade = document.createElementNS(SVG_NS, "animate");
-      for (const [k, v] of Object.entries({ attributeName: "opacity", values: "0;1;1;0", keyTimes: "0;0.12;0.85;1", dur: `${dur.toFixed(2)}s`, begin, repeatCount: "indefinite" })) fade.setAttribute(k, v);
-      dot.append(motion, fade);
-      g.append(dot);
-      n++;
+    const tier = Number(svg.querySelector(`g.g-node[data-node="${e.getAttribute("data-from")}"]`)?.getAttribute("data-tier") ?? 0);
+    const travel = Math.min(0.5, (len / PULSE_SPEED) * 1000 / MS.cycle);
+    const from = Math.min(1 - travel, tier * 0.14 + (Number(e.getAttribute("data-line")) % 3) * 0.03);
+    for (const [kind, share] of [["glow", 2.2], ["core", 1]] as const) {
+      const dash = Math.min(len, PULSE * share);
+      const p = document.createElementNS(SVG_NS, "path");
+      p.setAttribute("class", `g-pulse g-pulse-${kind}`);
+      p.setAttribute("d", line.getAttribute("d") ?? "");
+      p.setAttribute("stroke-dasharray", `${dash} ${len + dash}`);
+      p.setAttribute("stroke-dashoffset", String(dash));
+      p.setAttribute("aria-hidden", "true");
+      e.append(p);
+      p.animate([{ strokeDashoffset: dash, offset: 0 }, { strokeDashoffset: dash, offset: from }, { strokeDashoffset: -len, offset: from + travel, easing: "linear" }, { strokeDashoffset: -len, offset: 1 }],
+        { duration: MS.cycle, iterations: Infinity, easing: "ease-in-out" });
     }
-  });
-  return n;
+  }
 }
 
-/** The pulses rest while the map is off screen or the tab is hidden, so a reader scrolling on spends nothing on them. */
-export function restWhenAway(svg: SVGSVGElement): void {
+/** Plays the scan, then the pulses, on the drawing that is shown; pauses both while the graph can't be seen. */
+export function animate(figure: HTMLElement, wide: SVGSVGElement, phone: SVGSVGElement): void {
+  const narrow = window.matchMedia("(max-width: 760px)");
+  const svg = narrow.matches ? phone : wide;
+  const length = Number(svg.getAttribute("data-length")) || 1;
   let seen = true;
-  const sync = () => (seen && !document.hidden ? svg.unpauseAnimations() : svg.pauseAnimations());
+  const run = () => {
+    const on = seen && !document.hidden;
+    for (const a of figure.getAnimations({ subtree: true })) on ? a.play() : a.pause();
+  };
+  void scan(svg, svg === phone ? DOWN : ACROSS, length).then(() => {
+    pulses(svg);
+    run();
+  });
+  // The other drawing, if the window is turned or resized past the phone's width: its pulses, without a scan.
+  const other = svg === phone ? wide : phone;
+  narrow.addEventListener("change", function once() {
+    narrow.removeEventListener("change", once);
+    pulses(other);
+    run();
+  });
   if ("IntersectionObserver" in window)
     new IntersectionObserver((es) => {
       seen = es.some((e) => e.isIntersecting);
-      sync();
-    }).observe(svg);
-  document.addEventListener("visibilitychange", sync);
+      run();
+    }).observe(figure);
+  document.addEventListener("visibilitychange", run);
 }

@@ -558,3 +558,49 @@ The font is handled on its own (its own decision). Consequence for the landing p
 - One new script on the landing page only (`/site/hero.js`), with the sample built in, no network request, no inline
   script or style and no CSP change. New website tokens (`design-system/web.css`) only; the report's goldens are
   unchanged.
+
+## D-34 · The landing page rebuilt around a graph of its own, and Geist for headings (2026-12-17)
+
+The owner had asked, in D-33, for a font "more precise" than Bricolage Grotesque ("a bit quirky… This app should
+demonstrate a bit more of a precision… find some font that is more precise") and for the map in the centre of the
+landing page, "very visually appealing, make it like wow". Seeing the result of D-33, the owner asked:
+
+> "Same fonts? Are you happy with this landing? Is it the best mind blowing you can make?"
+
+Asked "Shall I rebuild the landing page this way, with Geist for headings, before anything goes live?", the owner
+answered:
+
+> "Make me your best"
+
+Consequences (`docs/architecture.md` §9 "As built for D-34", `design-system/README.md` "The public site" and "Fonts"):
+- **Geist 600 is the display face** (`--font-display`) everywhere the design system reaches: the site, the app, the
+  portal, the report and the viewer. A Latin subset of Geist 1.9.2's static SemiBold, made by `design-system/fonts/
+  README.md`'s own command, under the SIL OFL 1.1 (`OFL-Geist.txt`, the third-party notices). Bricolage Grotesque and
+  its licence text are removed; the display styles drop from 700 to 600 and are set slightly tighter
+  (`--track-display` -0.04em down to `--track-heading` -0.02em). The report's goldens change in exactly that: the font
+  data, its name, the weights, the tracking and the CSP hash of the style. The brand kit's outlined wordmark still uses
+  Bricolage; whether it follows is an open question (`docs/DISCUSSION.md`).
+- **The first screen is the graph.** A short headline, one line under it, the same three actions, then the graph,
+  whole on the first screen at 1440 × 900 and 1920 × 1080.
+- **A graph built for this page, from a real scan.** D-33 showed the app's working map, whose right-angled lines
+  tangled, repeated a name (`apps/web/lib`) and left half-empty columns. The page now scans a small made-up invoicing
+  app written for it (`site/sample-repo/`, "acme-billing": a Vite web app, a shared billing package, an API server,
+  three edge functions and its migrations), with the same analysis a scan uses, when the site is built, and draws its
+  map model in five columns (App UI, Shared code, Server & API, Edge functions, Supabase): smooth curves with a soft
+  glow, one colour per kind, every name once, four crossings. Curated only by leaving out the folders whose lines all
+  stay inside their own tier (named in the caption); no box, line or finding is added. It is labelled "Sample" and ends
+  on the scan's own finding, in the warning's colours, under its table.
+- **It moves, calmly.** A scan line sweeps across, lighting each column in turn, the lines drawing themselves as it
+  passes; it ends on the finding; then short pulses travel the lines, tier after tier, from the screens through the
+  server to the database. Hovering or focusing a box traces its lines and steps the rest back, a pressed box stays
+  traced, a line traces itself, and the legend shows or hides each kind, as D-29 wants. With reduced motion it is
+  shown finished and still; the motion pauses while the graph is off screen or the tab is hidden.
+- **A phone has its own drawing**: the tiers as rows, top to bottom, each line an arc in a gutter at their right (a
+  box's lines of one kind going one way share one trunk), readable at 390 px. No shrunken desktop map.
+- **Below it**: the same line as rules between sections, quieter section titles and less space between them. Nothing
+  waits to be scrolled to any more: D-33's reveals hid every part below the first screen until it was scrolled to,
+  which left blank gaps in a page captured whole, printed or read without scrolling (a bug, now tested). Every section,
+  text and link is kept; removed are D-33's side panel (a line's links and a box's files now read in one line under the
+  graph, the folded table keeps every line), the dead code of the old example scan, and the D-33 tokens only the old
+  map used.
+- Still no new dependency, no inline script or style, no CSP change, no request from the page beyond its own files.

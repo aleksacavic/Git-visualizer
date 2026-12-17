@@ -20,8 +20,9 @@ import { webStylesheet } from "./styles.ts";
 import { FRAMEWORKS } from "../../core/analyse/packages.ts";
 import { RULE_TEXT } from "../../report/labels.ts";
 import { escapeText } from "../../report/html.ts";
-import { heroMap, sampleSnapshot, type HeroMap } from "./landing-sample.ts";
-import { heroFigure, kindSwatches, rlsChips, sampleThumb, tourArt } from "./landing-art.ts";
+import { sampleSnapshot, showcase, type Showcase } from "./landing-sample.ts";
+import { heroGraph } from "./landing-graph.ts";
+import { kindSwatches, rlsChips, sampleThumb, tourArt } from "./landing-art.ts";
 import { MARK, faviconStyle } from "../../report/mark.ts";
 import { SITE_ORIGINS, VIEWER_PATH } from "./viewer.ts";
 
@@ -76,16 +77,16 @@ export const SITE_PAGE_FOOTER = `<footer class="footer site-footer"><div class="
 <p class="note site-footer-legal">${LICENCE_LINKS}</p>
 </div></footer>`;
 
-/** The landing page's map, made once per build (landing-sample.ts). */
-let hero: HeroMap | null = null;
-export const landingMap = (): HeroMap => (hero ??= heroMap());
+/** The landing page's graph of the sample, made once per build (landing-sample.ts). */
+let hero: Showcase | null = null;
+export const landingGraph = (): Showcase => (hero ??= showcase());
 
 /** The landing page's map, pictures and lists, put in place of their markers. Escaped like everything else. */
 export function fillLanding(body: string): string {
-  const m = landingMap();
-  const art = tourArt(sampleSnapshot(), m);
+  const g = landingGraph();
+  const art = tourArt(sampleSnapshot(), g);
   const fills: Record<string, string> = {
-    "hero-map": heroFigure(m).text,
+    "hero-map": heroGraph(g).figure.text,
     "art-overview": art.overview.text,
     "art-map": art.tiers.text,
     "art-supabase": art.supabase.text,
@@ -185,7 +186,7 @@ export async function buildPublicSite(outDir: string): Promise<SiteBuild> {
     ["site/site.css", css],
     ["site/theme.js", readAsset("theme.js")],
     ["site/site.js", await bundle("site.ts", "The site's script")],
-    ["site/hero.js", await bundle("hero.ts", "The landing page's map", { __HERO__: JSON.stringify(landingMap().data) })],
+    ["site/hero.js", await bundle("hero.ts", "The landing page's graph", { __HERO__: JSON.stringify(landingGraph().data) })],
     ["sample/sample.js", await bundle("sample.ts", "The sample", { __SAMPLE__: readFileSync(SAMPLE_SNAPSHOT, "utf8") })],
     ["_routes.json", JSON.stringify(ROUTES) + "\n"],
     [ICON_PATHS.svg.slice(1), favicon()],

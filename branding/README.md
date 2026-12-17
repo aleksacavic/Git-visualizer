@@ -64,8 +64,10 @@ Lines are centred on even units, so their edges fall on whole pixels: 2 px at 16
 In the lockup one grid unit is 36 font units, so the small weight's line is 144: the stem of Bricolage Grotesque
 Bold's capitals (145). Mark and name have the same weight.
 
-**The lockup**: the mark, then "UnderGit" in Bricolage Grotesque Bold (the design system's display face), outlined into
-paths so the file needs no font. The mark's ink is centred on the capitals; the gap is half a cap height. The name is
+**The lockup**: the mark, then "UnderGit" in Bricolage Grotesque Bold (the design system's display face until D-34,
+which made it Geist; whether the wordmark follows is open, `docs/DISCUSSION.md`), outlined into paths so the file needs
+no font. `tools/outline.py` read the face from `design-system/fonts/`, which no longer holds it: to remake the kit as it
+is, take `BricolageGrotesque-Bold.woff2` from the git history first. The mark's ink is centred on the capitals; the gap is half a cap height. The name is
 always one word with two capitals, all in ink. It is never split into colours.
 
 ## Colours
