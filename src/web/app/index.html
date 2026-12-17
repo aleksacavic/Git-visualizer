@@ -41,13 +41,11 @@
       <p class="note">Unless you tick "Remember on this device", the token is kept only in this tab's memory and is gone when you close it. It is sent only to GitHub (api.github.com), never to UnderGit.</p>
       <details class="more"><summary>How to make a read-only token</summary><div class="more-body">
         <ol class="app-steps">
-          <li>On GitHub, open <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong>, and choose <strong>Generate new token</strong>.</li>
-          <li>Give it a name and a short expiry date (30 days is plenty).</li>
+          <li><a href="https://github.com/settings/personal-access-tokens/new?name=UnderGit+read-only&amp;description=Read-only+token+for+UnderGit+scans&amp;expires_in=30&amp;contents=read" target="_blank" rel="noopener noreferrer"><strong>Open GitHub's new-token form, already filled in</strong></a>: the name "UnderGit read-only", 30 days, and <strong>Contents: Read-only</strong> (GitHub adds <strong>Metadata: Read-only</strong> by itself). Nothing else is needed.</li>
           <li>Under <strong>Repository access</strong>, choose <strong>Only select repositories</strong> and pick the ones to scan.</li>
-          <li>Under <strong>Permissions → Repository permissions</strong>, set <strong>Contents</strong> to <strong>Read-only</strong>. GitHub adds <strong>Metadata: Read-only</strong> by itself. Nothing else is needed.</li>
-          <li>Generate the token, copy it, and paste it above.</li>
+          <li>Choose <strong>Generate token</strong>, copy it, and paste it above.</li>
         </ol>
-        <p class="note">A read-only token limited to a few repositories can't change anything, and stops working on its expiry date.</p>
+        <p class="note">A read-only token limited to a few repositories can't change anything, and stops working on its expiry date. <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">Your tokens on GitHub</a>, to see or revoke one · <a href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens" target="_blank" rel="noopener noreferrer">GitHub's guide to tokens</a>.</p>
       </div></details>
       <p class="app-actions"><button type="button" class="app-button app-button-primary" id="find">Find commits</button></p>
       <p class="app-message" id="connect-message" role="alert"></p>
