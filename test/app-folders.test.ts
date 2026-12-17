@@ -255,6 +255,11 @@ describe.skipIf(skipBrowser("the folder screen"))("the folder screen and the liv
     expect(await page.isVisible("#scanning")).toBe(true);
     expect(await page.isVisible("#stop")).toBe(false);
     expect(await page.$$eval("#feed > li", (els: any[]) => els.map((e) => e.dataset.state))).toContain("failed");
+    // It says so (not "Fetching files…"), and an opened folder lists no file as still fetching (Codex review 6 round 2, BR-15).
+    expect(await page.textContent("#progress")).toBe("Failed while fetching files.");
+    await page.click('#feed li[data-folder="src/"] button');
+    expect(await page.$$('#feed .app-feed-line[data-state="fetching"]')).toEqual([]);
+    expect((await page.$$('#feed .app-feed-line[data-state="interrupted"]')).length).toBeGreaterThan(0);
     // Choosing folders again clears it.
     await page.check(`#commits input[value="${sha}"]`);
     await page.click("#scan");

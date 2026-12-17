@@ -43,4 +43,31 @@ describe("the folder list on a large listing (Codex BR-6)", () => {
     expect(e).toBeInstanceOf(GitHubError);
     expect(e).toMatchObject({ kind: "limit", limit: "tree-entries" });
   });
+
+  // Codex review 6 round 2, BR-6: when the recursive answer is cut, the top-level answer is held to the same rules.
+  const cutThenTop = (top: { tree: unknown[]; truncated: boolean }) => async (url: string) => {
+    const recursive = url.includes("recursive=1");
+    const body = recursive ? { sha: oid(1), tree: [{ path: "a", mode: "040000", type: "tree", sha: oid(2) }], truncated: true } : { sha: oid(1), ...top };
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const folders = (n: number) => Array.from({ length: n }, (_, i) => ({ path: `d${i}`, mode: "040000", type: "tree", sha: oid(i + 1) }));
+
+  it("refuses a top-level answer over the tree limit after a cut listing, before building anything", async () => {
+    const fetch = cutThenTop({ tree: folders(25_000), truncated: false });
+    const e = await readListing({ owner: "acme", repo: "shop", commit: oid(1), token: null, fetch }).catch((x: unknown) => x);
+    expect(e).toMatchObject({ kind: "limit", limit: "tree-entries" });
+  });
+
+  it("refuses a cut top-level answer, as the scan does, rather than offering only some of the folders", async () => {
+    const fetch = cutThenTop({ tree: folders(30), truncated: true });
+    const e = await readListing({ owner: "acme", repo: "shop", commit: oid(1), token: null, fetch }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(GitHubError);
+    expect(e).toMatchObject({ kind: "truncated" });
+  });
+
+  it("still lists the top folders of a cut listing whose top level is whole and within the limit", async () => {
+    const l = await readListing({ owner: "acme", repo: "shop", commit: oid(1), token: null, fetch: cutThenTop({ tree: folders(3), truncated: false }) });
+    expect(l.entries).toBeNull();
+    expect(l.topFolders).toEqual(["d0/", "d1/", "d2/"]);
+  });
 });

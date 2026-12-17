@@ -12,7 +12,8 @@ import { parseRepoLink } from "./link.ts";
 import { loadSnapshotFile } from "./snapshot-file.ts";
 import type { Usage } from "./usage.ts";
 import { getMe, NotApproved, postUsage } from "./ui/api.ts";
-import { $, el, say, short, show, when } from "./ui/dom.ts";
+import { drawCommits } from "./ui/commits-view.ts";
+import { $, say, show } from "./ui/dom.ts";
 import { describeFailure } from "./messages.ts";
 import { drawFolders, sameRepo, type ChosenRepo, type Choosing } from "./ui/folder-view.ts";
 import { ReportScreen, type Shown } from "./ui/report.ts";
@@ -25,6 +26,7 @@ import { chosenTimeMs, drawTimePicker } from "./ui/time-picker.ts";
 import { TokenKeeper } from "./ui/token.ts";
 
 const REMOVED = "Your access was removed.";
+const BUSY = "A scan is under way. Stop it, or let it finish, before choosing folders for another.";
 
 const runner = new ScanRunner();
 const scanScreen = new ScanScreen();
@@ -135,21 +137,10 @@ async function loadCommits(owner: string, name: string, ref: string | null, wher
 // Pick
 
 function renderCommits(): void {
-  $("commits").replaceChildren(...commits.map((c) => {
-    const box = el("input", { type: "checkbox", value: c.sha }) as HTMLInputElement;
-    box.checked = picked.includes(c.sha);
-    box.addEventListener("change", () => {
-      picked = picked.filter((s) => s !== c.sha);
-      if (box.checked) picked.push(c.sha);
-      if (picked.length > 2) picked = picked.slice(-2);
-      renderCommits();
-    });
-    return el("li", { class: "app-item" }, el("label", { class: "app-tick" }, box),
-      el("span", { class: "app-item-main" }, el("strong", { class: "app-item-title" }, c.subject || "(no message)"),
-        el("span", { class: "app-item-sub" }, el("code", {}, short(c.sha)), c.author ? ` · ${c.author}` : "", c.date ? ` · ${when(c.date)}` : "")));
-  }));
-  $<HTMLButtonElement>("scan").disabled = picked.length !== 1;
-  $<HTMLButtonElement>("compare").disabled = picked.length !== 2;
+  drawCommits(commits, picked, (next) => {
+    picked = next;
+    renderCommits();
+  });
 }
 
 // Folders (docs/architecture.md §24.6, D-24)
@@ -161,6 +152,8 @@ async function chooseFolders(): Promise<void> {
   const at = repoOf(repo);
   // Oldest first: the list is newest first.
   const refs = [...picked].sort((a, b) => commits.findIndex((c) => c.sha === b) - commits.findIndex((c) => c.sha === a));
+  // One scan at a time: the running one keeps its feed and its Stop until it ends (Codex review 6 round 2, BR-13).
+  if (runner.running) return say($("pick-message"), BUSY);
   keeper?.set(tokenBox.value, remember.checked);
   say($("pick-message"), "");
   scanScreen.hide();
@@ -221,7 +214,7 @@ function leaveFolders(): void {
 // Scan
 
 async function scan(): Promise<void> {
-  if (!repo || halted || !choosing) return;
+  if (!repo || halted || !choosing || runner.running) return; // never replaces a running scan (BR-13)
   const { owner, repo: name, info } = repo;
   // The folders were chosen for this repository, or nothing starts (Codex BR-5).
   if (!sameRepo(choosing.repo, repoOf(repo))) return forgetFolders();
@@ -235,27 +228,28 @@ async function scan(): Promise<void> {
   const live = scanScreen.start({ limitMs: timeMs, folders: choosing.list.folders.map((f) => f.path), totals: folderTotals(choosing.listings, leftOut), leftOut });
   const started = performance.now();
   try {
-    const results = await runner.run({ owner, repo: name, refs, token: keeper?.token ?? null, leftOut, timeMs }, live.progress, live.file);
+    const results = await runner.run({ owner, repo: name, refs, token: keeper?.token ?? null, leftOut, timeMs }, live);
     report({ kind: results.length > 1 ? "compare" : "scan", errorKind: null, files: sum(results.map((r) => r.snapshot.inventory.length)), bytes: sum(results.map((r) => r.meta.bytes)), ms: performance.now() - started });
     const scans: NewScan[] = results.map((r) => ({ snapshot: r.snapshot, fullName: info.fullName, githubRepoId: r.meta.githubRepoId, commitSha: r.meta.commitSha, commitDate: r.meta.commitDate, repoIdReason: r.meta.repoIdReason, leftOut: r.meta.leftOut, from: "github" }));
-    if (halted) return;
+    if (halted || !live.current()) return; // its screen is no longer its own (BR-13)
     choosing = null;
-    scanScreen.hide();
+    live.hide();
     show($("pick"), true);
     if (scans.length === 1) await showReport(scans[0]!);
     else screen.compare(scans[0]!, scans[1]!);
     for (const s of scans) await save(s);
   } catch (e) {
-    if (halted) return;
+    if (halted || !live.current()) return;
     const kind = e instanceof GitHubError ? e.kind : "unexpected";
     // Stopped: the feed goes. Failed: it stays, frozen, showing where the scan had got to.
-    if (kind === "stopped") scanScreen.hide();
-    else scanScreen.fail();
+    if (kind === "stopped") live.hide();
+    else live.fail();
     show($("pick"), true);
     report({ kind: "failed", errorKind: kind, files: 0, bytes: 0, ms: performance.now() - started });
-    if (!$("pick-message").textContent) say($("pick-message"), describeFailure(e, timeMs));
+    if (!$("pick-message").textContent || $("pick-message").textContent === BUSY) say($("pick-message"), describeFailure(e, timeMs));
   } finally {
-    scanScreen.end();
+    live.end();
+    if ($("pick-message").textContent === BUSY) say($("pick-message"), ""); // the scan it was about has ended
   }
 }
 

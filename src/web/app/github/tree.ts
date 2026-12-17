@@ -13,6 +13,9 @@ import { GitHubError, limitError, NAMES_MESSAGE } from "./errors.ts";
 /** A tree over the entry limit: the scan refuses it, and so does the folder screen before building its list. */
 export const tooManyEntries = (max: number) => limitError("tree-entries", `This repository's tree has more than ${max} entries.`);
 
+/** A folder GitHub won't list in full, even alone: the scan refuses it, and so does the folder screen (Codex BR-6). */
+export const truncatedFolder = () => new GitHubError("truncated", "GitHub won't list one of this repository's folders in full, so it can't be scanned completely.");
+
 /** One entry of the tree, as `git ls-tree -r` lists it: blobs (files, symlinks) and gitlinks (submodules). */
 export type TreeEntry = { path: string; mode: string; type: "blob" | "commit"; oid: string; size: number | null };
 
@@ -77,7 +80,7 @@ export async function readTree(client: Client, base: string, rootOid: string): P
     const whole = await fetchTree(oid, true);
     if (!whole.truncated) return add(dir, whole.tree, true);
     const one = await fetchTree(oid, false);
-    if (one.truncated) throw new GitHubError("truncated", "GitHub won't list one of this repository's folders in full, so it can't be scanned completely.");
+    if (one.truncated) throw truncatedFolder();
     add(dir, one.tree, false);
     for (const child of [...dirs.get(dir)!.values()].filter((n) => n.type === "tree").sort(gitOrder)) await load(dir === "" ? child.name : `${dir}/${child.name}`, child.oid);
   };

@@ -55,15 +55,19 @@ describe("the live feed, grouped by folder (D-28)", () => {
     feed.file(0, { path: "src/a.ts", state: "done" });
     feed.file(0, { path: "src/big.bin", state: "skipped" });
     feed.toggle("src/");
+    expect(drawn).toHaveLength(1); // drawn at once, with the row opened
     advance(FEED_EVERY_MS);
     feed.file(0, { path: "web/x.ts", state: "fetching" });
     advance(FEED_EVERY_MS);
-    for (const v of drawn) {
-      expect(row(v, "src/").open).toBe(true);
-      expect(row(v, "src/").lines.map((l) => `${l.state} ${l.path}`)).toEqual(["fetching src/lib/b.ts", "done src/a.ts", "skipped src/big.bin"]);
-      expect(row(v, "web/").open).toBe(false);
-      expect(row(v, "web/").lines).toEqual([]);
-    }
+    expect(drawn.length).toBeGreaterThan(1);
+    expect(row(drawn[0]!, "src/").lines.map((l) => `${l.state} ${l.path}`)).toEqual(["fetching src/lib/b.ts", "done src/a.ts", "skipped src/big.bin"]);
+    // Every later drawing, and the whole view, still has it open: only web/ changed, so only web/ is drawn again.
+    for (const v of drawn.slice(1)) expect(v.groups.map((g) => g.key)).not.toContain("src/");
+    const v = feed.view();
+    expect(row(v, "src/").open).toBe(true);
+    expect(row(v, "src/").lines.map((l) => `${l.state} ${l.path}`)).toEqual(["fetching src/lib/b.ts", "done src/a.ts", "skipped src/big.bin"]);
+    expect(row(v, "web/").open).toBe(false);
+    expect(row(v, "web/").lines).toEqual([]);
     feed.toggle("src/");
     expect(row(feed.view(), "src/").open).toBe(false);
   });
@@ -81,12 +85,45 @@ describe("the live feed, grouped by folder (D-28)", () => {
     expect([g.done, g.total, g.state]).toEqual([300, 500, "fetching"]);
   });
 
-  it("without a plan (a cut listing), lists the folders it sees and counts what it has seen", () => {
+  it("without a plan (a cut listing), lists the folders it sees and counts what it has seen, the total unknown", () => {
     const { feed } = make({ folders: ["b/", "a/"], totals: null });
+    feed.progress(0, 1, { phase: "files", done: 0, total: 3 });
     feed.file(0, { path: "c/x.ts", state: "fetching" });
     feed.file(0, { path: "a/x.ts", state: "fetching" });
     feed.file(0, { path: "a/x.ts", state: "done" });
-    expect(feed.view().groups.map((g) => [g.key, g.done, g.total, g.state])).toEqual([["b/", 0, 0, "waiting"], ["a/", 1, 1, "done"], ["c/", 0, 1, "fetching"]]);
+    expect(feed.view().groups.map((g) => [g.key, g.done, g.total, g.state])).toEqual([["b/", 0, null, "waiting"], ["a/", 1, null, "fetching"], ["c/", 0, null, "fetching"]]);
+  });
+
+  it("never shows a folder it hasn't finished as done when the totals are unknown, in the worker's real order of events (Codex review 6 round 2, BR-14)", () => {
+    const { feed } = make({ folders: ["docs/", "src/"], totals: null });
+    feed.progress(0, 1, { phase: "tree", done: 0, total: 1 });
+    feed.progress(0, 1, { phase: "files", done: 0, total: 4 });
+    feed.file(0, { path: "docs/a.md", state: "fetching" });
+    feed.file(0, { path: "docs/a.md", state: "done" });
+    feed.file(0, { path: "docs/b.md", state: "fetching" });
+    let v = feed.view();
+    expect(row(v, "src/")).toMatchObject({ done: 0, total: null, state: "waiting" });
+    // Its first requests done and nothing else started: still not done, as its total isn't known.
+    feed.file(0, { path: "docs/b.md", state: "done" });
+    expect(row(feed.view(), "docs/")).toMatchObject({ done: 2, total: null, state: "fetching" });
+    // A failure before src/ gets its first file: src/ is unfinished, never done.
+    feed.fail();
+    v = feed.view();
+    expect(row(v, "src/").state).toBe("failed");
+    expect(row(v, "docs/").state).toBe("failed");
+  });
+
+  it("takes the worker's own totals, verified from the tree it read, and then shows done only at the total (BR-14)", () => {
+    const { feed } = make({ folders: ["docs/", "src/"], totals: null });
+    feed.plan(new Map([["docs/", 1], ["src/", 2], ["", 1]]));
+    feed.progress(0, 1, { phase: "files", done: 0, total: 4 });
+    feed.file(0, { path: "docs/a.md", state: "fetching" });
+    feed.file(0, { path: "docs/a.md", state: "done" });
+    feed.file(0, { path: "src/a.ts", state: "fetching" });
+    feed.file(0, { path: "src/a.ts", state: "done" });
+    expect(feed.view().groups.map((g) => [g.key, g.done, g.total, g.state])).toEqual([["docs/", 1, 1, "done"], ["src/", 1, 2, "fetching"], ["", 0, 1, "waiting"]]);
+    feed.fail();
+    expect(feed.view().groups.map((g) => g.state)).toEqual(["done", "failed", "failed"]);
   });
 
   it("marks what was unfinished as failed when the scan fails, and draws at once", () => {
@@ -98,6 +135,28 @@ describe("the live feed, grouped by folder (D-28)", () => {
     feed.fail();
     expect(drawn).toHaveLength(1);
     expect(drawn[0]!.groups.map((g) => g.state)).toEqual(["failed", "done"]);
+  });
+
+  it("says the scan failed, and marks a file still out as interrupted, not fetching, keeping done and skipped (Codex review 6 round 2, BR-15)", () => {
+    const { feed, drawn } = make({ folders: ["src/"], totals: new Map([["src/", 4]]) });
+    feed.progress(0, 1, { phase: "files", done: 1, total: 4 });
+    feed.file(0, { path: "src/a.ts", state: "fetching" });
+    feed.file(0, { path: "src/a.ts", state: "done" });
+    feed.file(0, { path: "src/big.bin", state: "skipped" });
+    feed.file(0, { path: "src/b.ts", state: "fetching" });
+    feed.file(0, { path: "src/c.ts", state: "fetching" });
+    feed.toggle("src/");
+    feed.fail();
+    const v = drawn.at(-1)!;
+    expect(v.failed).toBe(true);
+    expect(v.phase).toBe("Failed while fetching files");
+    expect(row(v, "src/").lines.map((l) => `${l.state} ${l.path}`)).toEqual(["done src/a.ts", "skipped src/big.bin", "interrupted src/b.ts", "interrupted src/c.ts"]);
+    expect(feed.view().groups[0]!.lines.some((l) => l.state === "fetching")).toBe(false);
+    // In a comparison it names the commit.
+    const two = make({ folders: ["src/"], totals: new Map([["src/", 1]]) });
+    two.feed.progress(1, 2, { phase: "analysis", done: 0, total: 1 });
+    two.feed.fail();
+    expect(two.feed.view().phase).toBe("Commit 2 of 2. Failed while analysing");
   });
 
   it("sets text only: a hostile name is a path like any other", () => {
@@ -182,5 +241,37 @@ describe("the pace", () => {
     advance(FEED_EVERY_MS);
     expect(drawn).toHaveLength(2);
     expect(drawn[1]!.bar).toMatchObject({ kind: "files", done: 999, total: 1000 });
+  });
+
+  it("draws only the rows that changed: none for a countdown-only drawing, one for a change in one folder (Codex review 6 round 2, BR-16)", () => {
+    const folders = Array.from({ length: 2000 }, (_, i) => `d${String(i).padStart(4, "0")}/`);
+    const { feed, drawn, advance } = make({ folders, totals: new Map(folders.map((f) => [f, 1])) });
+    feed.file(0, { path: "d0007/a.ts", state: "fetching" });
+    advance(FEED_EVERY_MS);
+    expect(drawn.at(-1)!.groups.map((g) => g.key)).toEqual(["d0007/"]);
+    // The countdown's own drawing (once a second, with nothing new): the time, and no row at all.
+    advance(1000);
+    feed.request();
+    advance(FEED_EVERY_MS);
+    expect(drawn.at(-1)!.groups).toEqual([]);
+    expect(drawn.at(-1)!.order).toBeNull(); // the rows' order is unchanged, so not sent again
+    feed.file(0, { path: "d1234/a.ts", state: "fetching" });
+    feed.file(0, { path: "d1234/a.ts", state: "done" });
+    advance(FEED_EVERY_MS);
+    expect(drawn.at(-1)!.groups.map((g) => [g.key, g.state])).toEqual([["d1234/", "done"]]);
+    // The whole view is still there for whoever asks.
+    expect(feed.view().groups).toHaveLength(2000);
+  });
+
+  it("keeps only an open folder's latest lines, not its whole history, however many files it has", () => {
+    const { feed } = make({ folders: ["src/"], totals: new Map([["src/", 5000]]) });
+    feed.toggle("src/");
+    for (let i = 0; i < 5000; i++) feed.file(0, { path: `src/f${i}.ts`, state: "fetching" });
+    feed.file(0, { path: "src/f10.ts", state: "done" });
+    const g = row(feed.view(), "src/");
+    expect(g.lines).toHaveLength(FOLDER_LINES);
+    expect(g.more).toBe(5000 - FOLDER_LINES);
+    expect(g.lines.at(-1)).toMatchObject({ path: "src/f10.ts", state: "done" });
+    expect(g.lines[0]!.path).toBe("src/f4951.ts");
   });
 });

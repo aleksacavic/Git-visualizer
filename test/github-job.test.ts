@@ -3,7 +3,7 @@
 // Offline: every request is answered by the fake or by the test itself.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GitHubError, scanGitHub, scanGitHubJob, type Clock, type GitHubScanOptions } from "../src/web/app/github.ts";
-import { estimate, readListing } from "../src/web/app/folders.ts";
+import { estimate, folderTotals, readListing } from "../src/web/app/folders.ts";
 import { FakeGitHub, type FakeRequest } from "./helpers/fake-github.ts";
 import { makeRepo, type Repo } from "./helpers/repo.ts";
 
@@ -228,6 +228,126 @@ describe("the time limit interrupts a request in flight (BR-4)", () => {
       expect(signals[0]?.aborted).toBe(true);
     } finally {
       two.cleanup();
+    }
+  });
+});
+
+describe("an answer that never arrives keeps its request counted against the hour (Codex review 6 round 2, BR-3)", () => {
+  let eight: Repo;
+  let head: string;
+  beforeAll(() => {
+    eight = makeRepo(files("l", 8));
+    head = eight.commit("eight");
+  });
+  afterAll(() => eight.cleanup());
+
+  // Opening: 3 requests. The 8 files with room for retries: 11. GitHub has exactly 14, so 11 after the opening. The
+  // first attempt at every file reaches GitHub and is counted, and then its answer is lost: only 3 are really left.
+  const run = async (lose: (gh: FakeGitHub) => Promise<Response>) => {
+    const gh = new FakeGitHub(eight.dir, { name: "repo", remaining: 14 });
+    let blobs = 0;
+    let overdrawn = 0;
+    const fetch = async (u: string, i: RequestInit) => {
+      if (!u.includes("/git/blobs/")) return gh.fetch(u, i);
+      if (++blobs <= 8) {
+        gh.remaining--;
+        return lose(gh);
+      }
+      const res = await gh.fetch(u, i);
+      if (res.status === 403) overdrawn++; // asked when GitHub had nothing left
+      return res;
+    };
+    const r = await outcome(scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch, clock: testClock(), now: () => NOW }));
+    return { ...r, overdrawn, blobs };
+  };
+
+  it("a request GitHub counted whose connection broke before any answer is never asked again against the same allowance", async () => {
+    const r = await run(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    expect(r.error?.kind).toBe("rate-limit");
+    expect(r.overdrawn).toBe(0);
+    expect(r.blobs).toBe(8 + 3); // the 3 retries GitHub really had room for
+  });
+
+  it("nor one whose answer came without GitHub's rate headers", async () => {
+    const r = await run(async () => new Response(JSON.stringify({ message: "Server Error" }), { status: 500, headers: { "content-type": "application/json" } }));
+    expect(r.error?.kind).toBe("rate-limit");
+    expect(r.overdrawn).toBe(0);
+    expect(r.blobs).toBe(8 + 3);
+  });
+});
+
+describe("answers arriving out of order don't fail a scan that fits (Codex review 6 round 2, BR-12)", () => {
+  let ten: Repo;
+  let head: string;
+  beforeAll(() => {
+    ten = makeRepo(files("o", 10));
+    head = ten.commit("ten");
+  });
+  afterAll(() => ten.cleanup());
+
+  it("holds the first seven answers and delivers the eighth, with the lowest count, first: the scan waits, finishes, and never overdraws", async () => {
+    // Opening: 3. Ten files with room for retries: 13. So 16 in all: exactly enough.
+    const gh = new FakeGitHub(ten.dir, { name: "repo", remaining: 3 + 13 });
+    let blobs = 0;
+    let overdrawn = 0;
+    const held: (() => void)[] = [];
+    const fetch = async (u: string, i: RequestInit) => {
+      if (!u.includes("/git/blobs/")) return gh.fetch(u, i);
+      const k = ++blobs;
+      const res = await gh.fetch(u, i); // GitHub counts it on arrival
+      if (res.status === 403) overdrawn++;
+      if (k <= 7) {
+        await new Promise<void>((resolve, reject) => {
+          held.push(resolve);
+          i.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+        });
+      }
+      if (k === 8) setTimeout(() => held.splice(0).forEach((f) => f()), 50); // the eighth first (5 left), then the seven
+      return res;
+    };
+    const r = await outcome(scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch, clock: testClock(), now: () => NOW }));
+    expect(r.error).toBeUndefined();
+    expect(blobs).toBe(10);
+    expect(overdrawn).toBe(0);
+    expect(gh.remaining).toBe(3);
+  });
+
+  it("still fails at once when the answers that are in already show the allowance can't cover the next request", async () => {
+    const gh = new FakeGitHub(ten.dir, { name: "repo", remaining: 3 + 13 });
+    let blobs = 0;
+    const fetch = async (u: string, i: RequestInit) => {
+      if (u.includes("/git/blobs/") && ++blobs === 1) gh.remaining = 1; // something else spent the hour meanwhile
+      return gh.fetch(u, i);
+    };
+    const r = await outcome(scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch, clock: testClock(), now: () => NOW }));
+    expect(r.error?.kind).toBe("rate-limit");
+    expect(gh.remaining).toBe(0);
+    expect(gh.count("blob")).toBeLessThanOrEqual(8); // only the requests already out when the count came in
+  });
+});
+
+describe("the worker names each folder's files to fetch, from its own read plan (Codex review 6 round 2, BR-14)", () => {
+  it("gives the feed the same totals the folder screen computes from a full listing, and gives them on a cut one too", async () => {
+    const repo = makeRepo({ "package.json": '{"name":"p"}\n', "docs/a.md": "# a\n", "src/a.ts": "export const a = 1;\n", "src/lib/b.ts": "export const b = 2;\n", "web/x.ts": "export const x = 1;\n" });
+    try {
+      const c1 = repo.commit("one");
+      repo.write({ "src/c.ts": "export const c = 3;\n", "web/x.ts": "export const x = 2;\n" });
+      const c2 = repo.commit("two");
+      const full = new FakeGitHub(repo.dir, { name: "repo" });
+      const listings = await Promise.all([c1, c2].map((commit) => readListing({ owner: "owner", repo: "repo", commit, token: TOKEN, fetch: full.fetch })));
+      const want = folderTotals(listings, ["docs/"])!;
+      expect(Object.fromEntries(want)).toEqual({ "": 1, "src/": 3, "web/": 2 });
+      // The worker reads the whole tree itself, even when GitHub cuts the folder screen's listing short.
+      const cut = new FakeGitHub(repo.dir, { name: "repo", truncateOver: 2 });
+      const plans: Map<string, number>[] = [];
+      const r = await outcome(scanGitHubJob({ owner: "owner", repo: "repo", refs: [c1, c2], token: TOKEN, leftOut: ["docs/"], fetch: cut.fetch, clock: testClock(), now: () => NOW, onPlan: (t) => plans.push(new Map(t)) }));
+      expect(r.error).toBeUndefined();
+      expect(plans).toHaveLength(1);
+      expect(Object.fromEntries(plans[0]!)).toEqual(Object.fromEntries(want));
+    } finally {
+      repo.cleanup();
     }
   });
 });

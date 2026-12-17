@@ -24,6 +24,8 @@ export type ScanResult = { json: ArrayBuffer; meta: GitHubMeta };
 export type FromWorker =
   | { kind: "progress"; side: number; sides: number; progress: Progress }
   | { kind: "file"; side: number; file: FileEvent }
+  /** The files to fetch in each top folder, from the trees the worker read and checked (Codex review 6 round 2, BR-14). */
+  | { kind: "plan"; folders: [string, number][] }
   | { kind: "done"; results: ScanResult[] }
   | { kind: "failed"; errorKind: ErrorKind; message: string; resetAt: string | null; limit: string | null };
 

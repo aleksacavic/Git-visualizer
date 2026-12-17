@@ -10,10 +10,10 @@ import { isRepoPath } from "../../core/schema.ts";
 import { Client, REAL_CLOCK, type FetchLike, type Rate } from "./github/client.ts";
 import { GitHubError } from "./github/errors.ts";
 import { LIMITS } from "./github/limits.ts";
-import { ownFetches, planCommit, withRetries } from "./github/plan.ts";
-import { isObject, tooManyEntries, type TreeEntry } from "./github/tree.ts";
+import { fetchesByFolder, folderOf, ownFetches, planCommit, withRetries } from "./github/plan.ts";
+import { isObject, tooManyEntries, truncatedFolder, type TreeEntry } from "./github/tree.ts";
 
-export { LEFT_OUT_MAX };
+export { folderOf, LEFT_OUT_MAX };
 
 /** One commit's listing: every entry, or, when GitHub cut the listing short, only the top folders' names. */
 export type Listing = { entries: TreeEntry[] | null; topFolders: string[]; rate: Rate };
@@ -35,6 +35,9 @@ export async function readListing(o: ReadOptions): Promise<Listing> {
   if (j["truncated"] === true) {
     const top = await client.json(base, LIMITS.metadataBytes);
     if (!isObject(top) || !Array.isArray(top["tree"])) throw unexpected();
+    // The top level is held to the same rules as the scan's own read (github/tree.ts; Codex review 6 round 2, BR-6).
+    if (top["tree"].length > LIMITS.treeEntries) throw tooManyEntries(LIMITS.treeEntries);
+    if (top["truncated"] === true) throw truncatedFolder();
     const topFolders = top["tree"].filter((e) => isObject(e) && e["type"] === "tree" && typeof e["path"] === "string" && isRepoPath(e["path"]) && !e["path"].includes("/"))
       .map((e) => `${(e as { path: string }).path}/`).sort();
     return { entries: null, topFolders, rate: { ...client.rate } };
@@ -69,12 +72,6 @@ export type Folder = {
 export type FolderList = { folders: Folder[]; rootFiles: number | null; rootBytes: number | null; sizesKnown: boolean };
 
 const regular = (e: TreeEntry) => e.type === "blob" && e.mode !== "120000";
-
-/** A path's top folder ("src/"), or "" for a file at the top level: the live feed's rows (D-28) and the folder list's. */
-export function folderOf(path: string): string {
-  const cut = path.indexOf("/");
-  return cut === -1 ? "" : path.slice(0, cut + 1);
-}
 
 /** A folder's running totals while the list is built. */
 type Tally = { files: number; bytes: number; migrations: boolean; packageJson: boolean; tsconfig: boolean; code: boolean; config: boolean; subs: Set<string> };
@@ -188,18 +185,7 @@ const pageGather = (leftOut: readonly string[]): GatherOptions => ({ scope: ".",
 export function folderTotals(listings: readonly Listing[], leftOut: readonly string[]): Map<string, number> | null {
   if (listings.some((l) => l.entries === null)) return null;
   const gather = pageGather(leftOut);
-  const seen = new Set<string>();
-  const totals = new Map<string, number>();
-  for (const l of listings) {
-    const plan = planCommit(l.entries!, gather);
-    for (const oid of plan.fetch.keys()) {
-      if (seen.has(oid)) continue;
-      seen.add(oid);
-      const top = folderOf(plan.names.get(oid) ?? "");
-      totals.set(top, (totals.get(top) ?? 0) + 1);
-    }
-  }
-  return totals;
+  return fetchesByFolder(listings.map((l) => planCommit(l.entries!, gather)));
 }
 
 /** The repository, the first history page and the tree, for each commit; the identity walk may take more. */

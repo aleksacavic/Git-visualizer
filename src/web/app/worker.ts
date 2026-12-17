@@ -29,6 +29,7 @@ async function run(job: ScanJob): Promise<void> {
       fetch: (url, init) => fetch(url, init),
       onProgress: (side, progress) => self.postMessage({ kind: "progress", side, sides, progress }),
       onFile: (side, file) => self.postMessage({ kind: "file", side, file }),
+      onPlan: (totals) => self.postMessage({ kind: "plan", folders: [...totals] }),
     });
     const results: ScanResult[] = scanned.map(({ snapshot, meta }) => ({ json: encoder.encode(JSON.stringify(snapshot)).buffer as ArrayBuffer, meta }));
     self.postMessage({ kind: "done", results }, results.map((r) => r.json));

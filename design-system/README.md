@@ -172,14 +172,15 @@ Since D-28 the Scanning screen has:
 - **the feed by folder** (`.app-feed`): rows between hairlines (`.app-feed-group`), each a full-width button
   (`.app-feed-toggle`, at least `--target-min` tall, the soft focus ring, the hover layer) holding a small caret in
   `--text-quiet` that turns down when open (`.app-feed-caret`), the folder's name in `--type-small-strong`
-  (`.app-feed-name`; quiet when left out), "done of total" in tabular figures and `--text-quiet` (`.app-feed-count`),
+  (`.app-feed-name`; quiet when left out), "done of total" in tabular figures and `--text-quiet` (`.app-feed-count`; "N so far" while the total is unknown),
   and the state: the report's badges for fetching (`.badge-info`), done (`.badge-ok`) and failed (`.badge-fail`), quiet
   text for waiting and left out. An open row lists its files (`.app-feed-files`) in the code type, two aligned columns
-  (the state word, the path), scrolling past `--feed-max-height` so the rows below stay in view, then "and N more"
+  (the state word, the path; the word is fetching, done, skipped, or interrupted once a scan failed, all quiet), scrolling past `--feed-max-height` so the rows below stay in view, then "and N more"
   (`.app-feed-more`, quiet);
 - **the progress bar** (`.app-bar`, a `<progress>`): the report's TypeScript-share bar, through the website's
   `--scan-bar-height` (`--layout-share-bar`), `--scan-bar-track` (`--data-track`), `--scan-bar-fill`
-  (`--data-series-1`) and `--scan-bar-radius` (`--radius-pill`); no value while a phase isn't counted;
+  (`--data-series-1`) and `--scan-bar-radius` (`--radius-pill`); no value while a phase isn't counted, and empty and
+  still, not moving, once a scan failed in such a phase (Codex review 6 round 2, BR-15);
 - **the countdown** (`.app-countdown`): `--type-small-strong`, tabular figures, `--text-quiet`; with under a minute left
   it says so in words and takes the warning badge's look through `--countdown-near-background` (`--warn-quiet`) and
   `--countdown-near-label` (`--warn`), never the colour alone;
