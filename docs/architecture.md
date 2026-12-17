@@ -985,6 +985,8 @@ direction-control characters) move to `src/core/report`. They are used by both t
     but `#map`): its static map takes the window's width and is never taller than the screen under the top bar
     (`max-height`; the drawing keeps its shape, centred). The goldens were re-recorded on purpose; a script checked that
     only each page's `<style>` block and its CSP style hash changed, and that the hash matches the new block.
+- **The top bar runs the full width (D-31, the owner's yes).** `.top-bar-inner` has no maximum width: the mark sits
+  at the gutter, in line with the map card; the footer and reading sections keep the page's width.
 - **Inside the app (step E):** once the app hands its theme over (its first `theme` message), the viewer marks its page
   `data-embedded` and hides its own logo and theme switch, which the app's bar already shows; its tabs and search stay.
   The sample page (`/sample/`, step E) hands its theme over the same way.

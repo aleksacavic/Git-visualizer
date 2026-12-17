@@ -74,6 +74,9 @@ describe.skipIf(skipBrowser("the map on the whole screen (D-31)"))("the map on t
       for (const part of [".map-tools", ".map-legend", "svg.map-svg"]) expect((await rect(f, part)).width, part).toBeGreaterThan(full - 2 * CARD_PAD - 2);
       expect((await rect(f, "#map .section-head h2")).left).toBeCloseTo(GUTTER, 0); // the heading starts where the map does
       expect((await rect(f, "#map .lead")).width).toBeLessThanOrEqual(720); // its text keeps a readable line
+      // The top bar runs the window's width too, so the logo lines up with the map (D-31, the owner's "yes").
+      expect((await rect(f, ".top-bar-inner")).width).toBeGreaterThan(w.w - 2);
+      expect((await rect(f, ".top-bar .mark, .top-bar svg")).left).toBeCloseTo(GUTTER, 0);
 
       // A layer view takes the same width.
       await f.click('svg.map-svg [data-tier="supabase"] .map-tier');
@@ -161,6 +164,7 @@ describe.skipIf(skipBrowser("the map on the whole screen (D-31)"))("the map on t
     const w = await page.evaluate(() => ({ w: (globalThis as any).document.documentElement.clientWidth, h: (globalThis as any).innerHeight, scroll: (globalThis as any).document.documentElement.scrollWidth }));
     expect(w.scroll).toBeLessThanOrEqual(w.w);
     expect((await at("#map .map-card")).width).toBeGreaterThan(w.w - 2 * GUTTER - 2);
+    expect((await at(".top-bar-inner")).width).toBeGreaterThan(w.w - 2); // the bar lines up with the map
     expect((await at("#map .map-svg")).height).toBeLessThanOrEqual(w.h - TOP_BAR); // it fits on the screen
     for (const q of ["#attention", "#supabase", ".hero"]) {
       const r = await at(q);

@@ -490,3 +490,11 @@ Consequence (`docs/architecture.md` §7 "The map on the whole screen", `design-s
 - The command line's `report.html` shares the width: its static map takes the window's width and is never taller than
   the screen. Its goldens changed in their stylesheet and CSP style hash only (D-22's "unchanged" no longer holds for
   the report's CSS).
+
+Asked afterwards whether the top bar should run the full width too, so that it lines up with the map, the owner, in
+the session chat:
+
+> "I guess, yeah, I mean, yes, why not? What do you think?"
+
+Consequence: the report's and the viewer's top bar is the window's width less the gutter, the mark at the map's left
+edge; the footer and the reading sections keep their width.
