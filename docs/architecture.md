@@ -637,13 +637,14 @@ CSP (§9). One public repository (UnderGit's own), no token.
   2% and 2 for retries, as the scan reserves them, Codex BR-8, plus 3 a commit), time at 12 a second, and whether it fits what GitHub said is left this hour (with the
   reset time when it doesn't). Without a token, a plan over the 40 anonymous requests says to add a token or untick
   more. None when the listing was cut short.
-- **The time limit:** a select with 5, 10, 20 and 30 minutes, 10 unless changed, kept in the page only. The job's own
+- **The time limit:** 5, 10, 20 and 30 minutes, 10 unless changed, kept in the page only (a switch since D-28, below). The job's own
   limit is each commit's limit plus two minutes (`jobTimeMs` in `scan-protocol.ts`). A scan that runs out of time says
   how long it had and suggests a longer limit or unticking folders (`messages.ts`).
-- **The live feed** (`feed.ts`, drawn by `ui/feed.ts`, in Scanning): the phase ("Commit 2 of 2. Fetching files"), the
-  files done of the total with the size and how many are shared with the first commit, the time against the limit, and
-  the last 50 files, each marked fetching, done or skipped. It is drawn at most once every 250 ms however fast the
-  worker reports. The list follows its newest line unless the visitor has scrolled up to read. **File paths now go
+- **The live feed** (`feed.ts`, drawn by `ui/feed.ts`, in Scanning; grouped by folder since D-28, below): the phase
+  ("Commit 2 of 2. Fetching files"), the files done of the total with the size and how many are shared with the first
+  commit, the time against the limit, and the last 50 files, each marked fetching, done or skipped. It is drawn at most
+  once every 250 ms however fast the worker reports. The list follows its newest line unless the visitor has scrolled
+  up to read. **File paths now go
   from the worker to the page** (the `file` message); they are the visitor's own repository's names and are set only
   as text (`el`, `textContent`), never as markup, like every other repository text (AR-11). They aren't stored, logged
   or reported.
@@ -655,7 +656,8 @@ CSP (§9). One public repository (UnderGit's own), no token.
   ("Left out: before X; after Y.") are shown only when the app has both, from its saved scans.
 - **Tests:** `test/folder-picker.test.ts` (the folder list, union and cut listing; `leftOutOf` and the limit of 10;
   the warnings; the estimate's distinct blobs, union, budgets, allowance and token; the page's tree read in one
-  request, two when cut; the feed's 50 lines, its pace and its lines; `jobTimeMs`; the time-limit message);
+  request, two when cut; `jobTimeMs`; the time-limit message; the feed's own tests moved to
+  `test/scan-feed.test.ts` with D-28);
   `test/app-folders.test.ts` in Chromium (the folders listed with one tree request; the estimate following the boxes;
   the warning; the token note; the time-limit choices; a ticked folder's box beside its own name; the feed while files
   are held, a hostile file name shown as text and never as an element; at most 50 lines; the left-out folder absent
@@ -663,6 +665,59 @@ CSP (§9). One public repository (UnderGit's own), no token.
   scans from this screen.
 - **Untested here:** real GitHub's pacing and secondary limits at 12 a second, the time estimates on a real
   connection, a real truncated tree for the folder screen, and browsers other than Chromium.
+
+**As built for D-28 (2026-12-17): the scan screen by folder, the progress bar, the countdown and the time-limit
+switch.** Replaces D-24's list of the last 50 files and its select.
+
+- **The feed by folder** (`feed.ts`, the model; `ui/feed.ts`, the drawing; `ui/scan-screen.ts`, the Scanning section).
+  One row per top folder, in the folder screen's order (`choosing.list.folders`: the union of the commits' top folders,
+  sorted; the page has no other verified order), then one for the files at the top level ("Files at the top level");
+  a folder the feed meets that the list didn't name is added after them, sorted. Each row is a disclosure button
+  (`aria-expanded`, `aria-controls`) with the folder's name, "done of total" and its state: waiting, fetching, done,
+  failed (only after a failed scan, for what was unfinished) or left out. The total is what the scan's own read plan
+  fetches in that folder (`folderTotals` in `folders.ts`: `planCommit` with the scan's gather options, each blob once
+  across the commits, under the path the worker names it by), or what the feed has seen when the listing was cut short.
+  Rows start closed; opening one shows that folder's files with their state, newest first, at most `FOLDER_LINES` (50),
+  then "and N more"; folders inside it are paths. Which rows are open is kept in the model, so it survives every
+  drawing; rows are changed in place and never rebuilt, so a focused button keeps the focus. Drawing stays at most once
+  every 250 ms. Paths are set only as text.
+- **The progress bar** (`#scan-bar`, a `<progress>` named "Scan progress"): while files are fetched, `value` and `max`
+  are the current commit's files done and total, and `aria-valuetext` is "812 of 2,804 files · 12.4 MB of 38.0 MB";
+  in the other phases it has no value (indeterminate) and its value text is the phase. Drawn as the report's
+  TypeScript-share bar (`--scan-bar-*` in `web.css`).
+- **The countdown** (`#countdown`, `role="timer"`): "Time left: 9:12 of 10:00", m:ss rounded up, counting down once a
+  second. It counts each commit's own active time, as the worker's clock does (`github/client.ts` pauses a commit's
+  clock while the other works): the time between reports goes to the commit whose report came last, so a comparison's
+  opening, pauses and second commit are counted right ("Time left for commit 2 of 2: …"; Codex review 6, BR-9). Under
+  a minute (`NEAR_END_MS`) it adds "· under a minute" and takes the warning tone (`--countdown-near-*`), so the colour
+  is never alone. It stops when a scan fails.
+- **A failed scan** (not one stopped) leaves the feed on screen under the Pick screen's message, frozen, without Stop;
+  choosing folders again or a new lookup clears it. A stopped scan's feed goes, as before.
+- **The time limit** (`ui/time-picker.ts`): four radio buttons (one name, in `role="radiogroup"` labelled "Time
+  limit"), each inside a label drawn as an option of the theme switch (`.app-segmented`, `.app-segment`, the
+  `--segmented-*` tokens; the radio itself invisible over its label). The browser gives it Tab, the arrow keys and the
+  screen reader's position; there is no pop-up. The line explaining the limit stays below.
+- **The repository is bound to the folders** (Codex review 6, BR-5): the folder screen's state (`Choosing`) carries
+  the repository's GitHub id, owner and name. Find commits clears it and hides the folder screen with its Start
+  button before it looks; choosing the same commits again reuses the list only for the same repository; and the scan
+  starts only if the repository on screen is the one the folders were chosen for.
+- **The folder list in one pass** (Codex review 6, BR-6): `folderList` adds each file to its top folder and its
+  sub-folder in one pass, then sorts (it walked every file again for every folder). The page's tree read refuses a
+  listing with more entries than the scan's own limit (20,000, `tooManyEntries` in `github/tree.ts`), as the scan
+  would, before building anything.
+- **Tests:** `test/scan-feed.test.ts` (rows in order with done of total and state; closed by default; opening a row and
+  keeping it open across drawings; 50 lines and "N more"; a cut listing; failed; text only; the bar's values; the
+  countdown with a fake clock, near the end, a comparison's two clocks (BR-9), stopped on failure; the pace);
+  `test/folder-list-scale.test.ts` (10,000 top folders in one pass, by a count of map iterations and a time bound; the
+  tree limit; BR-6); `test/app-folders.test.ts` in Chromium (the switch's choices, the arrow keys and its look against
+  the theme switch; the rows, their order, counts and states; opening `src/` from the keyboard, a hostile name as text,
+  the focus kept across drawings, 50 lines and "and N more", closing with Space; the bar's value, max and value text;
+  the countdown, and under a minute with Playwright's clock, in the warning badge's colour; and BR-5: a fork sharing
+  the commit, where Find commits hides the old folders and their Start button, a scripted click starts nothing, and
+  the fork's own tree is read afresh; then a failed scan's feed, left on screen with a folder failed and no Stop, and
+  cleared by choosing folders again).
+- **Untested here:** screen readers themselves (the roles and states are checked, not how a reader speaks them), and
+  browsers other than Chromium (the bar's `::-moz-progress-bar` rule is for Firefox).
 
 ## 7. The report: the viewer (`/viewer/`)
 

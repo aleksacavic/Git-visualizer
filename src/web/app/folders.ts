@@ -11,7 +11,7 @@ import { Client, REAL_CLOCK, type FetchLike, type Rate } from "./github/client.t
 import { GitHubError } from "./github/errors.ts";
 import { LIMITS } from "./github/limits.ts";
 import { ownFetches, planCommit, withRetries } from "./github/plan.ts";
-import { isObject, type TreeEntry } from "./github/tree.ts";
+import { isObject, tooManyEntries, type TreeEntry } from "./github/tree.ts";
 
 export { LEFT_OUT_MAX };
 
@@ -30,6 +30,8 @@ export async function readListing(o: ReadOptions): Promise<Listing> {
   const base = `/repos/${o.owner}/${o.repo}/git/trees/${o.commit}`;
   const j = await client.json(`${base}?recursive=1`, LIMITS.metadataBytes);
   if (!isObject(j) || !Array.isArray(j["tree"])) throw unexpected();
+  // The scan refuses a tree this large (github/tree.ts); the page refuses it before building anything (Codex BR-6).
+  if (j["tree"].length > LIMITS.treeEntries) throw tooManyEntries(LIMITS.treeEntries);
   if (j["truncated"] === true) {
     const top = await client.json(base, LIMITS.metadataBytes);
     if (!isObject(top) || !Array.isArray(top["tree"])) throw unexpected();
@@ -68,7 +70,21 @@ export type FolderList = { folders: Folder[]; rootFiles: number | null; rootByte
 
 const regular = (e: TreeEntry) => e.type === "blob" && e.mode !== "120000";
 
-/** The top folders and, under each, its sub-folders; for a comparison the union of both commits (a path counted once). */
+/** A path's top folder ("src/"), or "" for a file at the top level: the live feed's rows (D-28) and the folder list's. */
+export function folderOf(path: string): string {
+  const cut = path.indexOf("/");
+  return cut === -1 ? "" : path.slice(0, cut + 1);
+}
+
+/** A folder's running totals while the list is built. */
+type Tally = { files: number; bytes: number; migrations: boolean; packageJson: boolean; tsconfig: boolean; code: boolean; config: boolean; subs: Set<string> };
+const tally = (): Tally => ({ files: 0, bytes: 0, migrations: false, packageJson: false, tsconfig: false, code: false, config: false, subs: new Set() });
+
+/**
+ * The top folders and, under each, its sub-folders; for a comparison the union of both commits (a path counted once).
+ * One pass over the files, each adding to its top folder and its sub-folder (Codex BR-6: it runs on the page, so it
+ * must not walk every file again for every folder); then the folders are sorted.
+ */
 export function folderList(listings: readonly Listing[]): FolderList {
   if (listings.some((l) => l.entries === null)) {
     const tops = [...new Set(listings.flatMap((l) => l.topFolders))].sort();
@@ -76,26 +92,50 @@ export function folderList(listings: readonly Listing[]): FolderList {
   }
   const files = new Map<string, number>();
   for (const l of listings) for (const e of l.entries!) if (regular(e) && !e.path.startsWith(OUTPUT_DIR + "/")) files.set(e.path, e.size ?? 0);
-  const under = (prefix: string) => [...files].filter(([p]) => p.startsWith(prefix));
-  const make = (path: string, depth: number): Folder => {
-    const inside = under(path);
-    const paths = inside.map(([p]) => p);
-    const name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
-    const holds = {
-      migrations: paths.some((p) => MIGRATION_PATH.test(p)),
-      packageJson: paths.some((p) => name(p) === "package.json"),
-      tsconfig: paths.some((p) => /^(tsconfig|jsconfig)(\..+)?\.json$/.test(name(p))),
+  const folders = new Map<string, Tally>();
+  const at = (path: string) => folders.get(path) ?? folders.set(path, tally()).get(path)!;
+  let rootFiles = 0;
+  let rootBytes = 0;
+  for (const [path, size] of files) {
+    const top = folderOf(path);
+    if (top === "") {
+      rootFiles++;
+      rootBytes += size;
+      continue;
+    }
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const facts = {
+      migrations: MIGRATION_PATH.test(path),
+      packageJson: name === "package.json",
+      tsconfig: /^(tsconfig|jsconfig)(\..+)?\.json$/.test(name),
+      code: CODE_LANGS.has(languageOf(path)),
+      config: categoryOf(path, null) === "config",
     };
-    const note: Note = holds.migrations ? "migrations"
-      : paths.some((p) => CODE_LANGS.has(languageOf(p))) ? "code"
-      : paths.some((p) => categoryOf(p, null) === "config") ? "config"
-      : "not analysed: only counted";
-    const subs = depth === 0 ? [...new Set(paths.map((p) => p.slice(path.length)).filter((r) => r.includes("/")).map((r) => path + r.slice(0, r.indexOf("/") + 1)))].sort() : [];
-    return { path, files: inside.length, bytes: inside.reduce((n, [, s]) => n + s, 0), note, holds, children: subs.map((s) => make(s, depth + 1)) };
+    const rest = path.slice(top.length);
+    const sub = rest.includes("/") ? top + rest.slice(0, rest.indexOf("/") + 1) : null;
+    for (const f of sub === null ? [top] : [top, sub]) {
+      const t = at(f);
+      t.files++;
+      t.bytes += size;
+      t.migrations ||= facts.migrations;
+      t.packageJson ||= facts.packageJson;
+      t.tsconfig ||= facts.tsconfig;
+      t.code ||= facts.code;
+      t.config ||= facts.config;
+    }
+    if (sub !== null) at(top).subs.add(sub);
+  }
+  const make = (path: string, children: Folder[]): Folder => {
+    const t = folders.get(path)!;
+    const holds = { migrations: t.migrations, packageJson: t.packageJson, tsconfig: t.tsconfig };
+    const note: Note = t.migrations ? "migrations" : t.code ? "code" : t.config ? "config" : "not analysed: only counted";
+    return { path, files: t.files, bytes: t.bytes, note, holds, children };
   };
-  const tops = [...new Set([...files.keys()].filter((p) => p.includes("/")).map((p) => p.slice(0, p.indexOf("/") + 1)))].sort();
-  const root = [...files].filter(([p]) => !p.includes("/"));
-  return { folders: tops.map((t) => make(t, 0)), rootFiles: root.length, rootBytes: root.reduce((n, [, s]) => n + s, 0), sizesKnown: true };
+  const tops = [...folders.keys()].filter((p) => folderOf(p) === p).sort();
+  return {
+    folders: tops.map((top) => make(top, [...folders.get(top)!.subs].sort().map((s) => make(s, [])))),
+    rootFiles, rootBytes, sizesKnown: true,
+  };
 }
 
 /** The unticked folders as the scan's `leftOut`: a folder under another unticked one is covered by it; sorted. */
@@ -138,13 +178,37 @@ export type Estimate = {
   needsToken: boolean;
 };
 
+/** The scan's gather options for a whole-repository scan with these folders left out, as the app's worker has them. */
+const pageGather = (leftOut: readonly string[]): GatherOptions => ({ scope: ".", excludePrefixes: [OUTPUT_DIR + "/"], leftOut: [...leftOut], ...GATHER_DEFAULTS });
+
+/**
+ * The files the scan will fetch in each top folder ("" for the top level), by the scan's own read plan: each blob once
+ * across the commits, under the path it is fetched by, as the live feed names it (D-28). Null when the listing was cut.
+ */
+export function folderTotals(listings: readonly Listing[], leftOut: readonly string[]): Map<string, number> | null {
+  if (listings.some((l) => l.entries === null)) return null;
+  const gather = pageGather(leftOut);
+  const seen = new Set<string>();
+  const totals = new Map<string, number>();
+  for (const l of listings) {
+    const plan = planCommit(l.entries!, gather);
+    for (const oid of plan.fetch.keys()) {
+      if (seen.has(oid)) continue;
+      seen.add(oid);
+      const top = folderOf(plan.names.get(oid) ?? "");
+      totals.set(top, (totals.get(top) ?? 0) + 1);
+    }
+  }
+  return totals;
+}
+
 /** The repository, the first history page and the tree, for each commit; the identity walk may take more. */
 const PER_COMMIT = 3;
 
 /** What the scan will fetch with these folders left out, by the scan's own read plan; null when the listing was cut. */
 export function estimate(listings: readonly Listing[], leftOut: readonly string[], token = true): Estimate | null {
   if (listings.some((l) => l.entries === null)) return null;
-  const gather: GatherOptions = { scope: ".", excludePrefixes: [OUTPUT_DIR + "/"], leftOut: [...leftOut], ...GATHER_DEFAULTS };
+  const gather = pageGather(leftOut);
   const plans = listings.map((l) => planCommit(l.entries!, gather).fetch);
   const union = new Map<string, number>();
   for (const plan of plans) for (const [oid, size] of plan) union.set(oid, size);

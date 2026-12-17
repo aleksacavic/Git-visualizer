@@ -425,6 +425,31 @@ Consequence (`docs/architecture.md` §24.2, §24.12): the design keeps the one-l
 held until it runs out after an unclear end (up to about 6 minutes, browser mode available meanwhile). No strict
 guarantee is built.
 
+## D-28 · The scan screen: the feed by folder, a progress bar, a countdown and a time-limit switch (2026-12-17)
+
+The owner, after a live scan:
+
+> "I'm now looking at I try to scan the repo again. It just goes, it does updates, says checking the history and then fetching files. Uh, but it's not the way okay, I mean, listen, it shows me files and everything and then it lists them up. What I would like maybe just to show me the parent folder, like, let's say scripts, and then it will be showing counter within that. Like collapsed. And when I expand, it will show that folder expanded, not like this. Now it's showing like everything at once. Log that in, and as well, add some progress bar. That will be nice. And as well, add a minute counter. Like counting backwards. That will be nice. And when I was selecting what is the minute limit, that pop-up menu is bad. Is like some basic HTML which doesn't even have a color. So fix that one. Like the time limit picker."
+
+Consequence (`docs/architecture.md` §6 "As built for D-28", `design-system/README.md`); this replaces D-24's list of
+the last 50 files:
+- **The live feed by folder.** One row per top folder, in the folder screen's order, then one for the files at the
+  top level. Each row is closed until opened and shows the folder's name, its files done of the total (the total from
+  the scan's own read plan) and a state: waiting, fetching, done, failed or left out. Opening a row (a button, with
+  the keyboard too) shows that folder's files with their state, the newest first, at most 50 and "and N more"; folders
+  inside it show as paths. What is open stays open while the feed redraws, at most four times a second.
+- **A progress bar** for the scan, drawn as the report's TypeScript-share bar: the files done of the total, with the
+  size, while files are fetched; no value (indeterminate) while the history is checked or the files are analysed.
+- **A countdown:** "Time left: 9:12 of 10:00", counting down. In a comparison it counts the commit being scanned, on
+  that commit's own clock (Codex review 6, BR-9). Under a minute left it says "under a minute" and takes the warning
+  tone.
+- **The time limit** is a switch like the theme's in the top bar (5 / 10 / 20 / 30 min, 10 unless changed), made of
+  radio buttons, so it works from the keyboard and with a screen reader; no pop-up. The line explaining it stays.
+- A scan that fails (not one stopped) leaves its feed on screen, with the unfinished folders marked failed.
+- In the same change, from Codex review 6: a new repository lookup clears the folders chosen for the last one, and a
+  scan starts only if its folders were chosen for the repository on screen (BR-5); the folder list is built in one
+  pass, and a listing larger than the scan's tree limit is refused before it is built (BR-6).
+
 ## D-29 · Architecture map: layer views, clickable lines in a side panel, everything clickable (2026-12-17)
 
 The proposal in `docs/DISCUSSION.md` ("Architecture map"): a system map across layers, a layer view inside one, and a

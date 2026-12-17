@@ -1,33 +1,33 @@
 // The app page, /app/ (docs/architecture.md §6): plain TypeScript, no framework. Connect (a GitHub link and an optional
 // token), Pick (a branch or commit and the recent commits: one to scan, two to compare), Folders (untick folders to
-// leave out, the estimate, the time limit; §24.6, D-24), Scanning (the live feed and Stop),
-// the report or comparison in the sandboxed viewer, and the saved scans (open, compare, download, load, delete). The
-// scan runs in a module worker. Text from GitHub, a repository or a file is set only as text, and never goes into the
-// address, the usage report or a log. `/api/me` names the signed-in person; a `not_approved` answer from `/api/*`
-// stops the app with "Your access was removed".
+// leave out, the estimate, the time limit; §24.6, D-24, D-28), Scanning (the live feed by folder, the progress bar, the
+// countdown and Stop), the report or comparison in the sandboxed viewer, and the saved scans (open, compare, download,
+// load, delete). The scan runs in a module worker. Text from GitHub, a repository or a file is set only as text, and
+// never goes into the address, the usage report or a log. `/api/me` names the signed-in person; a `not_approved` answer
+// from `/api/*` stops the app with "Your access was removed".
 import { listCommits, type CommitItem, type RepoInfo } from "./commits.ts";
-import { folderList, leftOutOf, readListing, tooManyLeftOut, type Listing } from "./folders.ts";
+import { folderList, folderTotals, leftOutOf, readListing, tooManyLeftOut, type Listing } from "./folders.ts";
 import { GitHubError } from "./github/errors.ts";
-import { timeLimitMs } from "./github/limits.ts";
 import { parseRepoLink } from "./link.ts";
-import { loadSnapshotFile, snapshotFileName, snapshotText } from "./snapshot-file.ts";
+import { loadSnapshotFile } from "./snapshot-file.ts";
 import type { Usage } from "./usage.ts";
 import { getMe, NotApproved, postUsage } from "./ui/api.ts";
 import { $, el, say, short, show, when } from "./ui/dom.ts";
-import { Feed } from "./feed.ts";
 import { describeFailure } from "./messages.ts";
-import { drawFeed } from "./ui/feed.ts";
-import { drawFolders, fillTimeLimits, type Choosing } from "./ui/folder-view.ts";
+import { drawFolders, sameRepo, type ChosenRepo, type Choosing } from "./ui/folder-view.ts";
 import { ReportScreen, type Shown } from "./ui/report.ts";
-import { askWhichToDelete, renderSaved } from "./ui/saved-view.ts";
-import { oldestFirst, previousOf } from "./previous.ts";
+import { askWhichToDelete, downloadSnapshot, renderSaved } from "./ui/saved-view.ts";
+import { oldestFirst, othersOf, previousOf } from "./previous.ts";
 import { SAVED_MAX, SavedScans, type NewScan, type SavedMeta } from "./ui/saved.ts";
 import { ScanRunner } from "./ui/scan-runner.ts";
+import { ScanScreen } from "./ui/scan-screen.ts";
+import { chosenTimeMs, drawTimePicker } from "./ui/time-picker.ts";
 import { TokenKeeper } from "./ui/token.ts";
 
 const REMOVED = "Your access was removed.";
 
 const runner = new ScanRunner();
+const scanScreen = new ScanScreen();
 const screen = new ReportScreen();
 let keeper: TokenKeeper | null = null;
 let saved: SavedScans | null = null;
@@ -102,6 +102,7 @@ async function find(): Promise<void> {
   keeper?.set(tokenBox.value, remember.checked);
   say($("connect-message"), "Looking…");
   repo = null;
+  forgetFolders();
   await loadCommits(link.owner, link.repo, link.ref, $("connect-message"));
 }
 
@@ -157,11 +158,13 @@ function renderCommits(): void {
 async function chooseFolders(): Promise<void> {
   if (!repo || halted || !picked.length) return;
   const { owner, repo: name } = repo;
+  const at = repoOf(repo);
   // Oldest first: the list is newest first.
   const refs = [...picked].sort((a, b) => commits.findIndex((c) => c.sha === b) - commits.findIndex((c) => c.sha === a));
   keeper?.set(tokenBox.value, remember.checked);
   say($("pick-message"), "");
-  if (choosing && choosing.refs.join() === refs.join()) {
+  scanScreen.hide();
+  if (choosing && sameRepo(choosing.repo, at) && choosing.refs.join() === refs.join()) {
     // The same commits again (after a failed or stopped scan): the list and the folders unticked stay as they were.
     show($("pick"), false);
     show($("folders"), true);
@@ -184,7 +187,7 @@ async function chooseFolders(): Promise<void> {
     for (const commit of refs) listings.push(await readListing({ owner, repo: name, commit, token: keeper?.token ?? null, fetch: (u, i) => fetch(u, i), signal: mine.stop.signal }));
     if (reading !== mine || mine.stop.signal.aborted || halted) return;
     reading = null;
-    choosing = { refs, listings, list: folderList(listings), unticked: new Set() };
+    choosing = { repo: at, refs, listings, list: folderList(listings), unticked: new Set() };
     say($("folders-message"), choosing.list.sizesKnown ? "" : "GitHub sent this commit's list of files in parts, so sizes are unknown until the scan reads it in full.");
     renderFolders();
   } catch (e) {
@@ -198,6 +201,16 @@ function renderFolders(): void {
   if (choosing) drawFolders(choosing, Boolean(keeper?.token));
 }
 
+const repoOf = (r: NonNullable<typeof repo>): ChosenRepo => ({ id: r.info.githubRepoId, owner: r.owner, name: r.repo });
+
+/** A new repository lookup: the folders chosen for the last one, and their Start button, go (Codex BR-5). */
+function forgetFolders(): void {
+  stopReading();
+  choosing = null;
+  show($("folders"), false);
+  if (!runner.running) scanScreen.hide();
+}
+
 function leaveFolders(): void {
   stopReading();
   choosing = null;
@@ -207,44 +220,42 @@ function leaveFolders(): void {
 
 // Scan
 
-const SECOND = 1000;
-
 async function scan(): Promise<void> {
   if (!repo || halted || !choosing) return;
   const { owner, repo: name, info } = repo;
+  // The folders were chosen for this repository, or nothing starts (Codex BR-5).
+  if (!sameRepo(choosing.repo, repoOf(repo))) return forgetFolders();
   const { refs } = choosing;
   const leftOut = leftOutOf(choosing.unticked);
   if (tooManyLeftOut(leftOut)) return;
-  const timeMs = timeLimitMs(Number($<HTMLSelectElement>("time-limit").value));
+  const timeMs = chosenTimeMs($("time-limit"));
   keeper?.set(tokenBox.value, remember.checked);
   say($("pick-message"), "");
   show($("folders"), false);
-  show($("scanning"), true);
-  const parts = { phase: $("progress"), totals: $("progress-totals"), list: $("feed") };
-  const feed = new Feed({ schedule: (fn, ms) => void setTimeout(fn, ms), now: () => performance.now(), draw: (v) => drawFeed(v, parts), limitMs: timeMs });
-  drawFeed(feed.view(), parts);
-  const tick = setInterval(() => feed.request(), SECOND);
+  const live = scanScreen.start({ limitMs: timeMs, folders: choosing.list.folders.map((f) => f.path), totals: folderTotals(choosing.listings, leftOut), leftOut });
   const started = performance.now();
   try {
-    const results = await runner.run({ owner, repo: name, refs, token: keeper?.token ?? null, leftOut, timeMs }, (side, sides, p) => feed.progress(side, sides, p), (side, f) => feed.file(side, f));
+    const results = await runner.run({ owner, repo: name, refs, token: keeper?.token ?? null, leftOut, timeMs }, live.progress, live.file);
     report({ kind: results.length > 1 ? "compare" : "scan", errorKind: null, files: sum(results.map((r) => r.snapshot.inventory.length)), bytes: sum(results.map((r) => r.meta.bytes)), ms: performance.now() - started });
     const scans: NewScan[] = results.map((r) => ({ snapshot: r.snapshot, fullName: info.fullName, githubRepoId: r.meta.githubRepoId, commitSha: r.meta.commitSha, commitDate: r.meta.commitDate, repoIdReason: r.meta.repoIdReason, leftOut: r.meta.leftOut, from: "github" }));
     if (halted) return;
     choosing = null;
-    show($("scanning"), false);
+    scanScreen.hide();
     show($("pick"), true);
     if (scans.length === 1) await showReport(scans[0]!);
     else screen.compare(scans[0]!, scans[1]!);
     for (const s of scans) await save(s);
   } catch (e) {
     if (halted) return;
-    show($("scanning"), false);
-    show($("pick"), true);
     const kind = e instanceof GitHubError ? e.kind : "unexpected";
+    // Stopped: the feed goes. Failed: it stays, frozen, showing where the scan had got to.
+    if (kind === "stopped") scanScreen.hide();
+    else scanScreen.fail();
+    show($("pick"), true);
     report({ kind: "failed", errorKind: kind, files: 0, bytes: 0, ms: performance.now() - started });
     if (!$("pick-message").textContent) say($("pick-message"), describeFailure(e, timeMs));
   } finally {
-    clearInterval(tick);
+    scanScreen.end();
   }
 }
 
@@ -260,12 +271,7 @@ async function showReport(s: Shown): Promise<void> {
   const previous = prev ? ((await saved?.snapshot(prev.id)) ?? null) : null;
   if (halted) return;
   show($("home"), false);
-  screen.report(s, previous, others(list, s));
-}
-
-function others(list: SavedMeta[], s: Shown): SavedMeta[] {
-  const repoId = s.snapshot.source.repoId;
-  return list.filter((m) => m.id !== s.id && m.commitSha !== s.commitSha && ((s.githubRepoId !== null && m.githubRepoId === s.githubRepoId) || (repoId !== null && m.repoId === repoId)));
+  screen.report(s, previous, othersOf(list, s));
 }
 
 /**
@@ -309,7 +315,7 @@ async function refreshSaved(): Promise<void> {
     },
     download: async (m) => {
       const snapshot = await saved!.snapshot(m.id);
-      if (snapshot) download({ ...m, snapshot });
+      if (snapshot) downloadSnapshot({ ...m, snapshot });
     },
     remove: async (m) => {
       await saved!.delete(m.id);
@@ -324,14 +330,7 @@ async function refreshSaved(): Promise<void> {
       report({ kind: "compare", errorKind: null, files: sx.inventory.length + sy.inventory.length, bytes: 0, ms: 0 });
     },
   });
-  if (screen.current) screen.setChoices(others(list, screen.current));
-}
-
-function download(s: Shown): void {
-  const url = URL.createObjectURL(new Blob([snapshotText(s.snapshot)], { type: "application/json" }));
-  const a = el("a", { href: url, download: snapshotFileName(s.snapshot.source.repoName, s.commitSha) });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  if (screen.current) screen.setChoices(othersOf(list, screen.current));
 }
 
 async function load(input: HTMLInputElement): Promise<void> {
@@ -353,7 +352,7 @@ screen.onBack = () => {
   screen.close();
   show($("home"), true);
 };
-screen.onDownload = download;
+screen.onDownload = downloadSnapshot;
 screen.onCompareWith = async (cur, other) => {
   const snap = await saved?.snapshot(other.id);
   if (!snap || halted) return;
@@ -371,7 +370,7 @@ $("scan").addEventListener("click", () => void chooseFolders());
 $("compare").addEventListener("click", () => void chooseFolders());
 $("go").addEventListener("click", () => void scan());
 $("folders-back").addEventListener("click", leaveFolders);
-fillTimeLimits($<HTMLSelectElement>("time-limit"));
+drawTimePicker($("time-limit"));
 $("stop").addEventListener("click", () => runner.stop());
 $("load").addEventListener("change", (e) => void load(e.target as HTMLInputElement));
 

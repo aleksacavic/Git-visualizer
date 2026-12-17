@@ -67,6 +67,16 @@
   /* The app's live feed of files, scrolling past this height (D-24) */
   --feed-max-height: var(--layout-feed);
 
+  /* The scan's progress bar, drawn as the report's TypeScript-share bar (D-28) */
+  --scan-bar-height: var(--layout-share-bar);
+  --scan-bar-track: var(--data-track);
+  --scan-bar-fill: var(--data-series-1);
+  --scan-bar-radius: var(--radius-pill);
+
+  /* The scan's countdown with under a minute left: the warning tone, beside the words that say so (D-28) */
+  --countdown-near-background: var(--warn-quiet);
+  --countdown-near-label: var(--warn);
+
   /* A step's number on the landing page: amber on night, as the old "ug" monogram was (D-26) */
   --step-number-size: var(--control-square);
   --step-number-background: var(--brand-ground);

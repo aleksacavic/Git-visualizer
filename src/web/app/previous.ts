@@ -39,3 +39,9 @@ export function oldestFirst<T extends Comparable>(x: T, y: T): [T, T] {
   const at = (v: T) => dateOf({ commitDate: v.commitDate ?? null, scannedAt: v.snapshot.source.scannedAt });
   return at(x) <= at(y) ? [x, y] : [y, x];
 }
+
+/** The other saved scans of the same repository (by GitHub's id, or else by the snapshot's repoId) at another commit: what "Compare with" offers. */
+export function othersOf<T extends SavedLike>(list: T[], s: { id?: number | undefined; githubRepoId: number | null; commitSha: string | null; snapshot: { source: { repoId: string | null } } }): T[] {
+  const repoId = s.snapshot.source.repoId;
+  return list.filter((m) => m.id !== s.id && m.commitSha !== s.commitSha && ((s.githubRepoId !== null && m.githubRepoId === s.githubRepoId) || (repoId !== null && m.repoId === repoId)));
+}
