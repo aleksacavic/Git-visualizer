@@ -828,7 +828,11 @@ Every response gets these headers:
 - The host check, then the path check (`%`, `;`, `\`, `//` refused).
 - On `/app`, `/admin` and `/api`, including the app's own scripts and assets under `/app/`, it checks the Access JWT
   in full:
-  - taken from the `Cf-Access-Jwt-Assertion` header;
+  - taken from the `Cf-Access-Jwt-Assertion` header, or, when Access sends none, from its `CF_Authorization` cookie
+    (that exact name), as PreCon Intelligence does. As built (2026-12-17): the owner's first sign-in on the deployed
+    site reached `/app/` and was refused with a bare 403, which matches a missing header. A token from the cookie gets
+    the same full check. A failed check on `GET /app/` now shows a page with "Sign out" and "Sign in again", not an
+    empty 403;
   - signed by a key from the team's published JWKS, refreshed once on an unknown key;
   - RS256 only;
   - the issuer is exactly `https://<team>.cloudflareaccess.com`;

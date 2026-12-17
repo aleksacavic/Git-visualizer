@@ -18,7 +18,7 @@ import { allowedHosts, type Env } from "./env.ts";
 import { canonicalEmail } from "./email.ts";
 import { BASE_HEADERS, NONE_CSP, SITE_CSP, gatedArea, headersFor, type Rule } from "./headers.ts";
 import { AccessKeys, verifyAccessJwt } from "./jwt.ts";
-import { NOT_APPROVED_PAGE } from "./pages.ts";
+import { NOT_APPROVED_PAGE, NOT_SIGNED_IN_PAGE } from "./pages.ts";
 import { grantState } from "./store.ts";
 
 export type Deps = {
@@ -62,8 +62,13 @@ export function makeMiddleware(d: Deps) {
     const now = new Date((d.now ?? Date.now)());
     if (area === null) return finish(await publicRoute(request, env, path, next, now), path, null, d);
     // 3. The Access token, in full.
-    const v = await verifyAccessJwt(request.headers.get("cf-access-jwt-assertion"), { team: env.ACCESS_TEAM ?? "", aud: env.ACCESS_AUD ?? "", keys: keys(env.ACCESS_TEAM ?? ""), now: d.now });
-    if ("failure" in v) return finish(area === "api" || area === "api-admin" ? json(403, { error: "not_signed_in" }) : empty(403), path, area, d);
+    const v = await verifyAccessJwt(accessToken(request), { team: env.ACCESS_TEAM ?? "", aud: env.ACCESS_AUD ?? "", keys: keys(env.ACCESS_TEAM ?? ""), now: d.now });
+    if ("failure" in v) {
+      if (area === "api" || area === "api-admin") return finish(json(403, { error: "not_signed_in" }), path, area, d);
+      const p = path.toLowerCase();
+      if ((p === "/app" || p === "/app/") && (request.method === "GET" || request.method === "HEAD")) return finish(htmlPage(403, NOT_SIGNED_IN_PAGE), path, area, d, SITE_CSP);
+      return finish(empty(403), path, area, d);
+    }
     const email = canonicalEmail(v.email);
     const owner = !!env.OWNER_EMAIL && email === canonicalEmail(env.OWNER_EMAIL);
     // 4. Owner only: everyone else gets 404.
@@ -104,6 +109,16 @@ export function makeMiddleware(d: Deps) {
     }
     return finish(await next(), path, area, d);
   };
+}
+
+/**
+ * The Access token: the header Access adds, else its `CF_Authorization` cookie (exact name), which Access sets on this
+ * host and which is not always passed on as the header to Pages. Either way the token gets the same full check.
+ */
+function accessToken(request: Request): string | null {
+  const header = request.headers.get("cf-access-jwt-assertion");
+  if (header) return header;
+  return /(?:^|;\s*)CF_Authorization=([^;\s]+)/.exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
 }
 
 async function publicRoute(request: Request, env: Env, path: string, next: () => Promise<Response>, now: Date): Promise<Response> {

@@ -123,8 +123,23 @@ describe("the middleware: the Access token, in full", () => {
   it("lets a valid token through, and refuses a request with no assertion", async () => {
     expect((await s.call("/api/me")).status).toBe(200);
     expect(await (await refused(undefined)).json()).toEqual({ error: "not_signed_in" });
-    expect(await (await refused(undefined, "/app/")).text()).toBe("");
+    expect(await (await refused(undefined, "/app/")).text()).toContain("Sign in again");
+    expect(await (await refused(undefined, "/app/app.js")).text()).toBe("");
     await refused(undefined, "/APP/app.js"); // any letter case is gated
+  });
+
+  it("reads the Access cookie when Access sends no header, checked in full like the header", async () => {
+    const token = await sign(key, claims());
+    const cookie = (c: string) => ({ email: null, headers: { cookie: c } });
+    expect((await s.call("/app/", cookie(`other=1; CF_Authorization=${token}`))).status).toBe(200);
+    expect((await s.call("/api/me", cookie(`CF_Authorization=${token}`))).status).toBe(200);
+    // Only that exact name, and still the full check: a wrong audience in the cookie is refused.
+    expect((await s.call("/api/me", cookie(`XCF_Authorization=${token}`))).status).toBe(403);
+    expect((await s.call("/api/me", cookie(`cf_authorization=${token}`))).status).toBe(403);
+    const wrongAud = await sign(key, { ...claims(), aud: ["someone-else"] });
+    expect((await s.call("/api/me", cookie(`CF_Authorization=${wrongAud}`))).status).toBe(403);
+    // A header, when present, is the one read.
+    expect((await s.call("/api/me", { token: "bad.token.here", headers: { cookie: `CF_Authorization=${token}` } })).status).toBe(403);
   });
 
   it("refuses a wrong audience, a wrong issuer, no email, an expired token and one not yet valid", async () => {
