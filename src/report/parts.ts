@@ -14,7 +14,7 @@ export function factsOf<K extends Fact["kind"]>(s: Snapshot, kind: K): Extract<F
 
 export function topBar(title: string, nav: [string, string][]): Html {
   const links = nav.map(([id, text]) => html`<a href="#${id}">${text}</a>`);
-  return html`<header class="top-bar"><div class="top-bar-inner"><span class="monogram" aria-hidden="true">gv</span><span class="top-title">${title}</span><nav class="top-nav" aria-label="Sections">${links}</nav><div class="segmented" role="group" aria-label="Theme"><button type="button" data-theme-choice="system">Auto</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button></div></div></header>`;
+  return html`<header class="top-bar"><div class="top-bar-inner"><span class="monogram" aria-hidden="true">ug</span><span class="top-title">${title}</span><nav class="top-nav" aria-label="Sections">${links}</nav><div class="segmented" role="group" aria-label="Theme"><button type="button" data-theme-choice="system">Auto</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button></div></div></header>`;
 }
 
 export function section(id: string, title: string, lead: Value, body: Value): Html {
