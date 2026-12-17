@@ -1425,8 +1425,10 @@ than "or later") is intended and who the copyright holder is (`docs/DISCUSSION.m
     binding, or giving the session the permission to; S8's deployment;
   - any later change to the caps (`SERVER_SCANS_PER_PERSON`, `SERVER_SCANS_PER_DAY`) or the billing period's budget
     (`SERVER_CPU_MS_PER_PERIOD`, §24.4);
-  - agreeing that "one at a time" holds for fetching and answering, with a rare, budgeted overlap of two analyses
-    (Codex review 5, round 2, SR-4; recommended: accept; §24.2, §24.12).
+  - agreeing to what "one at a time" can guarantee: one live admission per person; after Stop or a broken
+    connection, a wait of up to about 6 minutes before the next server scan; and, rarely, an older scan's leftover
+    work overlapping a newer one, already budgeted (Codex review 5, rounds 2 and 3, SR-4; recommended: accept; §24.2,
+    §24.12).
 
 ## 15. Response to Codex review 3, round 1
 
@@ -1556,9 +1558,8 @@ address and the Access application stay the same.
 
 ## 24. Server scan mode (proposed, for Codex review)
 
-Status: **proposed, not built; round 3.** Codex review 5, round 1 (`docs/reviews/codex-5/review-1.md`, SR-1 to
-SR-14) and round 2 (`review-2.md`: SR-1, 4, 6, 10, 11 partly resolved; new SR-15 to SR-18) are answered here and in
-`answers-1.md` and `answers-2.md` beside them. Nothing above changes until this is approved; §24.13 lists what each
+Status: **proposed, not built; round 4.** Codex review 5, rounds 1 to 3 (`docs/reviews/codex-5/review-1.md` to
+`review-3.md`: SR-1 to SR-22) are answered here and in `answers-1.md` to `answers-3.md` beside them. Nothing above changes until this is approved; §24.13 lists what each
 built step must then update. The owner's answers to round 1's open questions are D-25.
 
 **Why.** The owner (2026-12-17): "So now can you work on this splitting the code in this server side versus the other
@@ -1630,7 +1631,8 @@ verified. Hiding the option in the app is not the control; the middleware is.
    1. `SERVER_SCAN`: `off`, or `owner` for anyone but the owner: 404 `{"error":"not_found"}`, as for an unknown address;
    2. `POST` only; `Origin` equal to the request's own; `Content-Type: application/json`; `X-UnderGit-App: 1`;
    3. the body read with `readCapped` at 4 KB, and the strict schema (unknown fields refused);
-   4. the lock, the daily caps and the billing period's CPU budget (§24.4), in one D1 batch.
+   4. **one all-or-nothing admission** in D1: the lock, both daily caps and the billing period's CPU budget, all taken
+      or none (§24.4, SR-19).
    It then calls the scanner through a **service binding** (`env.SCANNER.fetch`, `redirect: "error"`) with a body it
    builds itself from the validated fields, never the raw request, plus `notAfter`: the lock's end minus 30 seconds
    (§24.2, SR-4). It holds the token only in that request's memory.
@@ -1644,8 +1646,10 @@ verified. Hiding the option in the app is not the control; the middleware is.
    3. **The identity walk** (`History`, unchanged): up to 20 pages, so `repoId` is the browser's and the command
       line's. The first page gives the commit's tree id and date. A server request is stateless, so the two sides of
       a comparison each walk (at most 40 requests for the pair).
-   4. **The tree** (`readTree`, unchanged): the recursive tree, walked in parts if truncated, every folder rebuilt and
-      checked against the commit's tree id (AR-16). **The server fetches the tree.** The archive carries no git ids
+   4. **The tree** (`readTree`): the recursive tree, walked in parts if truncated, every folder rebuilt and checked
+      against the commit's tree id (AR-16). One change (SR-16): besides the flattened file entries it returns today
+      (unchanged, for the inventory), it returns `rootFolders`, the names of the root tree's own folder entries (mode
+      `40000`), which it already holds and checks when it rebuilds the root, for the folder order of §24.1.2. **The server fetches the tree.** The archive carries no git ids
       and no git modes that matter (a submodule is an empty folder, an LFS file may be its content, an `export-ignore`
       file is missing), so the tree stays the inventory and the read plan, and each archive entry is checked against
       it (AR-2).
@@ -1678,11 +1682,34 @@ page). The order is fixed:
 
 | Line | Schema | Bound | When |
 |---|---|---|---|
-| `folders` | `{kind:"folders", count, hash}`: how many folders the verified tree's folder order has (below), and the first 16 hex characters of SHA-256 over that order. A count and a hash, never a name | 128 bytes | Once, after the tree is checked, before any `progress` that names a folder |
+| `folders` | `{kind:"folders", count, hash}`: how many folders the verified tree's folder order has (§24.1.2), and the first 16 hex characters of SHA-256 over that order's serialisation. A count and a hash, never a name | 128 bytes | Exactly once on success; at most once on failure (none if the scan failed before its tree was verified); always before any `progress` with a non-null `folder` |
 | `progress` | `{kind, phase, done, total, folder}`: `phase` from a closed list (`history`, `tree`, `archive`, `check`, `blobs`, `analysis`); whole numbers; `folder` an index in the folder order of the `folders` line, or null for the whole scan or the root's own files. Never a name or a path | 256 bytes | Zero or more, before `usage` |
-| `usage` | `{kind:"usage", files, bytes, ms, githubRequests, errorKind}`: whole numbers bounded like the usage table; `errorKind` null or from `ERROR_KINDS` | 512 bytes | Exactly once, just before the terminal line, on success and on failure |
-| `done` | `{kind:"done", snapshot, meta}`: `meta` the `GitHubMeta` the browser keeps (`bytes` = every byte received from GitHub, API answers and the compressed archive: the same meaning as in browser mode) | 32 MiB | Terminal, once, last |
-| `failed` | `{kind:"failed", errorKind, limit, resetAt, message}`: `message` one of UnderGit's fixed sentences | 1 KB | Terminal, once, last |
+| `usage` | `{kind:"usage", files, bytes, ms, githubRequests, errorKind}`: whole numbers bounded like the usage table; `errorKind` null, or from `ERROR_KINDS` or `"server-busy"` (below) | 512 bytes | Exactly once, just before the terminal line, on success and on failure, early failures included |
+| `done` | `{kind:"done", snapshot, meta}`: `meta` the `GitHubMeta` the browser keeps (`bytes` = every byte received from GitHub, API answers and the compressed archive: the same meaning as in browser mode) | `MAX_DONE_LINE` = 32 MiB, the whole line in UTF-8 bytes, `\n` included (SR-21) | Terminal, once, last |
+| `failed` | `{kind:"failed", errorKind, limit, resetAt, message}`: `errorKind` from `ERROR_KINDS` or `"server-busy"`; `message` one of UnderGit's fixed sentences | 1 KB | Terminal, once, last |
+
+**The grammar (SR-20)**, which the page and the middleware check line by line:
+
+- success: `folders`, then any `progress`, then `usage` (no error kind), then `done`;
+- failure: optionally `folders` (only if the tree was verified before the failure), then any `progress`, then
+  `usage` (with the error kind), then `failed`. An early failure (a busy isolate, a refused token, a missing
+  repository, a broken identity walk, a tree that fails its check) is just `usage` and `failed`, with its own error
+  kind, and the page shows that kind's message and fallback (§24.8), never `server-unavailable`;
+- `progress` with a non-null `folder` is valid only after `folders`, and its index must be below its `count`;
+- a `done` without an earlier `folders` is invalid.
+
+**The error kinds (SR-20).** `ERROR_KINDS` (`github/errors.ts`) is unchanged, and so is what `/api/usage` accepts from
+the browser. The server's own kinds are a separate closed list, `SERVER_ERROR_KINDS` (`src/web/app/scan-stream.ts`):
+`server-busy` (the isolate or the person's lock is busy), `server-cap`, `server-budget` (refused at admission) and
+`server-unavailable` (anything that isn't a valid answer). Only `server-busy` can appear in a scanner line; the other
+three come from the middleware's refusals or are the page's and the middleware's name for a broken answer. The usage
+table's `error_kind` (no `CHECK`, as today) takes a kind from either list for server rows.
+
+**One limit for the snapshot (SR-21).** The scanner serialises the whole `done` line, and measures it in UTF-8 bytes,
+**before** it writes its `usage` line. If it is over `MAX_DONE_LINE`, it writes `usage` and `failed` with the error
+kind `limit` and `limit` `snapshot-size` instead, so an oversized result is never announced as a success. The page and
+the middleware use the same constant, from the same module. There is no separate snapshot cap. S5b measures the memory
+of serialising a line at the limit (the string and its bytes, briefly together).
 
 - A line over its bound, an unknown `kind`, a line that doesn't parse, a second terminal line, anything after the
   terminal line, or a stream that ends without one: the page discards everything received and shows
@@ -1711,16 +1738,20 @@ page). The order is fixed:
 
 The live feed (§24.8) shows progress per folder, so both sides must mean the same folder by the same number.
 
-- **The folder order** of one commit is derived from its **verified** tree only (`folderOrder(entries, leftOut)`, one
-  platform-free function in `src/web/app/github/`, used by the scan worker and the scanner): the commit's top-level
-  folders (tree entries of mode `40000` at the root), minus those in `leftOut`, sorted by their UTF-8 bytes. Index 0 is
-  the first. A file in a nested folder counts under its top-level folder; the root's own files under `null`; a nested
+- **The folder order** of one commit is derived from its **verified** tree only (`folderOrder(rootFolders, leftOut)`,
+  one platform-free function in `src/web/app/github/`, used by the scan worker and the scanner): the root tree's own
+  folder names as `readTree` returns them in `rootFolders` (§24.1 step 3.4), minus those whose `name/` is in
+  `leftOut`, sorted by their UTF-8 bytes. Index 0 is the first. A root with no folders gives an empty order.
+- **Its serialisation,** for the hash: each name's UTF-8 bytes followed by one NUL byte (a git name can't hold NUL; the
+  tree check refuses one), in order; the hash is SHA-256 over those bytes, as lowercase hex, cut to 16 characters. The
+  empty order hashes the empty string. A file in a nested folder counts under its top-level folder; the root's own files under `null`; a nested
   folder in `leftOut` simply has no files to count; a top-level folder in `leftOut` isn't in the order at all (the page
   shows it as "left out").
 - **Each side has its own order.** In a comparison the two commits can have different folders; each scan reports
   against its own commit's order, never the page's union.
 - **The page binds its names to it.** The page read each commit's tree for the picker (§24.6), so it computes the same
-  order for each side from its own copy, and its count and hash. When the scan's `folders` line arrives, the page
+  order for each side from its own copy (its recursive listing's root entries of type `tree`, or the top-level listing
+  when the recursive one was truncated), and its count and hash. When the scan's `folders` line arrives, the page
   compares: equal, and it maps each index to a name and from there to the union it displays; different (its listing
   was truncated, stale, or GitHub answered differently), and the feed shows the scan's totals only, with no folder
   marks. A truncated picker listing that only had the top level still gives the top-level folders, so the order usually
@@ -1755,27 +1786,44 @@ than the tarball (`redirect: "manual"` and a `3xx` is the `redirect` failure, as
 The scanner's own `fetch` wrapper refuses any other origin before asking, as `Client.get` does today. The scanner has
 no other way out: no bindings, no secrets (§24.5).
 
-**Deadlines and the lease on every wait (SR-4).**
+**Deadlines and the lease (SR-4).**
 
 - **The fetch deadline.** Each scan has one `AbortController` whose signal is passed to every `fetch`, and so also
-  ends every body read in progress. It is aborted by a timer 3 minutes from the start (a timer, not a check between
-  steps), by a cancelled request, or by the first failure. A read loop also checks the time after each chunk.
-- **The lease.** The scanner gets `notAfter` (§24.1 step 2). Before every asynchronous step (each request, each chunk
-  read, each round of the analysis loop) and **before every write of a line**, it compares the clock with `notAfter`;
-  past it, it stops: it starts nothing more, writes nothing more, and ends the stream. Right after the synchronous
-  analysis returns, the first thing it does is that check, so a result whose analysis outlived the lease is dropped,
-  never sent.
+  ends every body read in progress. A timer aborts it 3 minutes from the start; so does the first failure.
+- **The lease.** The scanner gets `notAfter` (§24.1 step 2). A second timer, at `notAfter`, aborts the same
+  controller **and** aborts the answer's stream (its writer is aborted, so a write still pending fails at once rather
+  than completing later). Besides the timers, the scanner compares the clock with `notAfter` before every
+  asynchronous step (each request, each chunk read, each round of the analysis loop), before every line it writes,
+  and first thing after the synchronous analysis returns; past it, it starts nothing more and ends. So, once a scan's
+  lease has passed and it has observed it, it starts no new request and writes no new line, and a request or write
+  already in progress is aborted by the timer.
+- **What the scanner can't control:** bytes it had already handed to the platform before the lease (they may still
+  reach the visitor); a timer that fires late because the isolate was suspended (the next check then stops it); and
+  the synchronous analysis, which no timer interrupts (it is bounded by `cpu_ms`, and its result is dropped by the
+  check after it).
 - **Progress is never waited on.** A `progress` line is written only if the stream has room (`desiredSize > 0`), and
-  dropped otherwise; a slow reader can't hold the scan back. The `folders`, `usage` and terminal lines are awaited, each
-  under the lease.
-- **What this guarantees, and what it doesn't.** The synchronous analysis can't be interrupted by a timer, and CPU time
-  is not elapsed time: an isolate can be suspended mid-analysis. So the design promises: **at most one scan per person
-  is fetching or answering at any moment**, and a scan whose lease has passed never sends a result. It does **not**
-  promise that two analyses of one person can never overlap: in the rare case of an analysis stretched past its lease
-  by suspension, a newer scan can start while it finishes. That overlap costs nothing unbudgeted (both scans reserved
-  their worst-case CPU, §24.4), touches nothing shared (one scan per isolate, no storage), and produces one result at
-  most. This weaker guarantee is put to the owner for agreement (§24.12, §14). S0 measures how far elapsed time runs
-  past CPU time in practice, including a slow reader.
+  dropped otherwise; a slow reader can't hold the scan back. The `folders`, `usage` and terminal lines are awaited,
+  under the lease timer.
+- **The scanner ends its request right after its terminal line.** Nothing runs after it. That is what lets the
+  middleware treat a clean end of the stream as proof that the scan has stopped (§24.4).
+
+**What is guaranteed, and what isn't (SR-4; the owner's to confirm, §24.12).**
+
+- **Guaranteed: one live admission per person.** A person holds at most one unexpired lock, and a new server scan is
+  admitted only when they hold none.
+- **The lock is released early only when the scan has certainly stopped:** at a clean end of the stream (a terminal
+  line, then the end), which the scanner sends only as its last act. After **anything ambiguous** (Stop, a cancelled or
+  broken connection, a binding error, a middleware failure), the lock is **kept until it expires**, because the
+  scanner may still be running: cancellation through the binding is not established (§24.5). The person can't start
+  another server scan until then (at most the lock's life, about 6 minutes); the page says how long, and offers the
+  browser mode meanwhile.
+- **Not guaranteed: that a person's work never overlaps.** Work whose lock was kept still runs until it observes its
+  lease (by then it does no more network work, as above) or until its synchronous analysis returns. Only in a rare
+  case does this outlast the lock: an isolate suspended past the lease, after which a newer scan can be admitted while
+  the older one finishes an analysis (no network) or a fetch whose timer fired late, and drops its result. Every such
+  scan was budgeted at admission (§24.4), shares nothing with the newer one (one scan per isolate, no storage), and
+  produces at most one result. S0 measures how far elapsed time runs past CPU time, and whether cancellation reaches
+  the scanner; if it does reliably, the early release can later include a confirmed cancellation.
 
 ### 24.3 The archive: gzip, tar, and checking each entry
 
@@ -1859,7 +1907,7 @@ it, as step F did for the Cloudflare API):
 | Subrequests | 1,000 per request on Workers Paid as far as known | Usually about 25: repository 1, history up to 20, tree 1, tarball 2. At worst about 450: a truncated tree's 200 parts and 200 blob fallbacks on top. A scan stops itself at 500 requests (`limit`: `requests`) |
 | Start-up | A script must start within about 1 second | The parser is imported when a scan starts, not at the top level; S0 measures the cold start |
 | Script size | 10 MB compressed on Paid | The bundle is about 4.6 MB minified, about 1.2 MB compressed |
-| Response size | No limit that matters | The snapshot is capped at 32 MiB of JSON; over it, `limit` (`snapshot-size`) |
+| Response size | No limit that matters | The whole `done` line is capped at `MAX_DONE_LINE`, 32 MiB of UTF-8 (§24.1.1); over it, `limit` (`snapshot-size`) |
 
 **Measured twice (SR-3, SR-17).**
 
@@ -1896,55 +1944,85 @@ scan in your browser." The scan never returns a partial snapshot.
 - GitHub charges nothing for API calls; its limits only throttle. The `rate-limit` and `secondary-limit` kinds of §5
   apply unchanged.
 
-**The caps (D-25), in D1, no content.** Checked by the middleware, in one D1 batch, before the binding is called:
+**The caps (D-25), in D1, no content.** Four resources are taken at admission: the person's lock, the person's daily
+count, the site's daily count and the billing period's CPU budget.
 
-- **One server scan at a time per person (SR-4).** A table `scan_locks` (`email` primary key, `lock_id`, `until`).
-  - Taken with one conditional upsert that sets a fresh random `lock_id` and `until` = now + the lock's life, and
-    succeeds only if there is no row or the row's `until` has passed (`… ON CONFLICT (email) DO UPDATE … WHERE
-    scan_locks.until < ?now RETURNING lock_id`). The middleware keeps the `lock_id` it got.
-  - Released with `DELETE … WHERE email = ? AND lock_id = ?`: an old request finishing after its lock expired and a
-    newer scan took it deletes nothing.
-  - **The lock's life** is the fetch deadline (3 minutes) plus `cpu_ms` plus one minute: at most 6 minutes with a
-    `cpu_ms` of 2 minutes. The scanner's lease (`notAfter`) ends 30 seconds before it (§24.2), so a scan stops fetching
-    and answering before its lock can pass to a newer one. What that does and doesn't guarantee is stated in §24.2.
-  - **Cleanup is designed to be skipped.** If the release never runs (the client went away, the isolate ended), the
-    lock simply expires; retention deletes expired rows once a day.
-  - A second scan while the lock is held: 429 `{"error":"server_busy"}`. A comparison's two requests are one after
-    the other, so they never collide.
-- **Daily caps** with the existing `counters` table: `server-scan:<email>` at most **10** a day (a comparison counts
-  2), `server-scan-all` at most **200** a day for the site. Over either: 429 `{"error":"server_cap"}`. Settings
-  `SERVER_SCANS_PER_PERSON` (10) and `SERVER_SCANS_PER_DAY` (200), not secrets.
-- **The billing period's CPU budget (SR-1).** The daily caps alone don't bound cost: 200 a day for 30 days is 6,000 scans, and
-  Codex's table shows what that can cost:
+- **The lock (SR-4).** A table `scan_locks` (`email` primary key, `lock_id`, `until`). Its life is the fetch deadline
+  (3 minutes) plus `cpu_ms` plus one minute: at most 6 minutes with a `cpu_ms` of 2 minutes. The scanner's lease
+  (`notAfter`) ends 30 seconds before it. Released with `DELETE … WHERE email = ? AND lock_id = ?` only at a clean end
+  of the stream (§24.2), so an old request can't free a newer lock, and an ambiguous end keeps the lock until it
+  expires. If the release never runs, the lock expires; retention deletes expired rows once a day. A comparison's
+  second request starts only after the first's answer has ended cleanly, so its lock is free.
+- **Daily caps:** `counters` rows `server-scan:<email>`, at most **10** a day (a comparison is two requests, so two),
+  and `server-scan-all`, at most **200** a day for the site. Settings `SERVER_SCANS_PER_PERSON` (10) and
+  `SERVER_SCANS_PER_DAY` (200), not secrets.
+- **The billing period's CPU budget:** below.
 
-  | CPU per scan | 6,000 scans | Overage beyond the included 30 million |
-  |---|---:|---:|
-  | 10 s | 60 million CPU-ms | $0.60 |
-  | 30 s | 180 million | $3.00 |
-  | 120 s (a `cpu_ms` of 2 minutes, every scan using all of it) | 720 million | $13.80 |
+**Admission is all or nothing (SR-19).** In D1 a statement that changes no rows is not an error, so a batch whose
+budget statement finds no room would still commit the lock and the counters written before it. So admission is one
+batch built like the membership batches of §9 (Codex CR-11), where one statement decides and every later one is
+conditional on that decision:
 
-  So the middleware also admits a scan only if it fits a CPU budget for the **billing period**, with
-  **reservations only** (SR-1, round 2):
-  - `SERVER_CPU_MS_PER_PERIOD`, default **15 million CPU-ms**: half the account's included 30 million, leaving the other
-    half for the site's own Functions, the hourly Worker and the owner's other applications on the same account.
-  - **Each scan reserves its worst case,** `cpu_ms` plus 1,000 for the middleware's own share, whether it then
-    succeeds, fails, is refused by a busy isolate or is cancelled (Cloudflare bills them all). Cloudflare ends any
-    request that passes `cpu_ms`, so no admitted scan can use more than it reserved.
-  - **Reservations are never released** within the period. No analytics figure lowers them: a percentile is not an
-    upper bound, and analytics can lag or miss a request still running. The scanner's CPU from GraphQL is shown in the
-    portal for information only (§24.9).
-  - **The period** follows the account's billing cycle, not the calendar month, so that two calendar months can't
-    share one bill: `BILLING_DAY` (1 to 28, read from the account's Billing page in S0) gives the cycle's first day,
-    and the counter's row is `counters` with `day` = that period's first date (`YYYY-MM-DD`, UTC) and `key` =
-    `server-cpu`. Retention keeps that row until 40 days after its period ends.
-  - **Atomic against concurrent admissions:** one conditional upsert, `INSERT … VALUES (?period, 'server-cpu', ?r)
-    ON CONFLICT (day, key) DO UPDATE SET n = n + ?r WHERE n + ?r <= ?budget RETURNING n`, in the same batch as the
-    lock and the daily caps; no row returned means refused with 429 `{"error":"server_budget"}`, and nothing else in
-    the batch is written.
-  - With `cpu_ms` at 60,000, the budget admits 245 scans a period (a comparison is two). If the owner's real use runs
-    into it, the portal says so, and the owner can raise the budget knowing the worst case (each 1 million CPU-ms
-    beyond the included 30 million costs $0.02). Reconciling with analytics can come later, only if S0 finds an
-    authoritative, complete CPU total with a reliable cut-off; it is not part of this design.
+1. **The decision is the lock.** `INSERT INTO scan_locks (email, lock_id, until) SELECT ?email, ?id, ?until WHERE`
+   every prerequisite holds, read from the current rows inside the statement: the person's daily count plus one is at
+   most their cap; the site's daily count plus one is at most its cap; the period's reserved CPU plus this reservation
+   is at most the budget (an absent counter row counting as zero, so the **first** reservation of a period is checked
+   too, SR-1); and, for a scan admitted in the last 10 minutes of a period, the same for the next period (below).
+   `ON CONFLICT (email) DO UPDATE SET lock_id = excluded.lock_id, until = excluded.until WHERE scan_locks.until <
+   ?now` and the same prerequisites. A live lock, or any prerequisite failing, writes nothing.
+2. **Each later statement** (the person's count, the site's count, the period's reservation, and the next period's
+   when it applies) is an upsert whose insert and update branches both require `(SELECT lock_id FROM scan_locks WHERE
+   email = ?email) = ?id`, the fresh random id this request just tried to write, and `changes() = 1` of the statement
+   before it. If the decision wrote nothing, none of them can write.
+3. The batch runs as one transaction in D1, so no other admission runs between the decision and the writes. The
+   middleware reads the decision's `changes` (and `RETURNING lock_id`): no row means refused, and nothing at all was
+   written. It then tells which refusal applies by reading the rows (a live lock: `server_busy`; a daily cap:
+   `server_cap`; the budget: `server_budget`), after the fact, for the message only.
+
+The fake D1 (`node:sqlite`) runs the batch as SQLite does: a statement that changes nothing doesn't roll anything back,
+so the tests would catch a batch that relied on that.
+
+**The billing period's CPU budget (SR-1).** The daily caps alone don't bound cost: 200 a day for 30 days is 6,000
+scans, and Codex's table shows what that can cost:
+
+| CPU per scan | 6,000 scans | Overage beyond the included 30 million |
+|---|---:|---:|
+| 10 s | 60 million CPU-ms | $0.60 |
+| 30 s | 180 million | $3.00 |
+| 120 s (a `cpu_ms` of 2 minutes, every scan using all of it) | 720 million | $13.80 |
+
+So admission also needs room in a CPU budget for the **billing period**, with **reservations only**:
+
+- `SERVER_CPU_MS_PER_PERIOD`, default **15 million CPU-ms**: half the account's included 30 million, leaving the other
+  half for the site's own Functions, the hourly Worker and the owner's other applications on the same account.
+- **What a scan reserves (SR-1, round 3).** Two parts, kept apart because only one is enforced:
+  - **the scanner's CPU, enforced:** `cpu_ms`. Cloudflare ends any scanner request that passes it, so the scanner
+    can't use more than this.
+  - **the middleware's CPU, estimated:** `MIDDLEWARE_CPU_MS`, set at S5b to twice the most the middleware used in any
+    measured case, heavily fragmented answers (a 32 MiB `done` line in 1-byte chunks) and cancellations included,
+    and at least 1,000. Whether Pages Functions honour a CPU ceiling isn't established (S0 checks); until it is, this
+    part is an estimate, not a bound, and is called that.
+  A scan reserves the sum, whether it then succeeds, fails, is refused by a busy isolate or is cancelled (Cloudflare
+  bills them all).
+- **Reservations are never released** within the period. No analytics figure lowers them: a percentile is not an
+  upper bound, and analytics can lag or miss a request still running. The scanner's CPU from GraphQL is shown in the
+  portal for information only (§24.9).
+- **The period** follows the account's billing cycle, not the calendar month: `BILLING_DAY` (1 to 28, read from the
+  account's Billing page in S0) gives the cycle's first day, and the counter's row is `counters` with `day` = that
+  period's first date (`YYYY-MM-DD`, UTC) and `key` = `server-cpu`. Retention keeps it until 40 days after its period
+  ends.
+- **Across a period's end.** A scan admitted near the end can run into the next period, and whether Cloudflare bills its
+  CPU to the period it started or ended in is for S0 to establish. Until then, a scan admitted within the last 10
+  minutes of a period (longer than any lock's life) reserves its full amount in **both** periods, and must fit both.
+- **Zero and small budgets:** a budget of 0, or one smaller than a single reservation, admits nothing, from the first
+  request of a period on (the decision reads an absent row as zero, step 1 above).
+- With `cpu_ms` at 60,000 and the middleware's estimate at 1,000, the budget admits 245 scans a period (a comparison is
+  two). If the owner's real use runs into it, the portal says so, and the owner can raise the budget knowing the worst
+  case (each 1 million CPU-ms beyond the included 30 million costs $0.02).
+- **What the bound is.** The scanner's part of every admitted scan is bounded by Cloudflare; the middleware's part is an
+  estimate. Even if the estimate were wrong tenfold, 245 scans would use 2.5 million CPU-ms of middleware time, well
+  inside the 15 million the budget leaves unused of the included 30 million.
+
 - **Is the $2 limit real?** S0 establishes, from the account's billing settings and Cloudflare's documentation,
   whether a spending limit exists for Workers on this account, what it covers (Workers, Pages Functions, D1) and what
   happens at it. It is an S0 acceptance item: until it is known, the design relies only on the budget above, which
@@ -2023,7 +2101,7 @@ promise** that the browser mode works in that state:
 | Symlinks and links | Never followed or resolved: symlink and hard-link entries are discarded, and the tree, not the archive, says what is a symlink or a submodule |
 | The CPU limit | `cpu_ms` from S0's measurements; the fetch deadline on every wait; caps on content, parsed code and requests; one scan per person and per isolate. Past Cloudflare's limit, the request ends and the page offers the browser |
 | Memory | One scan per isolate; caps measured on the bundled scanner with headroom (S0); the middleware never buffers the snapshot |
-| Two scans for one person (SR-4) | A lock with its own id, released only by its holder; the fetch deadline and the lease checked at every asynchronous step and every write. At most one scan per person fetches or answers at a time; a rare overlap of two analyses is stated and budgeted (§24.2) |
+| Two scans for one person (SR-4) | One live admission per person: a lock with its own id, released only by its holder and only after a clean end; kept until it expires after anything ambiguous. The lease's timer aborts requests and writes in progress; no new request or line after it is observed. Leftover work overlapping a newer scan is possible in rare cases, stated and budgeted (§24.2) |
 | Someone else calling the scanner | No route, no `workers.dev` address, no preview URLs: only the binding. S8 checks the `workers.dev` address answers nothing |
 | Cost | The billing period's CPU budget, worst-case reservations only, never released, inside the included allowance; 10 a day each, 200 a day in all; `SERVER_SCAN` to turn it off at once |
 | A hostile repository's text | As today: the analysis never runs anything; the snapshot goes to the same sandboxed viewer, after the page's full schema check |
@@ -2210,14 +2288,18 @@ feed, built from counts only:
   by a count and a hash (§24.1.2), never a name or a path, so nothing new passes through the server or its logs. If
   the page's order doesn't match the scan's, it shows totals only.
 
-**Stop** aborts the request. The scan's own deadlines and the lock's expiry end the server's side whether or not
-Cloudflare passes the cancellation on (§24.5). The page's own limit is 6 minutes.
+**Stop** aborts the request. The scan's own deadlines and the lease end the server's side whether or not Cloudflare
+passes the cancellation on (§24.5). Because the server can't confirm it stopped, the person's lock is kept until it
+expires (§24.2): the page says "Your stopped server scan is winding down. You can start another in about N minutes,
+or scan in your browser now.", with N from the lock's end, which the middleware returns with `server_busy`. The page's
+own limit is 6 minutes.
 
 **Falling back to the browser.**
 
 | What happened | What the page says | Offered |
 |---|---|---|
-| `server_busy` (429), or `failed` / `server-busy` (the isolate was busy) | "A server scan is still running. Try again in a moment." | Try again, or "Scan in my browser instead" |
+| `server_busy` (429, with the lock's end) | "A server scan of yours is still running or winding down. You can start another in about N minutes." | Try again then, or "Scan in my browser instead" |
+| `failed` / `server-busy` (the isolate was busy) | "The server is busy. Try again in a moment." | Try again, or "Scan in my browser instead" |
 | `server_cap` (429) | "Today's server scans are used up; they come back at midnight UTC." | "Scan in my browser instead" |
 | `server_budget` (429) | "The server's scans for this billing period are used up." | "Scan in my browser instead" |
 | An answer that isn't UnderGit's (a Cloudflare error, the Worker ended for CPU or memory), a stream that breaks the rules of §24.1.1, or `failed` with a server limit (`limit`: `server-content`, `parsed-code`, `server-time`, `snapshot-size`) | "The server couldn't finish this scan." with the reason when known | "Scan in my browser instead", with the browser estimate |
@@ -2226,8 +2308,8 @@ Cloudflare passes the cancellation on (§24.5). The page's own limit is 6 minute
 | The scan worker or viewer can't be loaded (§24.5, SR-7) | "UnderGit's site can't be reached right now. Try again later." | Nothing more |
 
 The fallback is a button, never automatic: the visitor chose the server, and the browser scan may take minutes and use
-their hourly allowance. New error kinds join `ERROR_KINDS`: `server-unavailable`, `server-busy`, `server-cap`,
-`server-budget`.
+their hourly allowance. The server's kinds are `SERVER_ERROR_KINDS` (§24.1.1), kept apart from `ERROR_KINDS`, which
+the browser's `/api/usage` still accepts unchanged.
 
 ### 24.9 Usage and cost
 
@@ -2278,13 +2360,16 @@ are estimates until S0 and S5b measure real scans.
 | Worker requests | 2 (the middleware and the scanner) | 10 million a month: not a constraint |
 | CPU-ms, a small repository (100 files) | about 500 | — |
 | CPU-ms, the owner's repository (2,800 files, ~40 MB) | about 10,000 to 30,000 (decompression, hashing, parsing; measured in S0 and S5b) | — |
-| Reserved per scan in the period's budget, never released | `cpu_ms` + 1,000 (for example 61,000) | The budget is 15 million: half the included 30 million; 245 scans at that reservation |
+| Reserved per scan in the period's budget, never released | `cpu_ms` (enforced) + `MIDDLEWARE_CPU_MS` (estimated), for example 60,000 + 1,000 | The budget is 15 million: half the included 30 million; 245 scans at that reservation |
 | GitHub API requests | about 25, from the token owner's 5,000 an hour | GitHub charges nothing; it only throttles |
 | D1 | 4 to 5 small writes | Far inside D1's included use |
 
-**What this means:** server scans are admitted only while their **worst case** fits 15 million CPU-ms a billing
-period, half of what the $5 already includes, so they can cost nothing beyond the $5 whatever the daily caps allow. Whether the account as a whole
-stays under its spending limit depends also on the owner's other applications; the portal shows the account's month
+**What this means:** server scans are admitted only while their reservations fit 15 million CPU-ms a billing period,
+half of what the $5 already includes. The scanner's share of each reservation is a ceiling Cloudflare enforces; the
+middleware's small share is a measured estimate (§24.4), and the other 15 million of the included allowance is far more
+than any error in it. So server scans shouldn't cost anything beyond the $5, whatever the daily caps allow; that is a
+bound for the scanner and an estimate for the middleware, not a promise for the whole account. Whether the account as
+a whole stays under its spending limit depends also on the owner's other applications; the portal shows the account's month
 and the budget, and `SERVER_CPU_MS_PER_PERIOD` can be lowered at any time.
 
 ### 24.10 Tests
@@ -2376,20 +2461,33 @@ as `test/helpers/fake-cloudflare.ts` does.
   - every row of the response matrix for `/api/scan`; another `Origin`, no `X-UnderGit-App`, another content type, a
     body over 4 KB or without `Content-Length`, unknown fields, a bad token pattern, a short commit id, 11 `leftOut`
     entries: refused before the binding is called;
-  - **the lock (SR-4):** a second scan refused; released at the end, after a failure, after a broken stream; expired
-    after its life; an old request finishing after its lock expired and a newer scan took it: the newer lock stays,
-    and a third scan is refused;
+  - **the lock (SR-4):** a second scan refused (with the lock's end); released after a clean end, a successful one and
+    a `failed` one alike; **kept** after a broken stream, a cancellation, a binding error and a middleware failure,
+    until it expires; an old request finishing after its lock expired and a newer scan took it: the newer lock stays,
+    and a third scan is refused; **the middleware sees a cancellation while the fake scanner deliberately carries on:**
+    the lock is kept, a new request is refused until it expires, and the fake scanner's later requests stop at its
+    lease;
   - **the lease (SR-4)**, in the scanner with a fake clock that advances independently of the work done: an analysis
     that ends after `notAfter` (the clock jumped while it ran, as a suspension would): its result is dropped, no line
     is written after `notAfter`, and the stream ends without `done`; meanwhile a replacement request takes the expired
-    lock and completes; a slow reader: progress lines dropped, never awaited, the terminal line under the lease;
+    lock and completes; a slow reader: progress lines dropped, never awaited, the terminal line under the lease; **an
+    awaited terminal write that crosses `notAfter`:** aborted by the lease timer, not completed afterwards; an
+    in-flight GitHub request at `notAfter`: aborted;
   - the caps: 10 a day each (a comparison counting 2) and 200 in all, including two requests at once for the last
     place;
-  - **the period's budget (SR-1):** the reservation (`cpu_ms` + 1,000) taken for success, failure, a busy isolate and
-    cancellation alike, never released; a reservation that would pass the budget refused with nothing else in the batch
-    written; two admissions at once for the last room (one refused); the billing day's boundary (the last second of a
-    period and the first of the next, with `BILLING_DAY` 1 and 17, across a month's end and a year's end) using the
-    right row; no analytics figure ever changing the counter;
+  - **admission all or nothing (SR-19):** for each refusal on its own (a live lock, the person's cap, the site's cap,
+    the period's budget, the next period's budget near the boundary), all four resources (the lock row, both daily
+    counters and the period's counter) read before and after: unchanged; repeated requests against a held lock using
+    none of the site's count or the budget; simultaneous requests for the last place of each kind (one admitted, the
+    others writing nothing); the fake D1 checked to keep a batch's other writes when one statement changes no rows, as
+    D1 does, so the test can't pass by a rollback D1 wouldn't make;
+  - **the period's budget (SR-1):** the reservation (`cpu_ms` + `MIDDLEWARE_CPU_MS`) taken for success, failure, a busy
+    isolate and cancellation alike, never released; **an empty period** with a budget of 0, of one less than a
+    reservation (both refused, nothing written), of exactly one reservation (admitted once, then refused) and of more;
+    two admissions at once for the last room (one refused); the billing day's boundary (the last second of a period and
+    the first of the next, with `BILLING_DAY` 1 and 17, across a month's end and a year's end) using the right row; a
+    scan admitted in a period's last 10 minutes reserving in both, and refused if either is full; no analytics figure
+    ever changing the counter;
   - a D1 error refusing;
   - **the stream and its usage row (SR-11):** a clean answer: one row, `mode = 'server'`, the right `side`, never the
     token or a name; a snapshot line of 30 MiB passed through without the middleware holding more than 1 KB of it; a
@@ -2398,6 +2496,15 @@ as `test/helpers/fake-cloudflare.ts` does.
     disagrees with its terminal line; no `usage` line; a failed usage write leaving the answer intact; a Function
     ended before `waitUntil` ran (no row, and the caps and budget already taken); an answer from the binding that isn't
     NDJSON;
+  - **the grammar and early failures (SR-20):** through the real scanner entry point, the middleware and the page's
+    reader: a busy isolate, a refused token, a missing repository, a broken identity walk and a tree that fails its
+    check, each as `usage` and `failed` with no `folders`, shown with its own kind and fallback, not
+    `server-unavailable`; a failure after the tree with `folders`; a successful answer without `folders` rejected; a
+    folder index at or past `count` rejected;
+  - **the `done` line's limit (SR-21):** snapshots whose whole line is one byte under, exactly at and one byte over
+    `MAX_DONE_LINE`, with a multi-byte repository name and the longest metadata: under and at are delivered as `done`;
+    over gives `usage` and `failed` (`limit`, `snapshot-size`), never a successful `usage` line; the page and the middleware
+    agreeing on all three;
   - **the portal's unit (SR-18):** a successful server comparison (two requests, two side rows, counted as two scan
     requests and two comparison sides, not as a comparison), a failed second side, and a pair cancelled midway; a
     browser comparison still one `compare` row;
@@ -2407,7 +2514,10 @@ as `test/helpers/fake-cloudflare.ts` does.
   multi-byte character; a malformed line; an unknown kind; `kind` not first; an over-long progress line; two terminal
   lines; a line after the terminal; a stream truncated inside the snapshot; Stop mid-stream: each discards everything
   and shows `server-unavailable` (or `stopped`), and nothing is saved or shown.
-- **Folder progress (SR-16)** (`test/folder-order.test.ts` and the app's tests): `folderOrder` the same from the
+- **Folder progress (SR-16)** (`test/folder-order.test.ts` and the app's tests): **through the real `readTree`** with
+  the fake GitHub, not hand-made entries: `rootFolders` and the order for an ordinary tree, a root with no folders
+  (empty order, the empty hash), a truncated recursive listing walked in parts (the same order), and names that need
+  their UTF-8 bytes to sort; the serialisation's bytes fixed by a test vector; `folderOrder` the same from the
   scanner's verified tree and the page's listing; a comparison whose commits have different top-level folders (each
   side's indexes mapped to the right names in the union); folders in another order between the commits; a picker
   listing that was truncated to the top level (still matching); a page listing that differs from the verified tree
@@ -2442,16 +2552,16 @@ before then, but the middleware refuses every direct request (SR-14, SR-17).
 
 | Step | What | Done when |
 |---|---|---|
-| **S0. The rules, then feasibility** | D-25 recorded (done). `AGENTS.md` "Network" amended: the website's server may reach `api.github.com` and `codeload.github.com`, from the scanner Worker only, for `/api/scan` only. Then live checks on the owner's account (SR-17: platform facts and preliminary numbers only): a throwaway Worker bound to the Pages project (`cpu_ms` honoured through the binding; cold start with the parser; two requests at once; elapsed time against CPU time, with a slow reader; cancellation); **preliminary** memory and CPU of the parser and analysis on synthetic inputs (§24.4 "Measured twice"); **the private archive** with a disposable private repository and disposable token from the owner (§24.5); **what both layers record** (§24.5); **billing**: whether a spending limit exists, what it covers and what happens at it, the billing cycle's first day (`BILLING_DAY`), prices and limits on Cloudflare's pages | Each answer recorded in §24.2, §24.4, §24.5 and §24.9, with starting caps and `cpu_ms`; any that fails changes this design before S1. Logging and cancellation that can't be shown are recorded as open, and keep `SERVER_SCAN` off |
+| **S0. The rules, then feasibility** | D-25 recorded (done). `AGENTS.md` "Network" amended: the website's server may reach `api.github.com` and `codeload.github.com`, from the scanner Worker only, for `/api/scan` only. Then live checks on the owner's account (SR-17: platform facts and preliminary numbers only): a throwaway Worker bound to the Pages project (`cpu_ms` honoured through the binding; cold start with the parser; two requests at once; elapsed time against CPU time, with a slow reader; cancellation); **preliminary** memory and CPU of the parser and analysis on synthetic inputs (§24.4 "Measured twice"); **the private archive** with a disposable private repository and disposable token from the owner (§24.5); **what both layers record** (§24.5); **billing**: whether a spending limit exists, what it covers and what happens at it, the billing cycle's first day (`BILLING_DAY`), **which period an invocation running across the boundary is billed to** (SR-1; the two-period reservation in §24.4 holds whichever it is, and is dropped only if S0 shows it isn't needed), prices and limits on Cloudflare's pages | Each answer recorded in §24.2, §24.4, §24.5 and §24.9, with starting caps and `cpu_ms`; any that fails changes this design before S1. Logging and cancellation that can't be shown are recorded as open, and keep `SERVER_SCAN` off |
 | **S1. Leaving out folders, in the core and the browser** | `leftOut`, `shownAs` and `withheld` in `gather.ts` and `analyse.ts` (every existence consumer audited, SR-15), `configHash`, `collectLimitations`; the page's tree read, the folder list, the estimate; `leftOut` kept beside saved scans and shown. Then, in a commit of its own, the comparison's reason "Different scan options." and the deliberate update of the goldens that hold the old sentence, nothing else (SR-6) | §24.10's core and app tests; every other golden unchanged |
 | **S2. Browser mode** | The pool, the pacing, the new limits, blobs shared across a comparison, both trees first, `folderOrder` and the live feed | §24.10's browser-mode tests; the owner's repository scanned in the browser by the owner (untested here) |
 | **S3. The tar reader** | `src/core/archive/tar.ts` and its tests | Every tar case of §24.10 |
-| **S4. The archive transport** | The redirect, the stream, the deadlines, the checks against the tree, the blob fallback, the server limits, as a second transport of the shared gatherer (no second copy of the plan); the scanner bundle built by `npm run build` | Suite A on all 18 replays and the added cases; suite B on the built bundles (§24.10) |
-| **S5. The scanner Worker and `/api/scan`** | `scanner/` (config with `cpu_ms`, `no_bundle`, no routes, logs off), the lease, the middleware route with `SERVER_SCAN`, `waitUntil` passed in, the binding, the framing reader and held usage line, `0003_scan_mode.sql`, the lock, the caps, the period's budget (reservations only), the server's usage rows with `side` | The endpoint's tests; the console and hosts scan |
-| **S5b. Production acceptance (SR-17)** | The built scanner and the real middleware route deployed as a **controlled staging pair** on the owner's account: a staging scanner with no route, bound to a staging front Worker running the same middleware code, reachable only with a one-time secret header held by the live check, with a scratch D1 and none of production's secrets; every resource case of §24.4 "Measured twice" run against it; then torn down | Each case's peak memory, CPU-ms and wall time recorded in §24.4; the caps and `cpu_ms` final, with a third of the memory free; the bundle's SHA-256 recorded. Until this passes, `SERVER_SCAN` is never above `off` |
+| **S4. The archive transport and the scanner's entry point** | The redirect, the stream, the deadlines, the checks against the tree, the blob fallback, the server limits, as a second transport of the shared gatherer (no second copy of the plan); `readTree`'s `rootFolders` and `folderOrder`; **the scanner's production entry point** (`scanner/index.ts`, `default.fetch`) with its whole wire contract: the request body as the middleware will build it, the lease and its timers, one scan per isolate, the NDJSON grammar, `MAX_DONE_LINE`, `SERVER_ERROR_KINDS`; the scanner bundle built by `npm run build` | Suite A on all 18 replays and the added cases; suite B on the built bundles (§24.10); the scanner-side grammar, lease and limit tests |
+| **S5. The binding and `/api/scan`** | `scanner/wrangler.toml` (`cpu_ms`, `no_bundle`, no routes, logs off); the middleware route with `SERVER_SCAN`, `waitUntil` passed in, the binding call, the framing reader and held usage line, the lock's release rule; `0003_scan_mode.sql`; the all-or-nothing admission (lock, caps, period's budget); the server's usage rows with `side` | The endpoint's tests; the console and hosts scan |
+| **S5b. Production acceptance (SR-17)** | The built scanner and the real middleware route deployed as a **controlled staging pair** on the owner's account: a staging scanner with no route, bound to a staging front Worker running the same middleware code, reachable only with a one-time secret header held by the live check, with a scratch D1 and none of production's secrets; every resource case of §24.4 "Measured twice" run against it, the middleware's own CPU included, with heavily fragmented answers and cancellations (SR-1); then torn down | Each case's peak memory, CPU-ms and wall time recorded in §24.4; the caps, `cpu_ms` and `MIDDLEWARE_CPU_MS` final, with a third of the memory free; the bundle's SHA-256 recorded. Until this passes, `SERVER_SCAN` is never above `off` |
 | **S6. The app and the words** | The token box's two-mode text, the mode choice, the live feed, the stream's validation, the fallbacks, Stop; every privacy statement of §24.13 in the app, the landing page and the privacy page; `design-system/README.md` for the new parts | The app's tests, the privacy-claims test, light, dark and a phone width |
 | **S7. The portal** | Usage by mode, server scan requests and comparison sides apart from completed comparisons (SR-18), the budget, the scanner's Cloudflare numbers for information, the cost estimate | The portal's tests; each number shown or marked unavailable |
-| **S8. Deploy, check, then turn on** | The owner creates the binding and deploys the scanner (or gives the session the permission to); the deployed script's SHA-256 equal to S5b's, and the settings the measured ones; every setting of §24.5 read back on both layers; the `workers.dev` address answers nothing; a live server scan of UnderGit's own repository equal to the browser's; `SERVER_SCAN` set to `owner`, the owner's own scans checked, then `approved` (D-25) | The deployed checks pass and every condition of §24.5 is met; then the phase's independent audit (D-6) |
+| **S8. Deploy, check, then turn on** | In order. **While `off`:** the owner creates the binding and deploys the scanner (or gives the session the permission to); the deployed script's SHA-256 equal to S5b's, and the settings the measured ones; every setting of §24.5 read back on both layers; the `workers.dev` address answers nothing; a direct POST refused. **Then `owner`:** a live server scan of UnderGit's own repository equal to the browser's, and the owner's own scans of their repositories. **Then `approved`** (D-25). Any failed check at any point sets `SERVER_SCAN` back to `off` until it is fixed and the checks from that point are run again | The deployed checks pass and every condition of §24.5 is met; then the phase's independent audit (D-6) |
 
 ### 24.12 The owner's answers (D-25, 2026-12-17)
 
@@ -2466,11 +2576,20 @@ repository and token, and S8's deployment (§14).
    site, one at a time per person (§24.4). The billing period's CPU budget (§24.4, SR-1) is added on top as the cost
    bound; it is a setting the owner can raise or lower.
 
-**To confirm with the owner (round 2, SR-4):** "one at a time per person" can be guaranteed for fetching and answering,
-not for the analysis itself: in a rare case (an isolate suspended mid-analysis past its lease) a person's newer scan
-can start while the older analysis finishes; the older one then sends nothing, and both were already paid for in the
-budget (§24.2). Recommended: accept this. The alternative, a strict guarantee, would need the scan run where it can be
-stopped from outside (a Durable Object or a container), which is more machinery and cost for a rare, harmless case.
+**To confirm with the owner (SR-4, rounds 2 and 3; not answered yet).** What "one server scan at a time per person"
+can actually guarantee (§24.2):
+
+- **Guaranteed:** each person has at most one server scan admitted at a time.
+- **The cost of that:** after Stop or a broken connection, the server can't confirm the old scan has stopped, so the
+  person waits until its lock runs out, up to about 6 minutes, before starting another server scan. The browser mode
+  is available meanwhile.
+- **Not guaranteed:** that an old scan's leftover work never overlaps a newer one. In rare cases (the platform
+  pausing a scan past its time, or Stop not reaching the scanner) the old one can finish a GitHub request already in
+  progress, or its analysis, while a newer scan runs. It then sends nothing more. Both were paid for in the budget
+  when they started, and they share nothing.
+- **Recommended:** accept this. A strict guarantee would need the scan run where it can be stopped from outside (a
+  Durable Object or a container), which is more machinery and cost for a rare case with no effect on results or
+  privacy. Codex review 5, round 3 also recommends accepting it, described this way.
 
 ### 24.13 What changes elsewhere once it is built
 
@@ -2514,7 +2633,9 @@ changed in S6, before `SERVER_SCAN` leaves `off`, and the privacy-claims test (�
 - "Daily counters" gains "and a running total of the computing time reserved for server scans in each billing period
   (a number, nothing about you or your code), kept until 40 days after the period ends";
 - a new bullet: "**While a server scan runs,** a note that you have one running: your email, a random id and an end
-  time, a few minutes ahead. It is deleted when the scan ends or, if that fails, at the next daily clean-up."
+  time, a few minutes ahead. It is deleted when the scan ends normally. After Stop or a broken connection it is kept
+  until that end time, so you can't start another server scan before then. Notes past their end time are deleted at
+  the next daily clean-up."
 
 **The landing page** (`site/pages/landing.html`):
 
