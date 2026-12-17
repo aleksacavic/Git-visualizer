@@ -500,6 +500,8 @@ CSP (§9). One public repository (UnderGit's own), no token.
   only api.github.com, no redirects, the token only in `Authorization`): two requests, the repository and the 30 most
   recent commits of the branch or commit typed in (the default branch first). There is no list of branches: a text box
   takes a branch or a commit. A commit's message (first line, at most 200 characters) and author are shown as text.
+  Each reading has its own `AbortController` (Codex CR-3): "Forget token" (in this tab or another), the app stopping,
+  or a newer reading aborts it, so no request with a forgotten token follows, and a late answer is ignored.
 - **The token box is not in a form,** so no form submission invites a browser's password manager; whether a browser
   still offers to save it is untested. "Forget token" in another tab arrives as a `storage` event on a separate key
   (`undergit-forget:<email>`), and a cleared localStorage counts as forgetting. The remembered token is under
@@ -509,12 +511,22 @@ CSP (§9). One public repository (UnderGit's own), no token.
   GitHub id). A scan of the same repository, commit, scope and settings replaces the older one instead of adding a copy.
   At 50, the question covers the window (also over a report) and lists every saved scan with "Delete this one", or
   "Don't save the new scan". IndexedDB holds two stores (`meta`, `snapshots`), so the list doesn't read every snapshot.
+  The limit and the scan a new one replaces are decided inside the transaction that writes (Codex CR-9): `add` reads
+  the saved scans there, replaces the same scan or the one the visitor chose to delete (if it is still there), and
+  answers `full` without writing when a deletion must be chosen first; the page then asks, and asks again if another
+  tab filled the place meanwhile. So two tabs saving at once can't pass 50 or save the same scan twice.
   "Since the last scan" (`src/web/app/previous.ts`, audit P6-9) is, of the other saved scans of the same repository
   (GitHub's id, else `repoId`) at another commit, the newest one from *before* the shown one: by the commit's committer
   date (kept with each GitHub scan since the audit), else by when it was scanned (a loaded file, or a scan saved
   earlier); two commits of the same second go by scan time. None when every other scan is from later, so an older
   scan opened from the list is never compared backwards from a newer commit. A comparison can be started from two ticked commits, two ticked saved scans, or "Compare with" a saved scan of
-  the same repository while a report is shown.
+  the same repository while a report is shown. Two ticked commits go in the history's order; the two other ways go
+  oldest first by the same date as "since the last scan" (`oldestFirst` in `previous.ts`, Codex CR-5), not by when
+  each was scanned, so a scan of an earlier commit made later is never the comparison's "after".
+- **Access removed while the page is open.** `not_approved` from `/api/*` stops the app for good: the worker, the Pick
+  reading and the viewer, and every operation still under way checks this after each wait and before it shows
+  anything (a report, a comparison, the saved scans, the 50-scan question; Codex CR-4), so none can reappear beneath
+  the notice.
 - **The theme** is handed over both ways: the app sends `{ kind: "theme" }` once a frame has its data and whenever the
   app's switch changes; the viewer's own switch sends it back, and the app applies and remembers it (the sandboxed
   viewer can't). The viewer's protocol gained these two messages.
@@ -529,7 +541,10 @@ CSP (§9). One public repository (UnderGit's own), no token.
   reached, no CSP violation, no token elsewhere); `test/app-storage.test.ts` (the token in memory only, never stored,
   gone with the tab; remembered under the email; "Forget token" across two tabs stopping a running scan; unticking;
   "since the last scan" and "compare with"; download and load, tampered and oversized files refused; the 50-scan
-  question both ways); `test/app-units.test.ts` (the link, the usage body, the file checks, the Pick list, the
+  question both ways; since Codex review 4: "Forget token" between the Pick list's two requests, here and from another
+  tab, with no request after it; both manual comparisons oldest commit first; the limit and the replacement held by
+  two database connections saving at once); `test/app.test.ts` also holds back IndexedDB until after the removal
+  notice and checks no report comes back; `test/app-units.test.ts` (the link, the usage body, the file checks, the Pick list, the
   comparison's reserve, the theme messages, the headers). The design-token test covers `app.css`.
 - **Untested here:** a real GitHub token and private repository through the app (step B's measurement, still waiting on
   the owner), browsers other than Chromium, a real browser's password manager and clipboard prompts, and the deployed
@@ -1046,7 +1061,14 @@ None are in the repository.
 - **Where it is.** The server's logic is platform-free TypeScript in `src/server/`: `middleware.ts` (the order of §9:
   host, path, the Access JWT, owner-only, the D1 check, the response matrix, then the headers), `jwt.ts` (RS256 with
   WebCrypto, the team's JWKS fetched again once on an unknown key, at most once per 10 seconds, so a forged `kid` can't
-  flood it; 60 seconds of leeway on `nbf` and `iat`, none on `exp`), `api.ts` (`/api/me`, `/api/usage`,
+  flood it; since Codex CR-6 the fetched keys are trusted for ten minutes at most, then fetched again before any is
+  accepted, and refused if they can't be (a key the team withdraws stops working within ten minutes); since round 2
+  (CR-6, CR-10) one refresh runs at a time per isolate and every request needing it waits for it (let in or refused
+  together), the held keys stay in use meanwhile, each key set carries the time its own answer was asked for, and only
+  the newest refresh may install its answer, so an older answer arriving last never brings back a withdrawn key (a
+  refresh hung past ten seconds may be replaced); since round 3 (CR-12) the ten minutes run from when the answer was
+  asked for, so an answer arriving after them is refused and not kept, and a set's freshness is checked again just
+  before a key from it is used; 60 seconds of leeway on `nbf` and `iat`, none on `exp`), `api.ts` (`/api/me`, `/api/usage`,
   `POST /request-access`), `store.ts` (every D1 statement), `body.ts` (the capped reader), `headers.ts` (the `_headers`
   parser and the base headers), `pages.ts` (the server's few fixed pages) and `hourly.ts`. `functions/_middleware.ts`
   is the one Pages Function; `worker/index.ts` the hourly Worker; `migrations/0001_init.sql` the D1 schema.
@@ -1135,7 +1157,19 @@ written to Cloudflare in step F; deployment waits on the owner.**
   Cloudflare, where step E saw no Gateway seat). The account's limit can't be read with the
   planned permissions, so it is a setting, `ACCOUNT_SEATS` (50 on the Free plan; not a secret). Missing, the seat data or
   the sign-in list unreadable, or a list holding a rule that isn't one email (it could admit anyone): `seats_unknown`.
-  The approval of a request and its `approved` status are one batch.
+  The seat count uses only a listing shown to be complete (Codex CR-2, both rounds): every user with an `id` and both
+  `access_seat` and `gateway_seat` as booleans (a missing flag isn't read as false), no id or email twice on any
+  page or across pages; every page's `result_info` numbered as asked, with a `count` equal to its length, and the same
+  `per_page`, `total_count` and `total_pages` as the first page, `total_pages` following from the total and the page
+  size, every page but the last full; and the distinct users read adding up to the total. Otherwise `seats_unknown`
+  (fail closed: untested against Cloudflare's real paging, so a shape it doesn't send would refuse every approval). The approval of a request and its `approved` status are one batch, and the grant in it is written
+  only if the request is still pending then (Codex CR-1): a request declined in another tab while the approval read
+  Cloudflare grants nothing, and the approval answers `changed`. Each statement after a batch's first also requires
+  SQLite's `changes() = 1` for the statement before it (CR-11), so a batch that lost to another change leaves the
+  request as it was (tested on SQLite through `node:sqlite`; not yet on D1 itself).
+- **No redirects from Cloudflare (Codex CR-7).** Every Cloudflare API call, read or write, is made with
+  `redirect: "error"`: a redirect is never followed, so the token and a policy body holding approved emails reach no
+  other host; it reads as Cloudflare unreachable (`seats_unknown` for an approval, `failed` for a rewrite).
 - **The rewrite.** PUT of the whole policy (name "UnderGit members", `allow`, include = the owner plus every `active`
   grant, nothing excluded or required), then a read-back compared with D1 read again; up to three more writes, then
   `out-of-step`, left to the hourly run. It answers `in-step`, `out-of-step`, `failed` or `not-configured` (no

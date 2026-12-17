@@ -1,7 +1,9 @@
 // A stand-in for the part of Cloudflare's API the server uses (docs/architecture.md §9, §10 "Functions": "Access and
 // Cloudflare APIs mocked"): the one "UnderGit members" policy (read and PUT whole), the account's Access users (who
 // holds a seat), the GraphQL analytics and the Access audit log. Any other address is refused and recorded, so a test
-// can check that no other policy or application is ever touched. Offline.
+// can check that no other policy or application is ever touched. Users are sent exactly as stored (a missing Gateway
+// flag stays missing), `usersAnswer` can change a page's raw answer, and `beforeRead` can hold a read (Codex CR-1, CR-2).
+// Offline.
 
 export const ACCOUNT = "0123456789abcdef0123456789abcdef";
 export const APP = "aaaaaaaa-1111-2222-3333-444444444444";
@@ -18,7 +20,12 @@ export class FakeCloudflare {
   /** Policies on the UnderGit application besides "UnderGit members" (added by hand in the dashboard). */
   otherPolicies: { id: string; name: string }[] = [];
   /** The account's Access users: who has signed in to any of its applications, and whether they hold a seat. */
+  /** The account's Access users exactly as the API sends them: a missing `gateway_seat` stays missing (Codex CR-2). */
   users: { email: string; access_seat: boolean; gateway_seat?: boolean }[] = [];
+  /** Changes the raw answer of one page of users before it is sent: a field dropped, the paging details missing or wrong (Codex CR-2). */
+  usersAnswer: ((body: Record<string, unknown>, page: number) => unknown) | null = null;
+  /** Runs before a read is answered, and is awaited: a test can make a change elsewhere while the server waits (Codex CR-1). */
+  beforeRead: ((part: Part) => Promise<void>) | null = null;
   readonly failing = new Set<Part>();
   /** Every list written, in order. */
   readonly writes: string[][] = [];
@@ -46,6 +53,7 @@ export class FakeCloudflare {
     if (url.origin !== "https://api.cloudflare.com") return this.refuse(`${method} ${url.href}`);
     if (url.pathname === `${base}/access/apps/${APP}/policies/${POLICY}`) {
       if (method === "GET") {
+        await this.beforeRead?.("policy-read");
         if (this.failing.has("policy-read")) return fail(500);
         return ok({ id: POLICY, name: "UnderGit members", decision: "allow", include: [...this.list.map((email) => ({ email: { email } })), ...this.foreign], exclude: [], require: [] });
       }
@@ -61,16 +69,20 @@ export class FakeCloudflare {
       }
     }
     if (method === "GET" && url.pathname === `${base}/access/apps/${APP}/policies`) {
+      await this.beforeRead?.("policies");
       if (this.failing.has("policies")) return fail(500);
       const all = [{ id: POLICY, name: "UnderGit members", decision: "allow" }, ...this.otherPolicies.map((p) => ({ ...p, decision: "allow" }))];
       return ok(all, { result_info: { page: 1, per_page: 50, count: all.length, total_count: all.length, total_pages: 1 } });
     }
     if (method === "GET" && url.pathname === `${base}/access/users`) {
+      await this.beforeRead?.("users");
       if (this.failing.has("users")) return fail(403);
       const page = Number(url.searchParams.get("page") ?? "1");
       const per = Number(url.searchParams.get("per_page") ?? "25");
-      const slice = this.users.slice((page - 1) * per, page * per).map((u, i) => ({ id: `u${i}`, email: u.email, access_seat: u.access_seat, gateway_seat: u.gateway_seat ?? false }));
-      return ok(slice, { result_info: { page, per_page: per, count: slice.length, total_count: this.users.length, total_pages: Math.max(1, Math.ceil(this.users.length / per)) } });
+      // Each user's id is the user's own, the same on every page and distinct across the account (Codex review 4, round 2).
+      const slice = this.users.slice((page - 1) * per, page * per).map((u, i) => ({ id: `user-${(page - 1) * per + i}`, ...u }));
+      const body = { success: true, errors: [], messages: [], result: slice, result_info: { page, per_page: per, count: slice.length, total_count: this.users.length, total_pages: Math.max(1, Math.ceil(this.users.length / per)) } };
+      return Response.json(this.usersAnswer ? this.usersAnswer(body, page) : body);
     }
     if (method === "GET" && url.pathname === `${base}/access/logs/access_requests`) {
       if (this.failing.has("log")) return fail(403);
@@ -99,6 +111,6 @@ export class FakeCloudflare {
 
   /** Users who hold a seat. */
   seat(...emails: string[]): void {
-    for (const email of emails) this.users.push({ email, access_seat: true });
+    for (const email of emails) this.users.push({ email, access_seat: true, gateway_seat: false });
   }
 }

@@ -38,6 +38,8 @@ export class FakeJwks {
   keys: Key[];
   calls = 0;
   failing = false;
+  /** Holds the answer to a call (numbered from 1) until the promise settles; the keys are those published when it was asked (Codex review 4, round 2). */
+  hold: ((call: number) => Promise<void>) | null = null;
 
   constructor(keys: Key[]) {
     this.keys = keys;
@@ -46,8 +48,11 @@ export class FakeJwks {
   readonly fetch = (async (input: string | URL | Request) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url !== CERTS) throw new Error(`unexpected fetch ${url}`);
-    this.calls++;
-    if (this.failing) return new Response("no", { status: 500 });
-    return Response.json({ keys: this.keys.map((k) => ({ ...k.jwk, kid: k.kid, alg: "RS256", use: "sig" })) });
+    const n = ++this.calls;
+    const failing = this.failing;
+    const body = { keys: this.keys.map((k) => ({ ...k.jwk, kid: k.kid, alg: "RS256", use: "sig" })) };
+    await this.hold?.(n);
+    if (failing) return new Response("no", { status: 500 });
+    return Response.json(body);
   }) as typeof fetch;
 }

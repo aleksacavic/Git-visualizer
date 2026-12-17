@@ -10,7 +10,7 @@ import { scanGitHub, type GitHubError } from "../src/web/app/github.ts";
 import { parseRepoLink } from "../src/web/app/link.ts";
 import { loadSnapshotFile, snapshotFileName, snapshotText, SNAPSHOT_FILE_MAX } from "../src/web/app/snapshot-file.ts";
 import { usageBody, USAGE_MAX } from "../src/web/app/usage.ts";
-import { previousOf, type SavedLike } from "../src/web/app/previous.ts";
+import { oldestFirst, previousOf, type SavedLike } from "../src/web/app/previous.ts";
 import { appHeaders, APP_CSP, WORKER_CSP } from "../src/web/build/app.ts";
 import { FromViewer, ToViewer } from "../src/web/viewer/protocol.ts";
 import { FakeGitHub } from "./helpers/fake-github.ts";
@@ -166,5 +166,20 @@ describe("since the last scan (audit P6-9)", () => {
     expect(previousOf([legacy(c3), legacy(c2), legacy(c1)], legacy(c1))).toBeNull();
     const sameSecond = (x: SavedLike) => ({ ...x, commitDate: "2026-11-01T00:00:00.000Z" }); // commits made in one second
     expect(previousOf([sameSecond(c3), sameSecond(c2), sameSecond(c1)], sameSecond(c2))?.id).toBe(1);
+  });
+});
+
+describe("the order of a comparison (Codex CR-5)", () => {
+  const shown = (sha: string, scannedAt: string, commitDate: string | null | undefined) => ({ commitSha: sha, commitDate, snapshot: { source: { scannedAt } } });
+  it("puts the older state first, by commit date, whatever order the scans were made in; scan time where the date isn't known", () => {
+    const friday = shown("fri", "2026-12-14T09:00:00.000Z", "2026-12-11T17:00:00.000Z"); // scanned first
+    const earlier = shown("thu", "2026-12-14T10:00:00.000Z", "2026-12-10T12:00:00.000Z"); // an earlier commit, scanned second
+    expect(oldestFirst(friday, earlier).map((x) => x.commitSha)).toEqual(["thu", "fri"]);
+    expect(oldestFirst(earlier, friday).map((x) => x.commitSha)).toEqual(["thu", "fri"]);
+    const file = shown("file", "2026-12-10T18:00:00.000Z", null); // a loaded snapshot: its scan time
+    expect(oldestFirst(friday, file).map((x) => x.commitSha)).toEqual(["file", "fri"]);
+    expect(oldestFirst(file, earlier).map((x) => x.commitSha)).toEqual(["thu", "file"]);
+    const sameSecond = shown("same", "2026-12-14T08:00:00.000Z", "2026-12-11T17:00:00.000Z"); // one second, scanned earlier
+    expect(oldestFirst(friday, sameSecond).map((x) => x.commitSha)).toEqual(["same", "fri"]);
   });
 });

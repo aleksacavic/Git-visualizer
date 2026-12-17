@@ -41,8 +41,11 @@ const ANSWER_MAX = 4 * 1024 * 1024;
 async function call(cfg: CfConfig, f: typeof fetch, method: "GET" | "PUT" | "POST", path: string, body?: unknown): Promise<Record<string, unknown>> {
   let res: Response;
   try {
+    // A redirect is refused, never followed (Codex CR-7): the server reaches only the Cloudflare API (§9), and the
+    // token and a policy body holding approved emails go nowhere else. The fetch rejects, so it reads as unreachable.
     res = await f(`${API}${path}`, {
       method,
+      redirect: "error",
       headers: { authorization: `Bearer ${cfg.token}`, "content-type": "application/json", accept: "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -120,27 +123,48 @@ export async function writeSignInList(cfg: CfConfig, f: typeof fetch, emails: st
 
 /**
  * Who holds one of the account's Zero Trust seats now, from the account's Access users (canonical, sorted). A user
- * holds a seat through Access or through Gateway / WARP, counted once (audit P6-3).
+ * holds a seat through Access or through Gateway / WARP, counted once (audit P6-3). Only a listing shown to be
+ * complete counts (Codex review 4, CR-2, both rounds): every user must carry an id and both seat flags; no id and no
+ * email may appear twice, on one page or across pages; every page must carry its paging details, numbered as asked,
+ * with the same page size, total and page count as the first, a count equal to its own length and a page count that
+ * follows from the total and the page size; and the users read must add up to the total. Anything less is an error
+ * (`seats_unknown`), never a smaller count.
  */
 export type Seats = { holding: string[] };
 
 const SEAT_PAGES = 50;
+const SEAT_PER_PAGE = 100;
+const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 export async function readSeats(cfg: CfConfig, f: typeof fetch): Promise<Seats> {
   const holding = new Set<string>();
+  const ids = new Set<string>();
+  const emails = new Set<string>();
+  let paging: { total: number; pages: number; per: number } | null = null;
+  const incomplete = () => new CfError("users listing incomplete");
   for (let page = 1; ; page++) {
-    const j = await call(cfg, f, "GET", `/accounts/${cfg.account}/access/users?page=${page}&per_page=100`);
+    const j = await call(cfg, f, "GET", `/accounts/${cfg.account}/access/users?page=${page}&per_page=${SEAT_PER_PAGE}`);
     if (!Array.isArray(j.result)) throw new CfError("users unreadable");
     for (const u of j.result) {
-      if (!isObject(u) || typeof u.email !== "string" || typeof u.access_seat !== "boolean") throw new CfError("users unreadable");
-      if (u.gateway_seat !== undefined && typeof u.gateway_seat !== "boolean") throw new CfError("users unreadable");
-      if (u.access_seat || u.gateway_seat === true) holding.add(canonicalEmail(u.email));
+      if (!isObject(u) || typeof u.id !== "string" || !u.id || typeof u.email !== "string" || typeof u.access_seat !== "boolean" || typeof u.gateway_seat !== "boolean") throw new CfError("users unreadable");
+      const email = canonicalEmail(u.email);
+      if (ids.has(u.id) || emails.has(email)) throw incomplete();
+      ids.add(u.id);
+      emails.add(email);
+      if (u.access_seat || u.gateway_seat) holding.add(email);
     }
     const info = j.result_info;
-    const pages = isObject(info) && typeof info.total_pages === "number" ? info.total_pages : 1;
-    if (page >= pages) break;
+    if (!isObject(info) || info.page !== page || !whole(info.count) || info.count !== j.result.length) throw incomplete();
+    if (!whole(info.total_count) || !whole(info.total_pages) || !whole(info.per_page) || info.per_page < 1) throw incomplete();
+    if (paging === null) {
+      paging = { total: info.total_count, pages: info.total_pages, per: info.per_page };
+      if (paging.pages !== Math.max(1, Math.ceil(paging.total / paging.per))) throw incomplete();
+    } else if (info.total_count !== paging.total || info.total_pages !== paging.pages || info.per_page !== paging.per) throw incomplete();
+    if (page < paging.pages && j.result.length !== paging.per) throw incomplete();
+    if (page >= paging.pages) break;
     if (page >= SEAT_PAGES) throw new CfError("too many users to read");
   }
+  if (ids.size !== paging.total) throw incomplete();
   return { holding: [...holding].sort() };
 }
 

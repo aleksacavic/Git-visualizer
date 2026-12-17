@@ -12,6 +12,7 @@ import type { Env } from "../src/server/env.ts";
 import { NONE_CSP, SITE_CSP, parseHeaders } from "../src/server/headers.ts";
 import { hourly } from "../src/server/hourly.ts";
 import { makeMiddleware, oddPath } from "../src/server/middleware.ts";
+import { KEYS_MAX_AGE_MS } from "../src/server/jwt.ts";
 import { retention } from "../src/server/store.ts";
 import { FakeD1 } from "./helpers/fake-d1.ts";
 import { AUD, FakeJwks, TEAM, claimsFor, makeKey, sign, type Key } from "./helpers/fake-access.ts";
@@ -168,6 +169,112 @@ describe("the middleware: the Access token, in full", () => {
     const third = await makeKey("key-3");
     await refused(await sign(third, claimsFor(OWNER, Math.floor(s.clock.now / 1000))));
     expect(s.jwks.calls).toBe(2);
+  });
+
+  it("stops accepting a key the team no longer publishes once the cached keys are past their lifetime; fails closed when they can't be fetched again (Codex CR-6)", async () => {
+    expect(KEYS_MAX_AGE_MS).toBe(10 * 60_000);
+    const token = () => sign(key, claimsFor(OWNER, Math.floor(s.clock.now / 1000)));
+    expect((await s.call("/api/me", { token: await token() })).status).toBe(200);
+    expect(s.jwks.calls).toBe(1);
+    s.jwks.keys = [other]; // Access withdraws key-1
+    s.clock.now += KEYS_MAX_AGE_MS - 1_000; // still within the cached keys' lifetime: the bound the cache allows
+    expect((await s.call("/api/me", { token: await token() })).status).toBe(200);
+    expect(s.jwks.calls).toBe(1);
+    s.clock.now += 1_000; // the cached keys have expired: fetched again before any is accepted
+    await refused(await token());
+    expect(s.jwks.calls).toBe(2);
+    // The new keys are cached in turn, and serve without a fetch while fresh.
+    expect((await s.call("/api/me", { token: await sign(other, claimsFor(OWNER, Math.floor(s.clock.now / 1000))) })).status).toBe(200);
+    expect(s.jwks.calls).toBe(2);
+    // Expired again, and the keys can't be read: refused, not accepted from the old cache.
+    s.clock.now += KEYS_MAX_AGE_MS;
+    s.jwks.failing = true;
+    await refused(await sign(other, claimsFor(OWNER, Math.floor(s.clock.now / 1000))));
+    expect(s.jwks.calls).toBe(3);
+    // A failed fetch isn't repeated at once (the refresh floor), and the keys come back once they can be read.
+    await refused(await sign(other, claimsFor(OWNER, Math.floor(s.clock.now / 1000))));
+    expect(s.jwks.calls).toBe(3);
+    s.jwks.failing = false;
+    s.clock.now += 11_000;
+    expect((await s.call("/api/me", { token: await sign(other, claimsFor(OWNER, Math.floor(s.clock.now / 1000))) })).status).toBe(200);
+    expect(s.jwks.calls).toBe(4);
+  });
+
+  /** A gate per JWKS call: the call's answer waits until the test opens it. */
+  const gates = () => {
+    const open = new Map<number, () => void>();
+    s.jwks.hold = (n) => new Promise<void>((r) => open.set(n, r));
+    return { release: (n: number) => open.get(n)!(), asked: (n: number) => expect.poll(() => open.has(n)).toBe(true) };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  const at = () => Math.floor(s.clock.now / 1000);
+
+  it("lets valid requests that arrive during one key refresh wait for it: one fetch, all let in (Codex CR-10)", async () => {
+    expect((await s.call("/api/me")).status).toBe(200);
+    expect(s.jwks.calls).toBe(1);
+    // The cached keys expire; two approved visitors arrive while the one refresh is held.
+    s.clock.now += KEYS_MAX_AGE_MS;
+    const g = gates();
+    const [t1, t2] = [await sign(key, claimsFor(OWNER, at())), await sign(key, claimsFor(OWNER, at()))];
+    const first = s.call("/api/me", { token: t1 });
+    await g.asked(2);
+    const second = s.call("/api/me", { token: t2 });
+    await settle();
+    g.release(2);
+    expect([(await first).status, (await second).status]).toEqual([200, 200]);
+    expect(s.jwks.calls).toBe(2);
+    // An unknown key's refresh, held, doesn't take the fresh keys away from a known one meanwhile.
+    s.clock.now += 11_000;
+    const unknown = s.call("/api/me", { token: await sign(other, claimsFor(OWNER, at())) });
+    await g.asked(3);
+    const known = s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) });
+    expect((await known).status).toBe(200);
+    g.release(3);
+    expect((await unknown).status).toBe(403);
+    expect(s.jwks.calls).toBe(3);
+    s.jwks.hold = null;
+  });
+
+  it("never lets an older key answer that arrives last bring back a withdrawn key (Codex CR-6, round 2)", async () => {
+    expect((await s.call("/api/me")).status).toBe(200);
+    s.clock.now += KEYS_MAX_AGE_MS;
+    const g = gates();
+    // Refresh A is asked while key-1 is still published, and its answer is held.
+    const a = s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) });
+    await g.asked(2);
+    // Access withdraws key-1; past the refresh floor, refresh B is asked and answers first.
+    s.jwks.keys = [other];
+    s.clock.now += 11_000;
+    const b = s.call("/api/me", { token: await sign(other, claimsFor(OWNER, at())) });
+    await g.asked(3);
+    g.release(3);
+    expect((await b).status).toBe(200);
+    // A's older answer arrives last: it doesn't replace B's keys, and the withdrawn key stays refused.
+    g.release(2);
+    expect((await a).status).toBe(403);
+    s.jwks.hold = null;
+    expect((await s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) })).status).toBe(403);
+    s.clock.now += 11_000;
+    expect((await s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) })).status).toBe(403);
+    expect((await s.call("/api/me", { token: await sign(other, claimsFor(OWNER, at())) })).status).toBe(200);
+  });
+
+  it("refuses a key from an answer that arrives after its own ten minutes, and takes the next refresh's keys (Codex CR-12)", async () => {
+    expect((await s.call("/api/me")).status).toBe(200);
+    s.clock.now += KEYS_MAX_AGE_MS;
+    const g = gates();
+    // An assertion valid throughout: signed now, for an hour.
+    const old = s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) });
+    await g.asked(2); // the refresh asks while key-1 is published; its answer is held
+    s.jwks.keys = [other]; // Access withdraws key-1
+    s.clock.now += KEYS_MAX_AGE_MS + 1_000; // no other request meanwhile
+    g.release(2);
+    expect((await old).status).toBe(403);
+    s.jwks.hold = null;
+    // The expired answer wasn't kept: the next request fetches again, and the replacement key is let in.
+    expect((await s.call("/api/me", { token: await sign(other, claimsFor(OWNER, at())) })).status).toBe(200);
+    expect(s.jwks.calls).toBe(3);
+    expect((await s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) })).status).toBe(403);
   });
 
   it("refuses when the keys can't be read, or the team or audience isn't set", async () => {

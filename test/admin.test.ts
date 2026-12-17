@@ -168,6 +168,53 @@ describe("access requests", () => {
     expect((await s.call("/api/me", { email: B })).status).toBe(403);
   });
 
+  it("a request declined while its approval waits on Cloudflare grants nothing, and the approval says it changed (Codex CR-1)", async () => {
+    const s = await setup();
+    request(s, A, "");
+    const declined: number[] = [];
+    // The owner's other tab declines the request while this approval is reading the seats from Cloudflare.
+    s.cf.beforeRead = async (part) => {
+      if (part === "users" && !declined.length) declined.push((await s.post("/requests/decline", { id: 1 })).status);
+    };
+    const r = await s.post("/requests/approve", { id: 1, version: 0 });
+    expect(declined).toEqual([200]);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "changed" });
+    expect(s.grants()).toEqual([]);
+    expect(s.revision()).toBe(0);
+    expect(s.db.rows("SELECT status FROM requests")).toEqual([{ status: "declined" }]);
+    expect(s.cf.writes).toEqual([]);
+    expect((await s.call("/api/me", { email: A })).status).toBe(403);
+    // The batch itself: a request that is no longer pending writes nothing, whatever else holds.
+    expect(await commitApproval(s.db, { email: A, version: 0, revision: 0, owner: OWNER, allocation: 10, now: new Date(NOW), requestId: 1 })).toBe(false);
+    expect(s.grants()).toEqual([]);
+    expect(s.revision()).toBe(0);
+  });
+
+  it("a direct add that wins against the request's approval: the losing approval changes nothing, the request stays pending (Codex CR-11)", async () => {
+    const s = await setup();
+    request(s, A, "");
+    const added: number[] = [];
+    // While the request's approval reads the seats, the owner's other tab adds the same person directly.
+    s.cf.beforeRead = async (part) => {
+      if (part === "users" && !added.length) {
+        added.push(0);
+        added[0] = (await s.post("/people/add", { email: A, version: 0 })).status;
+      }
+    };
+    const r = await s.post("/requests/approve", { id: 1, version: 0 });
+    expect(added).toEqual([200]);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "changed" });
+    expect(s.grants()).toEqual([{ email: A, state: "active", version: 1 }]);
+    expect(s.revision()).toBe(1);
+    expect(s.db.rows("SELECT status FROM requests")).toEqual([{ status: "pending" }]); // not marked approved by a batch that lost
+    // The batch itself, against the state the winner left: revision 1 and version 1 are what it would have written.
+    expect(await commitApproval(s.db, { email: A, version: 0, revision: 0, owner: OWNER, allocation: 10, now: new Date(NOW), requestId: 1 })).toBe(false);
+    expect(s.db.rows("SELECT status FROM requests")).toEqual([{ status: "pending" }]);
+    expect(s.revision()).toBe(1);
+  });
+
   it("refuses to approve a request in the owner's name", async () => {
     const s = await setup();
     request(s, OWNER, "");
@@ -389,6 +436,86 @@ describe("seats (§9, §10)", () => {
     expect((await s.add(B)).status).toBe(503);
   });
 
+  it("refuses an approval when a user's Gateway flag is missing: the seat can't be counted (Codex CR-2)", async () => {
+    const s = await setup({}, 47); // 48 of 50 held as the flags say
+    s.cf.users.push({ email: "device@elsewhere.example", access_seat: false }); // no gateway_seat at all
+    const r = await s.add(A);
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: "seats_unknown" });
+    expect(s.grants()).toEqual([]);
+    const v = await s.people();
+    expect(v.warnings).toContain("seats_unreadable");
+    expect(v.seats).toMatchObject({ used: null, free: null });
+    expect((await s.remove(B)).status).toBe(409); // nothing to remove; removals never read seats
+  });
+
+  it("refuses an approval when the listing of users can't be shown complete: paging details missing, wrong or short (Codex CR-2)", async () => {
+    const cases: [string, (b: Record<string, unknown>, page: number) => unknown][] = [
+      ["no result_info", (b) => ({ ...b, result_info: undefined })],
+      ["result_info without numbers", (b) => ({ ...b, result_info: {} })],
+      ["total_pages as text", (b) => ({ ...b, result_info: { ...(b.result_info as object), total_pages: "2" } })],
+      ["one page claimed, more users counted", (b) => ({ ...b, result_info: { ...(b.result_info as object), total_pages: 1 } })],
+      ["no total_count", (b) => { const { total_count: _, ...info } = b.result_info as Record<string, unknown>; return { ...b, result_info: info }; }],
+      ["the second page missing its users", (b, page) => (page === 2 ? { ...b, result: [] } : b)],
+      ["a total that changes between pages", (b, page) => (page === 2 ? { ...b, result_info: { ...(b.result_info as object), total_count: 101 } } : b)],
+    ];
+    for (const [name, answer] of cases) {
+      const s = await setup({ ACCOUNT_SEATS: "500" }, 120); // 121 users: two pages of 100
+      s.cf.usersAnswer = answer;
+      const r = await s.add(A);
+      expect(r.status, name).toBe(503);
+      expect(await r.json(), name).toEqual({ error: "seats_unknown" });
+      expect(s.grants(), name).toEqual([]);
+    }
+    // Round 2: pages that add up but aren't distinct users, or whose paging details disagree.
+    type Page = Record<string, unknown> & { result: Record<string, unknown>[]; result_info: Record<string, unknown> };
+    let first: Page | null = null;
+    const keepFirst = (b: Record<string, unknown>, page: number) => {
+      if (page === 1) first = b as Page;
+      return b;
+    };
+    const round2: [string, (b: Record<string, unknown>, page: number) => unknown][] = [
+      ["the second page repeating the first", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: first!.result.slice(0, (b as Page).result.length) } : b)],
+      ["a user on both pages", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: [first!.result[0], ...(b as Page).result.slice(1)] } : b)],
+      // One identity field repeated at a time (Codex CR-13): the id with another email, the email with another id, the
+      // email in another casing and with spaces; and each within one page.
+      ["an id repeated on the next page, with another email", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: (b as Page).result.map((u, i) => (i === 0 ? { ...u, id: first!.result[1]!.id } : u)) } : b)],
+      ["an email repeated on the next page, with another id", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: (b as Page).result.map((u, i) => (i === 0 ? { ...u, email: first!.result[1]!.email } : u)) } : b)],
+      ["an email repeated in another casing, with spaces", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: (b as Page).result.map((u, i) => (i === 0 ? { ...u, email: ` ${String(first!.result[1]!.email).toUpperCase()} ` } : u)) } : b)],
+      ["an id repeated within one page", (b, page) => (page === 1 ? { ...b, result: (b as Page).result.map((u, i, all) => (i === 2 ? { ...u, id: all[1]!.id } : u)) } : b)],
+      ["an email repeated within one page", (b, page) => (page === 1 ? { ...b, result: (b as Page).result.map((u, i, all) => (i === 2 ? { ...u, email: all[1]!.email } : u)) } : b)],
+      ["a user without an id", (b, page) => (page === 2 ? { ...b, result: (b as Page).result.map((u, i) => (i === 0 ? { ...u, id: undefined } : u)) } : b)],
+      ["the second page numbered 1", (b, page) => (page === 2 ? { ...b, result_info: { ...(b as Page).result_info, page: 1 } } : b)],
+      ["no page number", (b) => ({ ...b, result_info: { ...(b as Page).result_info, page: undefined } })],
+      ["total_pages changing between pages", (b, page) => (page === 2 ? { ...b, result_info: { ...(b as Page).result_info, total_pages: 3 } } : b)],
+      ["a count that isn't the page's length", (b, page) => (page === 2 ? { ...b, result_info: { ...(b as Page).result_info, count: 99 } } : b)],
+      ["total_pages that disagrees with the total and the page size", (b) => ({ ...b, result_info: { ...(b as Page).result_info, total_pages: 3 } })],
+    ];
+    const seen: [string, number, unknown, number][] = [];
+    for (const [name, answer] of round2) {
+      const s = await setup({ ACCOUNT_SEATS: "500" }, 120);
+      first = null;
+      s.cf.usersAnswer = answer;
+      const r = await s.add(A);
+      seen.push([name, r.status, await r.json(), s.grants().length]);
+    }
+    expect(seen).toEqual(round2.map(([name]) => [name, 503, { error: "seats_unknown" }, 0]));
+    // A single page needs its details too.
+    const s = await setup();
+    s.cf.usersAnswer = (b) => ({ ...b, result_info: undefined });
+    const single = await s.add(A);
+    expect(single.status).toBe(503);
+    expect(await single.json()).toEqual({ error: "seats_unknown" });
+    // And the complete answer passes.
+    const ok = await setup({ ACCOUNT_SEATS: "500" }, 250); // three pages, every user once, with its own id
+    const ids: unknown[] = [];
+    ok.cf.usersAnswer = (b) => (ids.push(...(b.result as { id: unknown }[]).map((u) => u.id)), b);
+    expect((await ok.add(A)).status).toBe(200);
+    expect(ids).toHaveLength(251);
+    expect(new Set(ids).size).toBe(251);
+    expect((await ok.people()).seats).toMatchObject({ used: 251 });
+  });
+
   it("the allocation lowered below current membership: a removal succeeds, approvals stay refused", async () => {
     const s = await setup({ UNDERGIT_SEATS: "4" });
     for (const e of [A, B, C]) expect((await s.add(e)).status).toBe(200);
@@ -449,6 +576,35 @@ describe("seats (§9, §10)", () => {
     const v = await s.people();
     expect(v.seats).toMatchObject({ limit: 50, used: 50, free: 0, mayTake: 1 });
     expect(v.warnings).toContain("account_seats_short");
+  });
+});
+
+describe("the Cloudflare client refuses redirects (Codex CR-7)", () => {
+  it("asks fetch to fail on a redirect, for every read and every write, and treats one as Cloudflare unavailable", async () => {
+    const s = await setup();
+    const seen: string[] = [];
+    let redirecting = false;
+    const f = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      seen.push(`${init?.method ?? "GET"} ${init?.redirect ?? "(default)"}`);
+      // What the platform does when redirect is "error" and the answer is a redirect: the fetch rejects.
+      if (redirecting && init?.redirect === "error") throw new TypeError("fetch failed: redirect");
+      if (redirecting) return new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } });
+      return s.cf.fetch(input, init);
+    }) as typeof fetch;
+    const env = s.env;
+    expect(await rewriteSignInList(env, f)).toEqual({ state: "in-step", writes: 1 });
+    const { approve, peopleView } = await import("../src/server/membership.ts");
+    expect(await approve(env, f, { email: A, version: 0 }, new Date(NOW))).toMatchObject({ ok: true });
+    await peopleView(env, f, () => new Date(NOW));
+    const { pagesNumbers, cfConfig, periods } = await import("../src/server/cloudflare.ts");
+    await pagesNumbers(cfConfig(env)!, f, periods(new Date(NOW)).usage);
+    expect(new Set(seen.map((x) => x.split(" ")[0]))).toEqual(new Set(["GET", "PUT", "POST"]));
+    expect(seen.filter((x) => !x.endsWith(" error"))).toEqual([]);
+    // A redirect: the approval can't read the seats, the rewrite fails, and nothing reaches another host.
+    redirecting = true;
+    expect(await approve(env, f, { email: B, version: 0 }, new Date(NOW))).toEqual({ ok: false, error: "seats_unknown" });
+    expect(await rewriteSignInList(env, f)).toEqual({ state: "failed", writes: 0 });
+    expect(s.cf.refused).toEqual([]);
   });
 });
 
