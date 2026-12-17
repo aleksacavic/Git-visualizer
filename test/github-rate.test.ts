@@ -1,0 +1,95 @@
+// GitHub's hourly allowance as a job sees it (src/web/app/github/rate.ts; Codex review 6 round 3, BR-18): an older
+// observation never gives back allowance already spent. A count without a reset header can't raise the count, a reset
+// older than the one seen is ignored, and only a newer reset (a new hour) raises it. Both orders of two answers, with
+// the real client and a fake GitHub that counts each request on arrival. Offline.
+import { describe, expect, it } from "vitest";
+import { Client } from "../src/web/app/github/client.ts";
+import { GitHubError } from "../src/web/app/github/errors.ts";
+import { LIMITS } from "../src/web/app/github/limits.ts";
+import { admit, begin, end, newShared, observe } from "../src/web/app/github/rate.ts";
+
+const R = 1_900_000_000;
+const headers = (remaining: number, reset: number | null) => {
+  const h = new Headers({ "x-ratelimit-limit": "5000", "x-ratelimit-remaining": String(remaining) });
+  if (reset !== null) h.set("x-ratelimit-reset", String(reset));
+  return h;
+};
+
+describe("an older observation can't restore spent allowance (BR-18)", () => {
+  it("keeps the lower count when an answer without a reset arrives after one with it, and in the other order", () => {
+    for (const order of [["with", "without"], ["without", "with"]] as const) {
+      const s = newShared();
+      observe(s, begin(s), headers(2, R));
+      end(s, true);
+      const a = begin(s), b = begin(s); // the last two: GitHub counts both
+      const answers = { with: () => observe(s, b, headers(0, R)), without: () => observe(s, a, headers(1, null)) };
+      for (const k of order) {
+        answers[k]();
+        end(s, true);
+      }
+      expect(s.rate.remaining, order.join(" then ")).toBe(0);
+      expect(s.rate.resetAt).toBe(R);
+      expect(admit(s, 0)).toBe("no");
+    }
+  });
+
+  it("ignores a count from an older window, and never moves the window back", () => {
+    const s = newShared();
+    observe(s, begin(s), headers(4, R + 3600));
+    end(s, true);
+    observe(s, begin(s), headers(4000, R)); // an answer from the hour before, arriving late
+    end(s, true);
+    expect(s.rate).toMatchObject({ remaining: 4, resetAt: R + 3600 });
+  });
+
+  it("before any reset is known, only lowers the count", () => {
+    const s = newShared();
+    const a = begin(s), b = begin(s);
+    observe(s, b, headers(0, null));
+    end(s, true);
+    observe(s, a, headers(1, R));
+    end(s, true);
+    expect(s.rate).toMatchObject({ remaining: 0, resetAt: R });
+  });
+
+  it("takes a higher count from a newer window: the hour has turned", () => {
+    const s = newShared();
+    observe(s, begin(s), headers(0, R));
+    end(s, true);
+    observe(s, begin(s), headers(5000, R + 3600));
+    end(s, true);
+    expect(s.rate).toMatchObject({ remaining: 5000, resetAt: R + 3600 });
+    expect(admit(s, 0)).toBe("yes");
+  });
+
+  it("with the real client: two requests take the last two, the second answers first, the first then without a reset; no third request is sent", async () => {
+    let left = 3; // GitHub's own count, spent on arrival
+    let sent = 0, refused = 0;
+    const held: (() => void)[] = [];
+    const reply = (n: number, reset: number | null) => new Response("{}", { status: 200, headers: headers(n, reset) });
+    const fetch = async (): Promise<Response> => {
+      const k = ++sent;
+      if (left <= 0) {
+        refused++;
+        return new Response('{"message":"API rate limit exceeded"}', { status: 403, headers: headers(0, R) });
+      }
+      const after = --left;
+      if (k === 1) return reply(after, R); // the first answer: 2 left
+      if (k === 2) { // the first of the two: held until the second is in, then answered without a reset
+        await new Promise<void>((r) => held.push(r));
+        return reply(after, null);
+      }
+      setTimeout(() => held.splice(0).forEach((f) => f()), 10);
+      return reply(after, R); // the second of the two: 0 left
+    };
+    const client = new Client({ fetch, token: "ghp_test", limits: LIMITS, clock: { now: () => 0, sleep: async () => undefined } });
+    await client.json("/repos/o/r", 10_000);
+    await Promise.all([client.json("/repos/o/r/a", 10_000), client.json("/repos/o/r/b", 10_000)]);
+    expect(client.rate.remaining).toBe(0);
+    const third = await client.json("/repos/o/r/c", 10_000).then(() => null, (e: unknown) => e);
+    expect(third).toBeInstanceOf(GitHubError);
+    expect((third as GitHubError).kind).toBe("rate-limit");
+    expect(sent).toBe(3);
+    expect(refused).toBe(0);
+  });
+});

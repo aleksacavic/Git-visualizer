@@ -27,11 +27,12 @@ export const EDGE_WORD: Record<EdgeKind, [string, string]> = {
 /**
  * A box. `files` are the application files drawn in it (the viewer opens them on a click); none for Supabase's.
  * The viewer's map can open a box out into its contents (MapView): the box is then `open`, and each of its files (or
- * RPC functions) is a box of its own whose `group` is the open box's id; a file's box has its `path`.
+ * RPC functions) is a box of its own whose `group` is the open box's id; a file's box has its `path`. A table's box has
+ * its RLS label's `tone` (rlsLabel), so a drawing never reads it back from the words.
  */
 export type Node = {
   id: string; tier: TierKey; label: string; detail: string; title: string; weight: number; files?: string[];
-  group?: string; open?: boolean; path?: string;
+  group?: string; open?: boolean; path?: string; tone?: ReturnType<typeof rlsLabel>["tone"];
 };
 /**
  * An arrow. `rels`: the ids of the relationships it carries, one per counted link (so `count` is their number), for
@@ -146,8 +147,8 @@ export function buildMap(s: Snapshot, view: MapView = {}): MapModel {
         const id = `supabase:${fact.id}`;
         if (!nodes.has(id)) {
           const name = fact.data.schema === "public" ? fact.data.name : `${fact.data.schema}.${fact.data.name}`;
-          const rls = rlsLabel(fact.data.rls).text.replace(" (deny all)", "");
-          nodes.set(id, { id, tier: "supabase", label: name, detail: rls, title: `Table ${fact.data.schema}.${fact.data.name}: ${rls}`, weight: 0, files: [] });
+          const label = rlsLabel(fact.data.rls), rls = label.text.replace(" (deny all)", "");
+          nodes.set(id, { id, tier: "supabase", label: name, detail: rls, title: `Table ${fact.data.schema}.${fact.data.name}: ${rls}`, weight: 0, files: [], tone: label.tone });
         }
         return id;
       }

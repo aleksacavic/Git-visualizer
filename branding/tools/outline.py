@@ -1,5 +1,6 @@
-# Turns the kit's few lines of text into SVG paths, in the design system's own fonts (design-system/fonts), so no
-# file of the kit depends on a font being installed. Run once when a line changes; the result is type.json.
+# Turns the kit's few lines of text into SVG paths, so no file of the kit depends on a font being installed: the
+# wordmark and the social card's title in the kit's own face (branding/fonts, Bricolage Grotesque Bold), the rest in
+# the design system's fonts (design-system/fonts). Run once when a line changes; the result is type.json.
 # Not a dependency of the project: needs fontTools 4.55.3, brotli and uharfbuzz (pip), as design-system/fonts/README.md.
 #   python3 branding/tools/outline.py   (from the repository root)
 import json, os, tempfile, uharfbuzz as hb
@@ -10,17 +11,18 @@ from fontTools.pens.transformPen import TransformPen
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 FONTS = os.path.join(ROOT, "design-system", "fonts")
-LINES = {  # key: (font file, text)
-    "name": ("BricolageGrotesque-Bold.woff2", "UnderGit"),
-    "title1": ("BricolageGrotesque-Bold.woff2", "See what is inside"),
-    "title2": ("BricolageGrotesque-Bold.woff2", "your app\u2019s code"),
-    "line": ("Figtree-Regular.woff2", "TypeScript and JavaScript apps with Supabase"),
-    "url": ("JetBrainsMono-Medium.woff2", "undergit.pages.dev"),
+BRAND = os.path.join(ROOT, "branding", "fonts")
+LINES = {  # key: (folder, font file, text)
+    "name": (BRAND, "BricolageGrotesque-Bold.woff2", "UnderGit"),
+    "title1": (BRAND, "BricolageGrotesque-Bold.woff2", "See what is inside"),
+    "title2": (BRAND, "BricolageGrotesque-Bold.woff2", "your app\u2019s code"),
+    "line": (FONTS, "Figtree-Regular.woff2", "TypeScript and JavaScript apps with Supabase"),
+    "url": (FONTS, "JetBrainsMono-Medium.woff2", "undergit.pages.dev"),
 }
 num = lambda v: ("%.1f" % v).rstrip("0").rstrip(".")
 
-def outline(file, text):
-    tt = TTFont(os.path.join(FONTS, file)); tt.flavor = None
+def outline(folder, file, text):
+    tt = TTFont(os.path.join(folder, file)); tt.flavor = None
     with tempfile.NamedTemporaryFile(suffix=".ttf", delete=False) as f: tt.save(f.name); ttf = f.name
     font = hb.Font(hb.Face(hb.Blob.from_file_path(ttf)))
     buf = hb.Buffer(); buf.add_str(text); buf.guess_segment_properties()

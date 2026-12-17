@@ -275,7 +275,7 @@ this page (`src/web/build/landing-graph.ts`, `landing-layout.ts`), and the displ
   halo and wash strength (the `--web-graph-*` primitives' `-light` and `-dark` pairs): a paper ground with hairline
   dots and a halo at 0.16 by day; a deep ground, a fuller wash and a halo at 0.45 at night;
 - **the drawing**: the tiers as bands (`--hero-graph-band`; `--hero-graph-band-lit` while the scan passes) under their
-  number in `--type-code` and name in `--hero-graph-tier-type`; lines in `--map-edge-*` at `--line-width-chart`, each
+  number in `--type-code` and name in `--hero-graph-tier-type`; lines in `--hero-edge-*` (`--map-edge-*` until BR-25) at `--line-width-chart`, each
   over a blurred halo (`--hero-graph-halo-width`, `--hero-graph-halo`) and ending in a head in its colour; boxes on
   `--hero-graph-box` with an icon in `--text-quiet`, the name in `--type-code`, the detail in `--type-caption`, a
   table's row-level security as a dot in `--success`, `--warn` or `--outline`; the finding under its box in the
@@ -326,7 +326,17 @@ choice and the next ("Theme: Light. Change to Dark"). New component tokens: `--t
 the viewer keep their segmented switch.
 
 Inside the app or the sample, which hand their theme to the viewer, the viewer hides its own logo and theme switch
-(`[data-embedded]` in `viewer.css`): the page's bar already shows them.
+(`[data-embedded]` in `viewer.css`): the page's bar already shows them. The sample page hands every later choice to its
+open viewer too; on a phone (760 and below), where the button is hidden, the device's setting is shown and the stored
+choice kept for a wider window (`site/theme-narrow.js`, Codex BR-23).
+
+Codex review 6 round 3 (2026-12-17) on the graph: its lines take their own tokens, 3:1 or more on the page and on each
+wash, light and dark (`--hero-edge-*` from `--graph-edge-*` and the `--web-graph-edge-*` primitives; BR-25); keyboard
+focus is its own ring outside the box (`.g-focus`, `--hero-graph-focus`, `-focus-width`, `-focus-gap`), kept at full
+strength while the pointer traces another box. The animation's sizes are tokens read by the script (`--hero-motion-*`
+for rises, the pulse's length and speed and the finding's strokes; `--site-motion-rise`, `--site-motion-dialog`;
+BR-31). From 1100 down, a tablet included, the graph is the phone drawing, at most `--hero-phone-max` wide and centred
+(BR-28). The legend counts lines; the table adds each link's evidence and the finding (BR-22, BR-24).
 
 ## The owner portal (phase 6, step F)
 

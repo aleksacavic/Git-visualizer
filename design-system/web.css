@@ -38,6 +38,16 @@
   --web-opacity-16: 0.16; --web-opacity-45: 0.45; --web-opacity-12: 0.12; --web-opacity-35: 0.35;
   --web-graph-halo: var(--web-opacity-16);
   --web-graph-wash: var(--web-opacity-12);
+  /* Its lines (Codex review 6 round 3, BR-25): each kind's colour made for the graph's own grounds, 3:1 or more on the
+     page and under the densest part of its wash, light and dark (test/hero-tokens.test.ts). The report keeps its own */
+  --web-graph-edge-imports-light: #2A6FC4; --web-graph-edge-imports-dark: #5C9FF0;
+  --web-graph-edge-data-light: #BD4F1D; --web-graph-edge-data-dark: #F07A45;
+  --web-graph-edge-invokes-light: #0E875C; --web-graph-edge-invokes-dark: #22C08A;
+  --web-graph-edge-imports: var(--web-graph-edge-imports-light);
+  --web-graph-edge-data: var(--web-graph-edge-data-light);
+  --web-graph-edge-invokes: var(--web-graph-edge-invokes-light);
+  /* Its motion's sizes (BR-31): a pulse's length, and its speed in the drawing's units a second */
+  --web-size-34: 34px;
 }
 
 :root[data-scheme="dark"] {
@@ -48,6 +58,9 @@
   --web-graph-band-lit: var(--web-graph-band-lit-dark);
   --web-graph-halo: var(--web-opacity-45);
   --web-graph-wash: var(--web-opacity-35);
+  --web-graph-edge-imports: var(--web-graph-edge-imports-dark);
+  --web-graph-edge-data: var(--web-graph-edge-data-dark);
+  --web-graph-edge-invokes: var(--web-graph-edge-invokes-dark);
 }
 
 :root {
@@ -73,6 +86,7 @@
   --layout-phone-gap-y: var(--size-8); --layout-phone-tier-gap: var(--size-20); --layout-phone-width: var(--web-size-212);
   --layout-phone-lane: var(--size-10); --layout-phone-arc-pad: var(--size-12); --layout-phone-port: var(--size-6);
   --layout-phone-radius: var(--size-8);
+  --layout-phone-max: var(--size-360);               /* the rows drawing's width at most, on a tablet (BR-28) */
   /* Its ground, its tiers' bands, its boxes, and how strongly its lines glow and its wash shows, per scheme */
   --graph-dot: var(--web-graph-dot);
   --graph-node: var(--web-graph-node); --opacity-halo: var(--web-graph-halo); --opacity-wash: var(--web-graph-wash);
@@ -80,6 +94,13 @@
   --graph-band-lit: var(--web-graph-band-lit);       /* a tier's band while the scan's beam passes it */
   --line-width-halo: var(--size-6);                  /* the soft glow under a line */
   --layout-hero-above: var(--web-size-420);          /* the first screen above and below the graph: the bar, the headline, the card's edges, the readout */
+  --graph-edge-imports: var(--web-graph-edge-imports); /* the graph's lines, one colour per kind (BR-25) */
+  --graph-edge-data: var(--web-graph-edge-data);
+  --graph-edge-invokes: var(--web-graph-edge-invokes);
+  /* Motion (BR-31): how far a part travels as it comes in, small and smaller; a pulse's length and speed */
+  --motion-rise: var(--size-8); --motion-rise-small: var(--size-6); --motion-nudge: var(--size-4);
+  --motion-pulse-length: var(--web-size-34); --motion-pulse-speed: var(--web-size-420);
+  --layout-hero-ring: var(--size-4);                 /* the gap between a graph's box and its focus ring */
 }
 
 :root {
@@ -165,6 +186,7 @@
   --hero-phone-arc-pad: var(--layout-phone-arc-pad);
   --hero-phone-port: var(--layout-phone-port);
   --hero-phone-radius: var(--layout-phone-radius);
+  --hero-phone-max: var(--layout-phone-max);
   /* Its colours and states, drawn by site/site-hero.css */
   --hero-graph-max: var(--layout-hero-max);
   --hero-graph-ground: var(--page);              /* the page itself: the drawing's backdrop fades into it at every edge */
@@ -177,4 +199,22 @@
   --hero-graph-halo-width: var(--line-width-halo);
   --hero-graph-above: var(--layout-hero-above);
   --hero-graph-min: var(--layout-map-fill-min);
+  /* Its lines, one colour per kind, and the keyboard's focus: a ring of its own around a box, apart from the box's
+     own outline, which shows a box lit or pressed (BR-25) */
+  --hero-edge-imports: var(--graph-edge-imports);
+  --hero-edge-data: var(--graph-edge-data);
+  --hero-edge-invokes: var(--graph-edge-invokes);
+  --hero-graph-focus: var(--focus-ring);
+  --hero-graph-focus-width: var(--focus-width);
+  --hero-graph-focus-gap: var(--layout-hero-ring);
+  /* Its motion's sizes, read by site/hero-motion.ts when it builds the animations (BR-31) */
+  --hero-motion-rise: var(--motion-rise-small);    /* a box coming up as the scan reaches it */
+  --hero-motion-settle: var(--motion-rise);        /* the finding settling under its box */
+  --hero-motion-pulse: var(--motion-pulse-length); /* a pulse's light, along its line */
+  --hero-motion-speed: var(--motion-pulse-speed);  /* how far a pulse travels in a second */
+  --hero-motion-flash: var(--line-width-strong);   /* the warning box's outline as the scan ends on it */
+  --hero-motion-rest: var(--line-width);           /* and as it rests */
+  /* The site's own motion, read by site/site.ts */
+  --site-motion-rise: var(--motion-rise);          /* a tab's panel coming in */
+  --site-motion-dialog: var(--motion-nudge);       /* the request dialog dropping in */
 }

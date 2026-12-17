@@ -27,6 +27,13 @@ export type Comparison = {
   };
 };
 
+/**
+ * How many files changed between A and B, as every page says it (spec §7: "files changed counts conversions"): added,
+ * removed, modified, renamed and converted. One owner for the report, the viewer and the landing page (Codex BR-21).
+ */
+export const filesChanged = (f: Comparison["files"]): number =>
+  f.added.length + f.removed.length + f.modified.length + f.renamed.length + f.converted.length;
+
 export function compatibilityOf(a: Snapshot, b: Snapshot): Compatibility {
   if (a.source.repoId !== null && b.source.repoId !== null && a.source.repoId !== b.source.repoId)
     return { level: "red", reasons: ["The two snapshots come from different repositories (their first commits differ)."] };

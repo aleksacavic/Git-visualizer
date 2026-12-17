@@ -8,7 +8,7 @@ import { loadChromium } from "./helpers/chromium.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
-const BROWSER_SUITES = ["admin-page", "app-folders", "app-scan-lifecycle", "app-storage", "app", "browser", "core-worker", "github-worker", "site", "site-hero", "site-topbar", "viewer-isolation", "viewer"].map((n) => `test/${n}.test.ts`);
+const BROWSER_SUITES = ["admin-page", "app-folders", "app-opening", "app-scan-lifecycle", "app-storage", "app", "browser", "core-worker", "github-worker", "site", "site-hero", "site-hero-access", "site-topbar", "viewer-isolation", "viewer"].map((n) => `test/${n}.test.ts`);
 
 describe("P6-4: the browser suites fail without Chromium unless skipped on purpose, loudly", () => {
   const missing = () => {

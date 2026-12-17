@@ -16,11 +16,12 @@ import { drawCommits } from "./ui/commits-view.ts";
 import { $, say, show } from "./ui/dom.ts";
 import { describeFailure } from "./messages.ts";
 import { drawFolders, sameRepo, type ChosenRepo, type Choosing } from "./ui/folder-view.ts";
+import { Opener, readAround, UNREAD } from "./ui/opener.ts";
 import { ReportScreen, type Shown } from "./ui/report.ts";
-import { askWhichToDelete, downloadSnapshot, renderSaved } from "./ui/saved-view.ts";
-import { oldestFirst, othersOf, previousOf } from "./previous.ts";
-import { SAVED_MAX, SavedScans, type NewScan, type SavedMeta } from "./ui/saved.ts";
-import { ScanRunner } from "./ui/scan-runner.ts";
+import { downloadSnapshot, renderSaved, saveScan } from "./ui/saved-view.ts";
+import { oldestFirst, othersOf } from "./previous.ts";
+import { SavedScans, type NewScan, type SavedMeta } from "./ui/saved.ts";
+import { ScanRunner, type Scanned } from "./ui/scan-runner.ts";
 import { ScanScreen } from "./ui/scan-screen.ts";
 import { chosenTimeMs, drawTimePicker } from "./ui/time-picker.ts";
 import { TokenKeeper } from "./ui/token.ts";
@@ -34,6 +35,8 @@ const screen = new ReportScreen();
 let keeper: TokenKeeper | null = null;
 let saved: SavedScans | null = null;
 let halted = false;
+/** Which opening may take the screen: the newest, never over a running scan (ui/opener.ts, Codex BR-19). */
+const opener = new Opener(() => runner.running, () => halted);
 let repo: { owner: string; repo: string; info: RepoInfo } | null = null;
 let commits: CommitItem[] = [];
 let picked: string[] = [];
@@ -226,18 +229,12 @@ async function scan(): Promise<void> {
   say($("pick-message"), "");
   show($("folders"), false);
   const live = scanScreen.start({ limitMs: timeMs, folders: choosing.list.folders.map((f) => f.path), totals: folderTotals(choosing.listings, leftOut), leftOut });
+  const ticket = opener.scanStarts(); // whatever was being opened shows nothing now (BR-19)
   const started = performance.now();
+  let results: Scanned[];
+  // The worker's failure only: what the result's opening and saving do after it is theirs (Codex BR-20).
   try {
-    const results = await runner.run({ owner, repo: name, refs, token: keeper?.token ?? null, leftOut, timeMs }, live);
-    report({ kind: results.length > 1 ? "compare" : "scan", errorKind: null, files: sum(results.map((r) => r.snapshot.inventory.length)), bytes: sum(results.map((r) => r.meta.bytes)), ms: performance.now() - started });
-    const scans: NewScan[] = results.map((r) => ({ snapshot: r.snapshot, fullName: info.fullName, githubRepoId: r.meta.githubRepoId, commitSha: r.meta.commitSha, commitDate: r.meta.commitDate, repoIdReason: r.meta.repoIdReason, leftOut: r.meta.leftOut, from: "github" }));
-    if (halted || !live.current()) return; // its screen is no longer its own (BR-13)
-    choosing = null;
-    live.hide();
-    show($("pick"), true);
-    if (scans.length === 1) await showReport(scans[0]!);
-    else screen.compare(scans[0]!, scans[1]!);
-    for (const s of scans) await save(s);
+    results = await runner.run({ owner, repo: name, refs, token: keeper?.token ?? null, leftOut, timeMs }, live);
   } catch (e) {
     if (halted || !live.current()) return;
     const kind = e instanceof GitHubError ? e.kind : "unexpected";
@@ -247,65 +244,63 @@ async function scan(): Promise<void> {
     show($("pick"), true);
     report({ kind: "failed", errorKind: kind, files: 0, bytes: 0, ms: performance.now() - started });
     if (!$("pick-message").textContent || $("pick-message").textContent === BUSY) say($("pick-message"), describeFailure(e, timeMs));
+    return;
   } finally {
     live.end();
     if ($("pick-message").textContent === BUSY) say($("pick-message"), ""); // the scan it was about has ended
   }
+  report({ kind: results.length > 1 ? "compare" : "scan", errorKind: null, files: sum(results.map((r) => r.snapshot.inventory.length)), bytes: sum(results.map((r) => r.meta.bytes)), ms: performance.now() - started });
+  const scans: NewScan[] = results.map((r) => ({ snapshot: r.snapshot, fullName: info.fullName, githubRepoId: r.meta.githubRepoId, commitSha: r.meta.commitSha, commitDate: r.meta.commitDate, repoIdReason: r.meta.repoIdReason, leftOut: r.meta.leftOut, from: "github" }));
+  if (halted || !live.current()) return; // its screen is no longer its own (BR-13)
+  choosing = null;
+  live.hide();
+  show($("pick"), true);
+  if (scans.length === 1) await showReport(scans[0]!, ticket);
+  else openCompare(scans[0]!, scans[1]!, ticket);
+  for (const s of scans) await save(s);
 }
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 // Reports and saved scans
 
-async function showReport(s: Shown): Promise<void> {
-  if (halted) return;
-  const list = (await saved?.list()) ?? [];
-  const meta = { id: s.id, githubRepoId: s.githubRepoId, repoId: s.snapshot.source.repoId, commitSha: s.commitSha, commitDate: s.commitDate ?? null, scannedAt: s.snapshot.source.scannedAt };
-  const prev = previousOf(list, meta);
-  const previous = prev ? ((await saved?.snapshot(prev.id)) ?? null) : null;
-  if (halted) return;
-  show($("home"), false);
-  screen.report(s, previous, othersOf(list, s));
+/**
+ * Opens a report, with the previous scan of the same repository if the saved scans say which. Shown only if `ticket`
+ * is still the newest opening and no scan runs (BR-19). Saved scans that can't be read don't keep it from opening:
+ * it opens without the previous scan, and the visitor is told (BR-20).
+ */
+async function showReport(s: Shown, ticket: number): Promise<void> {
+  if (!opener.may(ticket)) return;
+  const { list, previous, unread } = await readAround(saved, s);
+  if (unread) say($("saved-message"), UNREAD);
+  opener.open(ticket, () => screen.report(s, previous, othersOf(list, s)));
 }
 
-/**
- * Saves a scan. The limit and the scan it replaces are decided where it is written (ui/saved.ts, Codex CR-9); when a
- * saved scan must go first, the visitor is asked which (or not to save), and asked again if another tab filled the
- * place meanwhile. Nothing is deleted unasked.
- */
+/** Opens a comparison, the older first, if `ticket` may still take the screen (BR-19). */
+const openCompare = (a: Shown, b: Shown, ticket: number) => opener.open(ticket, () => screen.compare(a, b));
+
+/** Saves a scan, asking which to delete when the browser's limit is reached (ui/saved-view.ts, Codex CR-9). */
 async function save(s: NewScan): Promise<void> {
   if (!saved || halted) return;
-  try {
-    let drop: number | undefined;
-    for (;;) {
-      const r = await saved.add(s, drop);
-      if (r !== "full") {
-        (s as Shown).id = r.id;
-        break;
-      }
-      const list = await saved.list();
-      if (halted) return;
-      drop = undefined;
-      if (list.length < SAVED_MAX) continue; // another tab made room meanwhile: try again, asking nothing
-      const chosen = await askWhichToDelete(list);
-      if (chosen === null || halted) return;
-      drop = chosen;
-    }
-  } catch {
-    if (halted) return;
-    say($("saved-message"), "This browser wouldn't save the scan. Download it to keep it.");
-  }
+  if (!(await saveScan(saved, s, () => halted)) || halted) return;
   await refreshSaved();
 }
 
 async function refreshSaved(): Promise<void> {
   if (!saved || halted) return;
-  const list = await saved.list();
+  let list: SavedMeta[];
+  try {
+    list = await saved.list();
+  } catch {
+    return say($("saved-message"), UNREAD);
+  }
   if (halted) return;
   renderSaved(list, {
     open: async (m) => {
+      const ticket = opener.ask();
+      if (ticket === null) return;
       const snapshot = await saved!.snapshot(m.id);
-      if (snapshot) await showReport({ ...m, snapshot });
+      if (snapshot) await showReport({ ...m, snapshot }, ticket);
     },
     download: async (m) => {
       const snapshot = await saved!.snapshot(m.id);
@@ -316,11 +311,11 @@ async function refreshSaved(): Promise<void> {
       await refreshSaved();
     },
     compare: async (x, y) => {
+      const ticket = opener.ask();
+      if (ticket === null) return;
       const [sx, sy] = [await saved!.snapshot(x.id), await saved!.snapshot(y.id)];
-      if (!sx || !sy || halted) return;
-      const [a, b] = oldestFirst<Shown>({ ...x, snapshot: sx }, { ...y, snapshot: sy });
-      show($("home"), false);
-      screen.compare(a, b);
+      if (!sx || !sy) return;
+      if (!openCompare(...oldestFirst<Shown>({ ...x, snapshot: sx }, { ...y, snapshot: sy }), ticket)) return;
       report({ kind: "compare", errorKind: null, files: sx.inventory.length + sy.inventory.length, bytes: 0, ms: 0 });
     },
   });
@@ -331,12 +326,14 @@ async function load(input: HTMLInputElement): Promise<void> {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
+  const ticket = opener.ask();
+  if (ticket === null) return;
   const r = await loadSnapshotFile(file);
   if (halted) return;
   if (!r.ok) return say($("saved-message"), r.message);
   say($("saved-message"), "");
   const s: NewScan = { snapshot: r.snapshot, fullName: r.snapshot.source.repoName || "repository", githubRepoId: null, commitSha: r.snapshot.source.commitSha, commitDate: null, repoIdReason: null, leftOut: null, from: "file" };
-  await showReport(s);
+  await showReport(s, ticket);
   await save(s);
 }
 
@@ -348,10 +345,12 @@ screen.onBack = () => {
 };
 screen.onDownload = downloadSnapshot;
 screen.onCompareWith = async (cur, other) => {
+  const ticket = opener.ask();
+  if (ticket === null) return;
   const snap = await saved?.snapshot(other.id);
-  if (!snap || halted) return;
+  if (!snap) return;
   const [a, b] = oldestFirst<Shown>({ ...other, snapshot: snap }, cur);
-  screen.compare(a, b);
+  if (!openCompare(a, b, ticket)) return;
   report({ kind: "compare", errorKind: null, files: a.snapshot.inventory.length + b.snapshot.inventory.length, bytes: 0, ms: 0 });
 };
 

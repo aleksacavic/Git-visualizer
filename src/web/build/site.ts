@@ -80,9 +80,8 @@ let hero: Showcase | null = null;
 export const landingGraph = (): Showcase => (hero ??= showcase());
 
 /** The landing page's map, pictures and lists, put in place of their markers. Escaped like everything else. */
-export function fillLanding(body: string): string {
-  const g = landingGraph();
-  const art = tourArt(sampleSnapshot(), g);
+export function fillLanding(body: string, g: Showcase = landingGraph(), sample = sampleSnapshot()): string {
+  const art = tourArt(sample, g);
   const fills: Record<string, string> = {
     "hero-map": heroGraph(g).figure.text,
     "art-overview": art.overview.text,
@@ -99,7 +98,7 @@ export function fillLanding(body: string): string {
   let out = body;
   for (const [name, text] of Object.entries(fills)) {
     if (!out.includes(`<!--${name}-->`)) throw new Error(`The landing page has no <!--${name}--> marker.`);
-    out = out.replace(`<!--${name}-->`, text);
+    out = out.replace(`<!--${name}-->`, () => text); // a callback: `$&` or `$$` in a repository's text stays as it is (BR-26)
   }
   return out;
 }
@@ -182,7 +181,8 @@ export async function buildPublicSite(outDir: string): Promise<SiteBuild> {
   const css = webStylesheet([join(SITE, "site.css"), join(SITE, "site-landing.css"), join(SITE, "site-hero.css")], "site.css");
   files.push(
     ["site/site.css", css],
-    ["site/theme.js", readAsset("theme.js")],
+    // The design system's theme.js, then the site's own rule for a phone, which follows its device (BR-23).
+    ["site/theme.js", `${readAsset("theme.js")}\n${readFileSync(join(SITE, "theme-narrow.js"), "utf8")}`],
     ["site/site.js", await bundle("site.ts", "The site's script")],
     ["site/hero.js", await bundle("hero.ts", "The landing page's graph", { __HERO__: JSON.stringify(landingGraph().data) })],
     ["sample/sample.js", await bundle("sample.ts", "The sample", { __SAMPLE__: readFileSync(SAMPLE_SNAPSHOT, "utf8") })],

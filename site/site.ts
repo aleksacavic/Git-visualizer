@@ -5,9 +5,11 @@
 //   written: nothing waits to be scrolled to (D-34; D-33's reveals left blank gaps in a page read without scrolling).
 // Everything shown is fixed text from the page or this file, set as text, never as HTML. Nothing is fetched. All the
 // site's motion is here (the Web Animations API): the design system has no timing token, and its stylesheets carry
-// none. A reader who asks for reduced motion sees every part at once, finished, with nothing moving.
+// none; its sizes are the website's tokens (design-system/web.css, `--site-motion-*`, Codex BR-31), read when it runs.
+// A reader who asks for reduced motion sees every part at once, finished, with nothing moving, and one who asks while
+// the page is open sees what moves stop (BR-27).
 
-import { themeButtons } from "../src/web/app/ui/theme-cycle.ts";
+import { markThemeButtons, themeButtons } from "../src/web/app/ui/theme-cycle.ts";
 
 const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
@@ -16,6 +18,8 @@ const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getEl
 const MS = { quick: 160, medium: 320, reveal: 640, pulse: 2400 } as const;
 const EASE = "cubic-bezier(0.33, 1, 0.68, 1)";
 const RISE = (px: number): Keyframe[] => [{ opacity: 0, transform: `translateY(${px}px)` }, { opacity: 1, transform: "none" }];
+/** A size of the site's motion, from its token. */
+const size = (name: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
 
 /** Plays an animation, unless the reader asked for reduced motion or the browser can't. */
 function play(el: Element, frames: Keyframe[], duration: number, more: KeyframeAnimationOptions = {}): Animation | null {
@@ -36,7 +40,7 @@ function requestDialog(): void {
     opener = from;
     slot.append(form);
     dialog.showModal();
-    play(dialog, [{ opacity: 0, transform: "translateY(-4px) scale(0.98)" }, { opacity: 1, transform: "none" }], MS.medium);
+    play(dialog, [{ opacity: 0, transform: `translateY(${-size("--site-motion-dialog")}px) scale(0.98)` }, { opacity: 1, transform: "none" }], MS.medium);
     form.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
   };
   dialog.addEventListener("close", () => {
@@ -73,7 +77,7 @@ function tour(): void {
       if (!p) continue;
       const was = p.hidden;
       p.hidden = !on;
-      if (on && was && animate) play(p, RISE(8), MS.medium);
+      if (on && was && animate) play(p, RISE(size("--site-motion-rise")), MS.medium);
     }
     if (focus) tab.focus();
   };
@@ -120,7 +124,13 @@ function counters(): void {
 }
 
 themeButtons();
+// A phone's page follows its device and a wide one takes the kept choice back (theme-narrow.js): the button's name follows.
+new MutationObserver(markThemeButtons).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 requestDialog();
 tour();
 counters();
 pulses();
+// Reduced motion asked for while the page is open: the dots and the flow stop (the graph stops itself, hero.ts).
+window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener("change", (e) => {
+  if (e.matches) for (const a of document.getAnimations()) if (!(a.effect as KeyframeEffect | null)?.target?.closest("#hero-map")) a.cancel();
+});

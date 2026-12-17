@@ -24,7 +24,8 @@ export function linesOf(m: MapModel, a: string, b: string, kind: EdgeKind): stri
   return m.edges.filter((e) => e.kind === kind && ((e.from === a && e.to === b) || (e.from === b && e.to === a))).flatMap((e) => e.rels ?? []).sort();
 }
 
-export type Row = { kind: RelKind; word: string; target: string; to: Ref | null; certainty: Relationship["certainty"]; ops: string[]; where: string[] };
+/** One link: `ops` are the operations at all its places together, `opsAt` each place's own (by `where`'s order). */
+export type Row = { kind: RelKind; word: string; target: string; to: Ref | null; certainty: Relationship["certainty"]; ops: string[]; where: string[]; opsAt: string[][] };
 export type Group = { file: string; rows: Row[] };
 export type Flag = { finding: number; tone: string; word: string; name: string; title: string };
 export type Side = { label: string; title: string; ref: Ref | null };
@@ -77,7 +78,7 @@ export function reportOf(s: Snapshot, ids: readonly string[]): Report {
     const file = r.from.type === "file" ? r.from.path : r.from.id;
     const target = targetOf(s, r);
     const at = r.evidence.map(where);
-    const row: Row = { kind: r.kind, word: KIND_OF.get(r.kind)!.one, target, to: r.to, certainty: r.certainty, ops: [...new Set(at.flatMap((w) => [...(ops.get(w) ?? [])]))].sort(), where: at };
+    const row: Row = { kind: r.kind, word: KIND_OF.get(r.kind)!.one, target, to: r.to, certainty: r.certainty, ops: [...new Set(at.flatMap((w) => [...(ops.get(w) ?? [])]))].sort(), where: at, opsAt: at.map((w) => [...(ops.get(w) ?? [])].sort()) };
     byFile.set(file, [...(byFile.get(file) ?? []), row]);
     if (!fromAt.has(file)) fromAt.set(file, froms.push({ label: file, title: file, ref: r.from }) - 1);
     if (!toAt.has(target)) toAt.set(target, tos.push({ label: target, title: target, ref: r.to }) - 1);

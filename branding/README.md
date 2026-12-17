@@ -66,9 +66,12 @@ Bold's capitals (145). Mark and name have the same weight.
 
 **The lockup**: the mark, then "UnderGit" in Bricolage Grotesque Bold (the design system's display face until D-34,
 which made it Geist; whether the wordmark follows is open, `docs/DISCUSSION.md`), outlined into paths so the file needs
-no font. `tools/outline.py` read the face from `design-system/fonts/`, which no longer holds it: to remake the kit as it
-is, take `BricolageGrotesque-Bold.woff2` from the git history first. The mark's ink is centred on the capitals; the gap is half a cap height. The name is
-always one word with two capitals, all in ink. It is never split into colours.
+no font. The face is kept for the kit alone in `fonts/` (Codex BR-32): `BricolageGrotesque-Bold.woff2`, its licence
+(`OFL-BricolageGrotesque.txt`, SIL Open Font License 1.1) and its own `@font-face` with `--family-bricolage-grotesque`
+(`bricolage.css`). `tools/outline.py` reads the font from there and `tools/sheet.mjs` loads `bricolage.css`, so the kit
+is remade from this repository alone. Nothing of the product loads that folder: `test/branding-fonts.test.ts` checks
+that `src/`, `site/` and `design-system/` never name it or the face. The mark's ink is centred on the capitals; the
+gap is half a cap height. The name is always one word with two capitals, all in ink. It is never split into colours.
 
 ## Colours
 
@@ -134,7 +137,8 @@ Nothing is drawn by hand. Change the source, then run the tools from the reposit
 | `tools/marks.mjs` | The shapes of every concept, on the 32-unit grid, at either weight. Pure: no colour, no file. |
 | `tools/make-brand.mjs` | Writes every SVG; with `--png` also the PNGs (pre-installed Playwright Chromium). `--kit <concept>` makes the kit for another concept once the owner has picked. |
 | `tools/sheet.mjs` | Renders `concepts/comparison.png` at 2x, including each mark's 16 real pixels enlarged four times. |
-| `tools/outline.py`, `tools/type.json` | Outlines the kit's few lines of text from `design-system/fonts` (fontTools, brotli, uharfbuzz; not project dependencies). Rerun only when a line changes. |
+| `tools/outline.py`, `tools/type.json` | Outlines the kit's few lines of text: the name and the social card's title from `fonts/` (Bricolage Grotesque Bold), the rest from `design-system/fonts` (fontTools, brotli, uharfbuzz; not project dependencies). Rerun only when a line changes; rerun as it is, it writes `type.json` unchanged. |
+| `fonts/` | The kit's own face, its licence and `bricolage.css` (its `@font-face` and `--family-bricolage-grotesque`), for these tools only. |
 
 ```bash
 node branding/tools/make-brand.mjs --png

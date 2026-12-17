@@ -5,15 +5,15 @@
 //   traces itself; the readout over the graph's foot says what is traced, in the scan's words;
 // - pressing a box (a click, a tap, Enter or Space) keeps it traced; pressing it again, or Escape, lets it go;
 // - each kind in the legend shows or hides that kind of line, in both drawings;
-// - unless the reader asked for reduced motion, the scan sweeps across and the pulses run (hero-motion.ts).
+// - unless the reader asked for reduced motion, the scan sweeps across and the pulses run (hero-motion.ts); asked for
+//   while the page is open, the motion stops at once and the finished drawing stays (Codex BR-27).
 // __HERO__ is the build's data: what to say about each box and line (site/hero-data.ts), set as text only. Nothing is
 // fetched. Classes and attributes only: no inline style, so the site's CSP holds.
 import type { HeroData } from "./hero-data.ts";
-import { animate } from "./hero-motion.ts";
+import { animate, type Motion } from "./hero-motion.ts";
 
 declare const __HERO__: HeroData;
 
-const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 const KINDS = ["imports", "data", "invokes"] as const;
 
 /** One drawing's tracing: its boxes, its lines and its readout. */
@@ -107,7 +107,18 @@ function start(): void {
       for (const svg of [wide, phone]) svg.classList.toggle(`site-hide-${kind}`, hide);
     });
   }
-  if (!still && typeof wide.animate === "function") animate(figure, wide, phone);
+  const stage = figure.querySelector<HTMLElement>(".site-graph-stage");
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  if (!stage || !still || typeof wide.animate !== "function") return;
+  let motion: Motion | null = null;
+  const follow = () => {
+    if (still.matches) {
+      motion?.stop();
+      motion = null;
+    } else motion ??= animate(stage, wide, phone);
+  };
+  follow();
+  still.addEventListener("change", follow);
 }
 
 start();

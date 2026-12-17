@@ -22,7 +22,7 @@ function tokens(): Map<string, string> {
   return resolveTokens((name) => readAsset(name) + (name === "component.css" ? `\n${web}` : ""));
 }
 
-type Sizes = { wide: LayeredGeometry; phone: ArcGeometry; inset: number; icon: number; line: number; radius: number; arrow: number; grid: number };
+type Sizes = { wide: LayeredGeometry; phone: ArcGeometry; inset: number; icon: number; line: number; radius: number; arrow: number; grid: number; focus: number };
 
 export function graphSizes(t: Map<string, string> = tokens()): Sizes {
   const px = (name: string) => tokenPx(t, `--hero-${name}`);
@@ -37,6 +37,7 @@ export function graphSizes(t: Map<string, string> = tokens()): Sizes {
       callout: px("graph-callout"), calloutGap: px("phone-gap-y"),
     },
     inset: px("graph-inset"), icon: px("graph-icon"), line: px("graph-line"), radius: px("graph-radius"), arrow: px("graph-arrow"), grid: px("graph-grid"),
+    focus: px("graph-focus-gap"),
   };
 }
 
@@ -59,13 +60,18 @@ const iconOf = (s: Showcase, i: number) => {
   return n.detail === "Storage bucket" ? "bucket" : n.detail === "RPC function" ? "rpc" : "table";
 };
 
-/** One box: its icon, its name in the code's type, its detail; a table's RLS state as a dot in its tone. */
+/**
+ * One box: the keyboard's focus ring round it (drawn only on focus, Codex BR-25), its icon, its name in the code's type,
+ * its detail; a table's RLS state as a dot in its tone. The box with the finding names the finding too (BR-24).
+ */
 function box(s: Showcase, i: number, b: Box, z: Sizes, id: string): Html {
   const n = s.nodes[i]!;
   const mid = b.y + b.h / 2;
   const tx = b.x + z.inset + z.icon + z.inset * 0.75;
   const warn = s.finding?.node === i;
-  return html`<g class="g-node g-tier-${n.tier}${warn ? " g-warn" : ""}" data-node="${i}" data-tier="${n.tier}" tabindex="0" role="button" aria-pressed="false" aria-label="${n.label}, ${TIERS[n.tier]!.name}: ${n.files.length ? plural(n.files.length, "file") : n.detail}" aria-describedby="${id}-readout">
+  const said = `${n.label}, ${TIERS[n.tier]!.name}: ${n.files.length ? plural(n.files.length, "file") : n.detail}${warn ? `. ${findingWords(s)}` : ""}`;
+  return html`<g class="g-node g-tier-${n.tier}${warn ? " g-warn" : ""}" data-node="${i}" data-tier="${n.tier}" tabindex="0" role="button" aria-pressed="false" aria-label="${said}" aria-describedby="${id}-readout">
+<rect class="g-focus" x="${r1(b.x - z.focus)}" y="${r1(b.y - z.focus)}" width="${r1(b.w + 2 * z.focus)}" height="${r1(b.h + 2 * z.focus)}" rx="${r1(z.radius + z.focus)}"/>
 <rect class="g-box" x="${r1(b.x)}" y="${r1(b.y)}" width="${b.w}" height="${b.h}" rx="${z.radius}"/>
 <path class="g-icon" transform="translate(${r1(b.x + z.inset)} ${r1(mid - z.icon / 2)})" d="${ICONS[iconOf(s, i)]!}"/>
 <text class="g-label" x="${r1(tx)}" y="${r1(mid - z.line / 4)}">${n.label}</text>
@@ -74,10 +80,19 @@ ${n.tone ? html`<circle class="g-state g-state-${n.tone}" cx="${r1(b.x + b.w - z
 </g>`;
 }
 
+/** The App UI boxes that read the finding's box: the callout's last line. */
+const readers = (s: Showcase) => s.edges.filter((e) => e.to === s.finding!.node && s.nodes[e.from]!.tier === 0).map((e) => s.nodes[e.from]!.label);
+
+/** The finding in words, as the callout shows it, for the box's name and the table (Codex BR-24). */
+const findingWords = (s: Showcase) => {
+  const f = s.finding!, from = readers(s);
+  return `${STATUS_WORD[f.status]}: ${RULE_TEXT[f.ruleId]?.name ?? f.ruleId}. ${f.title}${from.length ? ` (read by ${from.join(", ")})` : ""}.`;
+};
+
 /** The finding the graph ends on, under its box: the snapshot's own status and rule, and the boxes that read it. */
 function callout(s: Showcase, b: Box, z: Sizes): Html {
   const f = s.finding!;
-  const from = s.edges.filter((e) => e.to === f.node && s.nodes[e.from]!.tier === 0).map((e) => s.nodes[e.from]!.label);
+  const from = readers(s);
   const words = (RULE_TEXT[f.ruleId]?.name ?? f.ruleId).split(" ");
   const cut = Math.ceil(words.length / 2);
   const x = b.x + z.inset, row = (k: number) => r1(b.y + z.inset + z.line * k + z.line / 4);
@@ -153,16 +168,21 @@ ${laid.callout ? callout(s, laid.callout, z) : ""}
 </svg>`;
 }
 
-/** The text alternative: every line, its two ends with their tiers, its kind and its links. */
+/**
+ * The text alternative: every line, its two ends with their tiers, its kind, its links, and the places they are made,
+ * each with what the code does there; then the finding the graph ends on (Codex BR-24: what a pointer can trace).
+ */
 function table(s: Showcase): Html {
   const row = (e: Showcase["edges"][number]) => {
     const a = s.nodes[e.from]!, b = s.nodes[e.to]!;
-    return html`<tr><td><code>${a.label}</code> <small>${TIERS[a.tier]!.name}</small></td><td><code>${b.label}</code> <small>${TIERS[b.tier]!.name}</small></td><td>${KIND_WORDS[e.kind]}</td><td>${num(e.count)}</td></tr>`;
+    const places = html`<ul class="site-graph-evidence">${e.evidence.map((x) => html`<li>${x.what} at <code>${x.at}</code></li>`)}</ul>`;
+    return html`<tr><td><code>${a.label}</code> <small>${TIERS[a.tier]!.name}</small></td><td><code>${b.label}</code> <small>${TIERS[b.tier]!.name}</small></td><td>${KIND_WORDS[e.kind]}</td><td>${num(e.count)}</td><td>${places}</td></tr>`;
   };
   const left = s.left.length ? html` Folders whose lines all stay inside their own tier (${joinHtml(s.left.map((l) => html`<code>${l}</code>`), ", ")}) are left out.` : "";
-  return html`<table class="site-graph-rows"><caption>Every line of the graph of <code>${SAMPLE_NAME}</code>, a small invoicing app written for this page and read by the same analysis your scans use: from, to, kind, links.${left}</caption>
-<thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Kind</th><th scope="col">Links</th></tr></thead>
-<tbody>${s.edges.map(row)}</tbody></table>`;
+  const found = s.finding ? html`<tfoot><tr><td colspan="5">The finding on <code>${s.nodes[s.finding.node]!.label}</code>: ${findingWords(s)}</td></tr></tfoot>` : "";
+  return html`<table class="site-graph-rows"><caption>Every line of the graph of <code>${SAMPLE_NAME}</code>, a small invoicing app written for this page and read by the same analysis your scans use: from, to, kind, links, and where each link is made.${left}</caption>
+<thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Kind</th><th scope="col">Links</th><th scope="col">Evidence</th></tr></thead>
+<tbody>${s.edges.map(row)}</tbody>${found}</table>`;
 }
 
 export type HeroGraph = { figure: Html; wide: Laid; phone: Laid };
@@ -172,7 +192,7 @@ export function heroGraph(s: Showcase, z: Sizes = graphSizes()): HeroGraph {
   const wide = layered(s.nodes, s.edges, s.finding?.node ?? null, z.wide);
   const phone = arcs(s.nodes, s.edges, s.finding?.node ?? null, wide.order, z.phone);
   const legend = KINDS.map((k) =>
-    html`<button type="button" class="site-legend-item" data-kind="${k}" aria-pressed="true" title="Show or hide the ${KIND_WORDS[k]}"><span class="swatch swatch-${k}" aria-hidden="true"></span>${KIND_WORDS[k]}<b>${num(kindCount(s.edges, k))}</b></button>`);
+    html`<button type="button" class="site-legend-item" data-kind="${k}" aria-pressed="true" title="Show or hide the ${KIND_WORDS[k]}"><span class="swatch swatch-${k}" aria-hidden="true"></span>${KIND_WORDS[k]}<b>${plural(kindCount(s.edges, k), "line")}</b></button>`);
   const figure = html`<figure class="site-graph" id="hero-map" aria-labelledby="hero-graph-caption">
 <div class="site-legend" role="group" aria-label="Kinds of line: press one to show or hide it">${legend}</div>
 <div class="site-graph-stage">

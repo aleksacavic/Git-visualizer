@@ -3,8 +3,8 @@
 // deleted without the visitor's say. Names and dates are set as text only.
 import { snapshotFileName, snapshotText } from "../snapshot-file.ts";
 import type { Shown } from "./report.ts";
-import type { SavedMeta } from "./saved.ts";
-import { $, button, el, short, show, when } from "./dom.ts";
+import { SAVED_MAX, type NewScan, type SavedMeta, type SavedScans } from "./saved.ts";
+import { $, button, el, say, short, show, when } from "./dom.ts";
 
 export type SavedActions = {
   open: (m: SavedMeta) => void;
@@ -73,4 +73,34 @@ export function downloadSnapshot(s: Shown): void {
   const a = el("a", { href: url, download: snapshotFileName(s.snapshot.source.repoName, s.commitSha) });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/**
+ * Saves a scan. The limit and the scan it replaces are decided where it is written (saved.ts, Codex CR-9); when a
+ * saved scan must go first, the visitor is asked which (or not to save), and asked again if another tab filled the
+ * place meanwhile. Nothing is deleted unasked. Whether the list should be drawn again: false when the visitor chose
+ * not to save, or the page halted (`halted`).
+ */
+export async function saveScan(saved: SavedScans, s: NewScan, halted: () => boolean): Promise<boolean> {
+  try {
+    let drop: number | undefined;
+    for (;;) {
+      const r = await saved.add(s, drop);
+      if (r !== "full") {
+        (s as Shown).id = r.id;
+        return true;
+      }
+      const list = await saved.list();
+      if (halted()) return false;
+      drop = undefined;
+      if (list.length < SAVED_MAX) continue; // another tab made room meanwhile: try again, asking nothing
+      const chosen = await askWhichToDelete(list);
+      if (chosen === null || halted()) return false;
+      drop = chosen;
+    }
+  } catch {
+    if (halted()) return false;
+    say($("saved-message"), "This browser wouldn't save the scan. Download it to keep it.");
+    return true;
+  }
 }

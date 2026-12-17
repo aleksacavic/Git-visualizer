@@ -3,7 +3,7 @@
 // fragment, which holds a tab's name only), collapsible sections with counts and long tables closed, the large-file
 // slider (the core's own rule, no new scan), the map, search, a page per thing, and "Copy as a prompt". Text the
 // viewer writes itself after rendering goes in with textContent. Runs in the viewer (DOM).
-import { compareSnapshots } from "../../core/compare/compare.ts";
+import { compareSnapshots, filesChanged } from "../../core/compare/compare.ts";
 import { DEFAULT_LARGE_FILE_LINES, withLargeFileThreshold } from "../../core/analyse/rules.ts";
 import type { Finding, Snapshot } from "../../core/schema.ts";
 import { html, trusted, type Html } from "../../report/html.ts";
@@ -172,7 +172,7 @@ export class View {
       const g = c.findings, f = c.files;
       counts.set("findings", g.new.length + g.changed.length + g.resolved.length + g.noLongerDetected.length)
         .set("changes", c.facts.added.length + c.facts.removed.length + c.facts.changed.length)
-        .set("files", f.added.length + f.removed.length + f.modified.length + f.renamed.length + f.converted.length);
+        .set("files", filesChanged(f));
       body = html`${this.bar(`${c.b.repoName}: compare`, false)}<main class="main">
 <div class="panel" data-panel="overview" role="tabpanel" aria-labelledby="tab-overview">${p.hero}${p.banner}${slider}${p.tiles}${p.findings}</div>
 <div class="panel" data-panel="changes" role="tabpanel" aria-labelledby="tab-changes">${p.changes}</div>

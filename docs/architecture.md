@@ -491,6 +491,10 @@ CSP (§9). One public repository (UnderGit's own), no token.
   again (answers in flight together arrive in any order: the eighth can bring the lowest count while seven are still
   out); it fails only once the answers in show the allowance can't cover it. The wait keeps the admission and the
   count together, with no wait between them, and ends with Stop or the time limit (both end the requests out).
+  **Round 3 (BR-18):** a count raises what is left only on evidence of a newer window (a later `x-ratelimit-reset`
+  than the one seen). An answer from an older window is ignored whole; one with no reset, while a window is known, can
+  only lower the count; so answers arriving in any order never give back allowance already spent
+  (`test/github-rate.test.ts`, both orders and the real client).
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -751,6 +755,20 @@ switch.** Replaces D-24's list of the last 50 files and its select.
   scan runs, even pressed from a script. Each scan has its own handle on the Scanning section (`Live` in
   `ui/scan-screen.ts`): its ending (hiding, freezing, the once-a-second drawing) and its result reach the page only
   while its feed is the one shown.
+- **One opening at a time, never over a scan** (`ui/opener.ts`, Codex review 6 round 3, BR-19): every way of opening a
+  report or comparison (a scan's result, a saved scan's Open, comparing two saved scans, loading a file, "compare
+  with") holds a ticket, and a scan starting takes one too. While a scan runs, the visitor's openings are refused with
+  "A scan is under way. Stop it, or let it finish, before opening a report or a comparison." under the saved scans.
+  After every wait (IndexedDB, the file) an opening changes the screen only if its ticket is still the newest, no scan
+  runs and nothing has halted; so a report whose reads finish after a newer scan began shows nothing over it (the scan
+  is still saved). A scan's comparison now also hides the home screen, as the other openings do.
+- **A finished scan always opens** (BR-20): the worker's failure is handled apart from what follows it. If the saved
+  scans can't be read (`readAround` in `ui/opener.ts`), the report opens without the previous scan and says "This
+  browser couldn't read the saved scans, so this report opens without the previous scan to compare with."; a failed
+  re-read of the list says the same instead of throwing. Saving moved to `saveScan` (`ui/saved-view.ts`) to keep
+  `main.ts` under 400 lines. Tests: `test/app-opening.test.ts` in Chromium (Open, Compare and Load refused while a held
+  scan runs, its Stop kept, then its own report; a held IndexedDB read released after a newer scan began; a failing
+  IndexedDB read, the report still opening with the message).
 - **The time limit** (`ui/time-picker.ts`): four radio buttons (one name, in `role="radiogroup"` labelled "Time
   limit"), each inside a label drawn as an option of the theme switch (`.app-segmented`, `.app-segment`, the
   `--segmented-*` tokens; the radio itself invisible over its label). The browser gives it Tab, the arrow keys and the
@@ -1590,6 +1608,33 @@ from "As built for D-33" above, this replaces it.**
   keyboard, the request dialog from the bar, a phone's bar. `test/site-hero.test.ts`: no card or framed panel (no
   background, shadow or border inside the figure but its controls), one short caption line, the headline in one
   colour without an underline, the caption's words all from the scan.
+
+**Codex review 6 round 3 (2026-12-17), where it differs from the above** (`docs/reviews/codex-6/answers-3.md`):
+
+- **The sample's walk** (BR-17) refuses a symlink anywhere, the root included, and anything neither a file nor a
+  folder, and reads each file through `readNoFollow` (`src/node/files.ts`), checked to be inside the sample's real
+  path. `scanSample()` scans afresh; `sampleSnapshot()` is the cached one the build uses.
+- **The words** (BR-22, BR-29, BR-30): the legend counts lines; a line's readout counts its places, each import or
+  call once ("3 Supabase calls · insert in invoices.server.ts:12; update in invoices.server.ts:18,
+  payments.server.ts:10"); a table's RLS tone comes from `rlsLabel()` through the map model (`MapNode.tone`), not
+  from its words. The tour and privacy lines say only what the product does.
+- **The table** (BR-24) adds an Evidence column (each link's doing and file:line) and a footer with the finding, its
+  rule and who reads the table; a box's accessible name includes the finding drawn under it.
+- **Markers** (BR-26) are replaced with a callback everywhere (`fillLanding`, `theme-button.ts`), so `$&` or `$$` in a
+  scanned name stays text.
+- **Lines and focus** (BR-25): the lines use `--hero-edge-*`, 3:1 or more on the page and each wash, light and dark;
+  keyboard focus is its own ring (`.g-focus`) that stays at full strength while the pointer traces another box.
+- **Motion** (BR-27, BR-31): the observer watches the stage, not the figure, so the open table alone pauses it; only
+  the shown drawing moves (the other is paused, and the phone's gets its pulses when first shown); a change to reduced
+  motion while the page is open stops everything and leaves the finished drawing. Its sizes are tokens read at start.
+- **Tablets** (BR-28): from 1100 px down the phone drawing is used, at most `--hero-phone-max` wide and centred, its
+  readout sticky; checked at 768 × 1024 and 1024 × 768 (labels drawn at 11 px or more, none clashing, no sideways
+  scroll).
+- **The theme** (BR-23): the sample page hands each choice to its open viewer; on a phone the device's setting is
+  shown without overwriting the stored choice (`site/theme-narrow.js`, appended to the site's `theme.js`).
+- **Tests:** `test/landing-sample.test.ts`, `test/hero-tokens.test.ts`, `test/site-hero-access.test.ts` (Chromium),
+  and `test/site-hero.test.ts` made stricter (independent scans, exact line multiset, the finding's references,
+  hostile names through the whole page, every legend switch in both drawings on both layouts; BR-33).
 
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**

@@ -1,7 +1,7 @@
 // compare.html (spec §7, §5): the compatibility banner, then what changed between two snapshots. Reads only the
 // comparison, which compare.ts made from the two snapshots.
 import type { Fact, Finding } from "../core/schema.ts";
-import type { Comparison } from "../core/compare/compare.ts";
+import { filesChanged, type Comparison } from "../core/compare/compare.ts";
 import { html, join, type Html, type Value } from "./html.ts";
 import { CONTEXT_WORD, STATUS_TONE, STATUS_WORD, byUrgency, describeSource, num, pct, plural, rlsLabel } from "./labels.ts";
 import { badge, capped, findingCard, footer, more, pathList, section, table, tile, topBar } from "./parts.ts";
@@ -85,7 +85,7 @@ export function compareParts(c: Comparison, o: CompareOptions = {}) {
   const tiles = html`<div class="tiles">
 ${tile("New findings", num(g.new.length), g.new.length ? `${num(g.new.filter((x) => x.status === "fail").length)} fail` : "nothing new flagged")}
 ${tile("Resolved", num(g.resolved.length), g.noLongerDetected.length ? `+ ${num(g.noLongerDetected.length)} no longer detected` : "findings fixed in B")}
-${tile("Files changed", num(f.added.length + f.removed.length + f.modified.length + f.renamed.length + f.converted.length), `${num(f.added.length)} added · ${num(f.removed.length)} removed · ${num(f.modified.length)} modified · ${num(f.renamed.length)} renamed · ${num(f.converted.length)} converted`)}
+${tile("Files changed", num(filesChanged(f)), `${num(f.added.length)} added · ${num(f.removed.length)} removed · ${num(f.modified.length)} modified · ${num(f.renamed.length)} renamed · ${num(f.converted.length)} converted`)}
 ${tile("TypeScript share", `${pct(ma.tsShareOfLines)} → ${pct(mb.tsShareOfLines)}`, "of application code lines")}
 ${tile("JS files remaining", `${num(ma.jsFiles)} → ${num(mb.jsFiles)}`, f.converted.length ? `${plural(f.converted.length, "file")} converted to TypeScript` : "none converted")}
 </div>`;
@@ -114,7 +114,7 @@ ${fileList(`Removed (${num(f.removed.length)})`, f.removed.length ? pathList(f.r
 ${fileList(`Modified (${num(f.modified.length)})`, f.modified.length ? pathList(f.modified) : null)}
 ${fileList(`Renamed (${num(f.renamed.length)})`, f.renamed.length ? pairs(f.renamed) : null)}
 ${fileList(`Converted to TypeScript (${num(f.converted.length)})`, f.converted.length ? pairs(f.converted) : null)}
-${f.added.length + f.removed.length + f.modified.length + f.renamed.length + f.converted.length === 0 ? html`<p class="empty">No file changed.</p>` : ""}`),
+${filesChanged(f) === 0 ? html`<p class="empty">No file changed.</p>` : ""}`),
     footer: footer(c.b.analyser, c.b.scannedAt),
   };
 }

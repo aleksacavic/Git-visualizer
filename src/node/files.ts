@@ -256,7 +256,7 @@ function convertsEol(a: { text: string; eol: string }, autocrlf: string): boolea
 }
 
 /** True when the real location of `abs` (every symlinked directory resolved) is inside the repository. */
-function isInside(realRoot: string, abs: string): boolean {
+export function isInside(realRoot: string, abs: string): boolean {
   try {
     const real = realpathSync(abs);
     return real === realRoot || real.startsWith(realRoot + sep);
@@ -269,7 +269,7 @@ function isInside(realRoot: string, abs: string): boolean {
  * Reads a regular file without following a symlink in its last component and without blocking on a FIFO: the file
  * is opened first and checked through its descriptor, so it can't be swapped between the check and the read.
  */
-function readNoFollow(abs: string): Buffer | null {
+export function readNoFollow(abs: string): Buffer | null {
   let fd: number;
   try {
     fd = openSync(abs, constants.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);

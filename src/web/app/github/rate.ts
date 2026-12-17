@@ -64,21 +64,28 @@ export function answered(s: Shared, signal: AbortSignal | undefined): Promise<vo
 /** Whether an answer carries GitHub's remaining count. */
 export const hasCount = (h: Headers) => whole(h.get("x-ratelimit-remaining")) !== null;
 
-/** Reads the rate headers of the answer to request number `id`. */
+/**
+ * Reads the rate headers of the answer to request number `id`. Answers in flight together arrive in any order, so a
+ * count raises what was seen only on positive evidence of a newer window: a reset later than the one seen (Codex
+ * review 6 round 3, BR-18). Within the window seen, or with no reset to say which window it is, the lowest count is
+ * the truth; a count from an older window is ignored, and the window never moves back.
+ */
 export function observe(s: Shared, id: number, h: Headers): void {
   const limit = whole(h.get("x-ratelimit-limit"));
   const remaining = whole(h.get("x-ratelimit-remaining"));
   const reset = whole(h.get("x-ratelimit-reset"));
   const rate = s.rate;
+  // Newer only against a window seen: before any reset, a count is only ever lowered.
+  const newer = reset !== null && rate.resetAt !== null && reset > rate.resetAt;
+  const older = reset !== null && rate.resetAt !== null && reset < rate.resetAt;
+  if (older) return; // an answer from an hour already over says nothing about this one
   if (limit !== null) rate.limit = limit;
-  // Answers in flight together can arrive out of order: within one window, the lowest count seen is the truth.
-  const sameWindow = reset !== null && reset === rate.resetAt && rate.remaining !== null;
   if (remaining !== null) {
-    rate.remaining = sameWindow ? Math.min(rate.remaining!, remaining) : remaining;
+    rate.remaining = newer || rate.remaining === null ? remaining : Math.min(rate.remaining, remaining);
     // A request started after one that ended without a count: its count includes that one.
     s.uncounted = s.uncounted.filter((after) => after > id);
   }
-  if (reset !== null) rate.resetAt = reset;
+  if (reset !== null && (rate.resetAt === null || newer)) rate.resetAt = reset;
 }
 
 export function whole(v: string | null): number | null {

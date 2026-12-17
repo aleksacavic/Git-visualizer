@@ -10,8 +10,11 @@ import { C, PAINT, lockupSvg, playwright, renderPng } from "./make-brand.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const out = resolve(process.argv[2] ?? join(ROOT, "branding", "concepts", "comparison.png"));
+// The design system's fonts, and the kit's own face for the headings (branding/fonts/bricolage.css, Codex BR-32).
 const css = readFileSync(join(ROOT, "design-system", "primitives.css"), "utf8")
-  .replaceAll("url('fonts/", `url('file://${join(ROOT, "design-system", "fonts")}/`);
+  .replaceAll("url('fonts/", `url('file://${join(ROOT, "design-system", "fonts")}/`)
+  + readFileSync(join(ROOT, "branding", "fonts", "bricolage.css"), "utf8")
+    .replaceAll("url('", `url('file://${join(ROOT, "branding", "fonts")}/`);
 
 const { chromium } = await playwright();
 const browser = await chromium.launch();

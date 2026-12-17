@@ -25,6 +25,9 @@
 .site-legend-item b { font: var(--type-small-strong); color: var(--text-quiet); font-variant-numeric: tabular-nums; }
 .site-legend-item:hover { box-shadow: var(--state-layer-hover); }
 .site-legend-item[aria-pressed="false"] { color: var(--text-quiet); text-decoration: line-through; }
+.site-legend .swatch-imports { background: var(--hero-edge-imports); }
+.site-legend .swatch-data { background: var(--hero-edge-data); }
+.site-legend .swatch-invokes { background: var(--hero-edge-invokes); }
 .site-legend-item[aria-pressed="false"] .swatch { background: var(--outline); }
 .site-legend-item:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: var(--focus-offset); }
 
@@ -47,9 +50,9 @@
 .g-tier-note { font: var(--type-caption); fill: var(--text-quiet); }
 
 /* Lines: one colour per kind, a soft glow under each, an arrow head where it arrives; a wide, unseen band to point at */
-.g-k-imports { stroke: var(--map-edge-imports); color: var(--map-edge-imports); }
-.g-k-data { stroke: var(--map-edge-data); color: var(--map-edge-data); }
-.g-k-invokes { stroke: var(--map-edge-invokes); color: var(--map-edge-invokes); }
+.g-k-imports { stroke: var(--hero-edge-imports); color: var(--hero-edge-imports); }
+.g-k-data { stroke: var(--hero-edge-data); color: var(--hero-edge-data); }
+.g-k-invokes { stroke: var(--hero-edge-invokes); color: var(--hero-edge-invokes); }
 .g-line { fill: none; stroke-width: var(--line-width-chart); }
 .g-halo { fill: none; stroke-width: var(--hero-graph-halo-width); opacity: var(--hero-graph-halo); }
 .g-edge .g-hit { fill: none; stroke: transparent; stroke-width: var(--map-hit-width); pointer-events: stroke; cursor: pointer; }
@@ -67,10 +70,12 @@
 .g-state-ok { fill: var(--success); }
 .g-state-warn { fill: var(--warn); }
 .g-state-fail { fill: var(--danger); }
+.g-state-info { fill: var(--info); }
 .g-state-neutral { fill: var(--outline); }
 .g-node:hover .g-box, .g-node.is-end .g-box { stroke: var(--outline); }
 .g-node.is-lit .g-box, .g-node[aria-pressed="true"] .g-box { stroke: var(--accent-text); stroke-width: var(--line-width-chart); }
-.g-node:focus-visible .g-box { stroke: var(--focus-ring); stroke-width: var(--focus-width); }
+.g-focus { fill: none; stroke: none; } /* the keyboard's ring, round the box and apart from it (BR-25) */
+.g-node:focus-visible .g-focus { stroke: var(--hero-graph-focus); stroke-width: var(--hero-graph-focus-width); }
 .g-warn .g-box { stroke: var(--warn); }
 
 /* The finding the graph ends on, under its box, in the warning's colours */
@@ -91,6 +96,7 @@
 .g-edge, .g-halo, .g-node { transition: opacity var(--motion-quick); }
 .is-tracing .g-edge:not(.is-lit), .is-tracing .g-node:not(.is-lit):not(.is-end), .is-tracing .g-callout:not(.is-end) { opacity: var(--hero-map-dim); }
 .is-tracing .g-halo:not(.is-lit) { opacity: 0; }
+.site-graph-svg.is-tracing .g-node:focus-visible { opacity: 1; } /* the focused box never steps back (BR-25) */
 .is-tracing .g-edge.is-lit .g-line { stroke-width: var(--line-width-strong); }
 .site-hide-imports .g-k-imports, .site-hide-data .g-k-data, .site-hide-invokes .g-k-invokes { display: none; }
 
@@ -109,8 +115,20 @@
 .site-graph-rows th { text-align: left; font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); }
 .site-graph-rows th, .site-graph-rows td { padding: var(--space-1-5) var(--cell-pad-x); border-bottom: var(--border-hairline); }
 .site-graph-rows small { color: var(--text-quiet); }
+.site-graph-evidence { margin: 0; padding: 0; list-style: none; }
+.site-graph-rows tfoot td { color: var(--text); border-bottom: 0; }
 
-/* ---------- A phone: shorter words above, the rows and arcs drawing, its readout kept in sight while it says something ---------- */
+/* ---------- A tablet and a phone: the rows and arcs drawing, near its own size, its readout kept in sight while it says
+ * something (Codex BR-28: the five columns shrunk to a tablet's width drew 6 px labels). The same width as hero-motion.ts's
+ * NARROW and the site's other layout change ---------- */
+@media (max-width: 1100px) {
+  .site-graph-wide { display: none; }
+  .site-graph-phone { display: block; max-width: var(--hero-phone-max); margin: 0 auto; }
+  .site-graph-readout { display: none; }
+  .site-graph.is-reading .site-graph-readout-phone { position: sticky; bottom: 0; z-index: var(--z-top-bar); display: flex; margin: 0; padding: var(--space-2) var(--space-3); background: var(--panel-background); border-top: var(--border-hairline); font: var(--type-small); }
+}
+
+/* ---------- A phone: shorter words above, so the graph starts higher ---------- */
 @media (max-width: 760px) {
   .site-hero { padding-top: var(--space-4); }
   .site-kicker-more, .site-lede-more { display: none; } /* shorter words, so the graph starts higher */
@@ -122,10 +140,6 @@
   .site-legend { gap: 0 var(--space-2); }
   .site-legend-item { gap: var(--space-1-5); padding: 0 var(--space-1); font: var(--type-caption); }
   .site-legend-item b { font: var(--type-caption); }
-  .site-graph-wide { display: none; }
-  .site-graph-phone { display: block; }
-  .site-graph-readout { display: none; }
-  .site-graph.is-reading .site-graph-readout-phone { position: sticky; bottom: 0; z-index: var(--z-top-bar); display: flex; margin: 0; padding: var(--space-2) var(--space-3); background: var(--panel-background); border-top: var(--border-hairline); font: var(--type-small); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { buildSite } from "../src/web/build/build.ts";
-import { sampleSnapshot, showcase } from "../src/web/build/landing-sample.ts";
+import { sampleSnapshot, scanSample, showcase, type Showcase } from "../src/web/build/landing-sample.ts";
+import { fillLanding } from "../src/web/build/site.ts";
 import { heroGraph } from "../src/web/build/landing-graph.ts";
 import { StaticSite, SITE } from "./helpers/static-site.ts";
 import { tempDir } from "./helpers/repo.ts";
@@ -30,16 +31,22 @@ describe("the landing page's graph, as built (D-34)", () => {
     expect(sampleSnapshot().source.repoName).toBe("acme-billing");
     for (const t of [0, 1, 2, 3, 4]) expect(g.nodes.some((n) => n.tier === t), `tier ${t}`).toBe(true);
     for (const k of ["imports", "data", "invokes"]) expect(g.edges.some((e) => e.kind === k), k).toBe(true);
-    // Nothing invented: each line is one of the model's, between the same two boxes, of the same kind and count.
-    const model = new Set(g.model.edges.map((e) => `${e.from}|${e.to}|${e.kind}|${e.count}`));
-    for (const e of g.edges) expect(model.has(`${g.nodes[e.from]!.id}|${g.nodes[e.to]!.id}|${e.kind}|${e.count}`)).toBe(true);
-    expect(g.edges.length).toBe(g.model.edges.length);
+    // Nothing invented, nothing doubled: the lines are the model's, as a multiset (a line drawn twice in place of
+    // another fails), between the same two boxes, of the same kind and count (Codex BR-33).
+    const key = (from: string, to: string, kind: string, count: number) => `${from}|${to}|${kind}|${count}`;
+    expect(g.edges.map((e) => key(g.nodes[e.from]!.id, g.nodes[e.to]!.id, e.kind, e.count)).sort()).toEqual(g.model.edges.map((e) => key(e.from, e.to, e.kind, e.count)).sort());
     for (const n of g.nodes) expect(g.model.nodes.some((m) => m.id === n.id)).toBe(true);
     expect(new Set(g.nodes.map((n) => n.label)).size).toBe(g.nodes.length);
-    // The finding it ends on is the scan's own.
+    // The finding it ends on is the scan's own, about the box it is drawn under.
     expect(g.finding).not.toBeNull();
-    expect(sampleSnapshot().findings.some((f) => f.ruleId === g.finding!.ruleId && f.status === g.finding!.status)).toBe(true);
-    expect(heroGraph(showcase()).figure.text).toBe(heroGraph(g).figure.text);
+    const own = sampleSnapshot().findings.filter((f) => f.ruleId === g.finding!.ruleId && f.status === g.finding!.status && f.title === g.finding!.title);
+    expect(own.some((f) => f.refs.some((r) => r.type === "fact" && `supabase:${r.id}` === g.nodes[g.finding!.node]!.id))).toBe(true);
+    // The same on every build: two scans of their own, neither the cached one, draw the same page.
+    const [a, b] = [scanSample(), scanSample()];
+    expect(a).not.toBe(sampleSnapshot());
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    expect(heroGraph(showcase(a)).figure.text).toBe(heroGraph(showcase(b)).figure.text);
+    expect(heroGraph(showcase(a)).figure.text).toBe(heroGraph(g).figure.text);
   });
 
   it("puts the graph in the hero under a short headline, labelled as a sample, with the same lines as a table", () => {
@@ -61,6 +68,14 @@ describe("the landing page's graph, as built (D-34)", () => {
   });
 
   it("escapes every text from the scan, and its script sets text only, fetches nothing and stays small", () => {
+    // Hostile text in a box's name and detail reaches the page as text: no element, no attribute, no marker of its own.
+    const hostile: Showcase = structuredClone(g);
+    hostile.nodes[0]!.label = `<img src=x onerror=alert(1)>"'\`$&`;
+    hostile.nodes[0]!.detail = "</text><script>alert(1)</script>";
+    const page = fillLanding(readFileSync(join(import.meta.dirname, "..", "site", "pages", "landing.html"), "utf8"), hostile);
+    expect(page).not.toMatch(/<img|<script|<!--hero-map-->/);
+    expect(page).toContain(">&#60;img src=x onerror=alert(1)&#62;&#34;&#39;&#96;$&#38;</text>");
+    expect(page).toContain(">&#60;/text&#62;&#60;script&#62;alert(1)&#60;/script&#62;</text>");
     const html = read("index.html");
     expect(html).not.toMatch(/<script>|<script(?![^>]*\ssrc=)[^>]*>|<style|\sstyle=|\son[a-z]+=/i);
     expect(html).toContain('<script type="module" src="/site/hero.js"></script>');
@@ -237,21 +252,27 @@ describe.skipIf(skipBrowser("the landing page's graph"))("the landing page's gra
     await context.close();
   });
 
-  it("shows or hides each kind of line from the legend, in both drawings", async () => {
-    const { context, page, console } = await open({ reducedMotion: "reduce" });
-    const shown = (kind: string) => page.evaluate((k: string) => [...document.querySelectorAll(`#hg g.g-edge.g-k-${k}`)].filter((e: any) => getComputedStyle(e).display !== "none").length, kind);
-    const before = await shown("imports");
-    expect(before).toBe(g.edges.filter((e) => e.kind === "imports").length);
-    await page.click('#hero-map .site-legend-item[data-kind="imports"]');
-    expect(await page.getAttribute('#hero-map .site-legend-item[data-kind="imports"]', "aria-pressed")).toBe("false");
-    expect(await shown("imports")).toBe(0);
-    expect(await page.evaluate(() => document.querySelector("#hp").classList.contains("site-hide-imports"))).toBe(true);
-    expect(await shown("data")).toBeGreaterThan(0);
-    await page.click('#hero-map .site-legend-item[data-kind="imports"]');
-    expect(await shown("imports")).toBe(before);
-    expect(console).toEqual([]);
-    await context.close();
-  });
+  // Every switch, in both drawings, on both layouts (Codex BR-33: the test before worked the imports switch only, and
+  // checked a class on the hidden drawing).
+  for (const [name, options] of [["wide", {}], ["phone", PHONE]] as const)
+    it(`shows or hides each kind of line from its own switch, in both drawings, on the ${name} layout`, async () => {
+      const { context, page, console } = await open({ ...options, reducedMotion: "reduce" });
+      const shown = (svg: string, kind: string) => page.evaluate(([s, k]: string[]) => [...document.querySelectorAll(`${s} g.g-edge.g-k-${k}`)].filter((e: any) => getComputedStyle(e).display !== "none").length, [svg, kind]);
+      const count = (k: string) => g.edges.filter((e) => e.kind === k).length;
+      for (const kind of ["imports", "data", "invokes"]) {
+        const button = `#hero-map .site-legend-item[data-kind="${kind}"]`;
+        await page.click(button);
+        expect(await page.getAttribute(button, "aria-pressed")).toBe("false");
+        for (const svg of ["#hg", "#hp"]) {
+          expect(await shown(svg, kind), `${svg} ${kind}`).toBe(0);
+          for (const other of ["imports", "data", "invokes"].filter((k) => k !== kind)) expect(await shown(svg, other), `${svg} ${other}`).toBe(count(other));
+        }
+        await page.click(button);
+        for (const svg of ["#hg", "#hp"]) expect(await shown(svg, kind)).toBe(count(kind));
+      }
+      expect(console).toEqual([]);
+      await context.close();
+    });
 
   it("under reduced motion, shows the finished graph at once: every line drawn, the finding shown, nothing moving", async () => {
     const { context, page, console } = await open({ reducedMotion: "reduce" });

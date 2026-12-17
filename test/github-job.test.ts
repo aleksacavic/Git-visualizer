@@ -292,10 +292,13 @@ describe("answers arriving out of order don't fail a scan that fits (Codex revie
     const gh = new FakeGitHub(ten.dir, { name: "repo", remaining: 3 + 13 });
     let blobs = 0;
     let overdrawn = 0;
+    let answered = 0;
+    const answeredAtStart: number[] = [];
     const held: (() => void)[] = [];
     const fetch = async (u: string, i: RequestInit) => {
       if (!u.includes("/git/blobs/")) return gh.fetch(u, i);
       const k = ++blobs;
+      answeredAtStart.push(answered);
       const res = await gh.fetch(u, i); // GitHub counts it on arrival
       if (res.status === 403) overdrawn++;
       if (k <= 7) {
@@ -305,6 +308,7 @@ describe("answers arriving out of order don't fail a scan that fits (Codex revie
         });
       }
       if (k === 8) setTimeout(() => held.splice(0).forEach((f) => f()), 50); // the eighth first (5 left), then the seven
+      answered++;
       return res;
     };
     const r = await outcome(scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch, clock: testClock(), now: () => NOW }));
@@ -312,19 +316,36 @@ describe("answers arriving out of order don't fail a scan that fits (Codex revie
     expect(blobs).toBe(10);
     expect(overdrawn).toBe(0);
     expect(gh.remaining).toBe(3);
+    // It waited (Codex BR-33): the eighth answer left 5 with 7 out, so the ninth started only once 3 of the 7 were in,
+    // when 5 less the 4 still out covered it.
+    expect(answeredAtStart.slice(0, 8)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(answeredAtStart[8]).toBeGreaterThanOrEqual(4);
   });
 
   it("still fails at once when the answers that are in already show the allowance can't cover the next request", async () => {
+    // Something else spent the hour meanwhile: the first file's answer says none is left. GitHub refuses nothing here,
+    // and every other answer is held, so the scan can fail only by its own admission, and only at once if it doesn't
+    // wait for the answers still out (Codex BR-33: a fake that answered 403 let a refusal from GitHub pass for it).
     const gh = new FakeGitHub(ten.dir, { name: "repo", remaining: 3 + 13 });
     let blobs = 0;
     const fetch = async (u: string, i: RequestInit) => {
-      if (u.includes("/git/blobs/") && ++blobs === 1) gh.remaining = 1; // something else spent the hour meanwhile
-      return gh.fetch(u, i);
+      const res = await gh.fetch(u, i);
+      if (!u.includes("/git/blobs/")) return res;
+      if (++blobs === 1) {
+        const headers = new Headers(res.headers);
+        headers.set("x-ratelimit-remaining", "0");
+        return new Response(await res.arrayBuffer(), { status: res.status, headers });
+      }
+      return new Promise<Response>((_, reject) => i.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true }));
     };
-    const r = await outcome(scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch, clock: testClock(), now: () => NOW }));
-    expect(r.error?.kind).toBe("rate-limit");
-    expect(gh.remaining).toBe(0);
-    expect(gh.count("blob")).toBeLessThanOrEqual(8); // only the requests already out when the count came in
+    const r = await Promise.race([
+      outcome(scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch, clock: testClock(), now: () => NOW })),
+      new Promise<"waited">((resolve) => setTimeout(() => resolve("waited"), 3000)),
+    ]);
+    expect(r).not.toBe("waited");
+    expect(r !== "waited" && r.error?.kind).toBe("rate-limit");
+    expect(r !== "waited" && r.error?.message).toMatch(/\(0 requests\) doesn't cover/);
+    expect(blobs).toBeLessThanOrEqual(8); // only the requests already out when the count came in
   });
 });
 

@@ -4,9 +4,9 @@
 // Plus WCAG contrast for every pair the report draws, light and dark.
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { block, noComments, ratio, resolver, rgba } from "./helpers/tokens.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
-const noComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const PRIMITIVES = noComments(read("design-system/primitives.css"));
 const MEANING = noComments(read("design-system/meaning.css"));
 const COMPONENT = noComments(read("design-system/component.css"));
@@ -26,15 +26,6 @@ const WEB_DEFINED = () => new Set([...declared(PRIMITIVES), ...declared(MEANING)
 const CODE = readdirSync(new URL("../src/report/", import.meta.url)).filter((f) => f.endsWith(".ts") || f.endsWith(".js"))
   .map((f) => read(`src/report/${f}`)).join("\n");
 
-/** The custom properties declared in each rule whose selector is exactly `selector`. */
-function block(css: string, selector: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (m[1]!.trim() !== selector) continue;
-    for (const d of m[2]!.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) out.set(d[1]!, d[2]!.trim());
-  }
-  return out;
-}
 const declared = (css: string) => new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]!));
 // A token is read by var(--x), with or without a fallback (as Costing-model's test reads it).
 const used = (text: string) => new Set([...text.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
@@ -287,9 +278,11 @@ describe("the website's tokens (design-system/web.css)", () => {
       if (/-(light|dark)$/.test(name)) continue; // read through the scheme's own, as --swatch-steel-light and -dark are
       expect(readers.has(name), `${name} is never read`).toBe(true);
     }
-    // The landing graph is laid out at build time in its tokens' sizes, read by name (D-34): px("graph-pad") reads --hero-graph-pad.
+    // The landing graph is laid out at build time in its tokens' sizes, read by name (D-34): px("graph-pad") reads
+    // --hero-graph-pad; its motion's sizes are read by the site's scripts as they run (BR-31): px("--hero-motion-rise").
     const laidOut = [...read("src/web/build/landing-graph.ts").matchAll(/px\("([a-z0-9-]+)"\)/g)].map((m) => `--hero-${m[1]}`);
-    const sheets = new Set([...used(CONTROLS), ...used(APP), ...used(SITE_CSS), ...used(ADMIN), ...laidOut]);
+    const motion = ["site/hero-motion.ts", "site/site.ts"].flatMap((p) => [...read(p).matchAll(/\(["'`](--[a-z0-9-]+)["'`]\)/g)].map((m) => m[1]!));
+    const sheets = new Set([...used(CONTROLS), ...used(APP), ...used(SITE_CSS), ...used(ADMIN), ...laidOut, ...motion]);
     const componentReads = new Set([...l.component.values(), ...l.meaning.values()].flatMap((v) => [...used(v)]));
     for (const name of l.meaning.keys()) expect(sheets.has(name) || componentReads.has(name), `${name} is never used`).toBe(true);
     for (const name of l.component.keys()) expect(sheets.has(name), `${name} is never used by a website stylesheet`).toBe(true);
@@ -328,34 +321,8 @@ describe("the website's tokens (design-system/web.css)", () => {
 
 // ---------- Contrast (WCAG 2.2 relative luminance; a translucent colour is composited over its background) ----------
 
-type RGBA = [number, number, number, number];
-function rgba(v: string): RGBA {
-  if (/^#[0-9a-f]{6}$/i.test(v)) return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)).concat(1) as RGBA;
-  const m = /^rgba?\(([^)]+)\)$/.exec(v);
-  if (!m) throw new Error(`not a colour: ${v}`);
-  const p = m[1]!.split(",").map(Number);
-  return [p[0]!, p[1]!, p[2]!, p[3] ?? 1];
-}
-const over = (fg: RGBA, bg: RGBA): RGBA => [0, 1, 2].map((i) => fg[i]! * fg[3] + bg[i]! * (1 - fg[3])).concat(1) as RGBA;
-const lum = (c: RGBA) => {
-  const [r, g, b] = c.slice(0, 3).map((x) => { const s = x / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-};
-const ratio = (fg: RGBA, bg: RGBA) => { const a = lum(over(fg, bg)) + 0.05, b = lum(bg) + 0.05; return Math.max(a, b) / Math.min(a, b); };
-
-function palette(scheme: "light" | "dark") {
-  const vars = new Map([...block(PRIMITIVES, ":root"), ...(scheme === "dark" ? block(PRIMITIVES, ':root[data-scheme="dark"]') : [])]);
-  for (const [k, v] of block(WEB, ":root")) vars.set(k, v); // the website's tokens (design-system/web.css)
-  if (scheme === "dark") for (const [k, v] of block(WEB, ':root[data-scheme="dark"]')) vars.set(k, v);
-  for (const [k, v] of block(MEANING, ":root")) vars.set(k, v);
-  const resolve = (name: string, depth = 0): string => {
-    const v = vars.get(name);
-    if (v === undefined || depth > 8) throw new Error(`cannot resolve ${name}`);
-    const ref = /^var\((--[a-z0-9-]+)\)$/.exec(v);
-    return ref ? resolve(ref[1]!, depth + 1) : v;
-  };
-  return (role: string) => rgba(resolve(`--${role}`));
-}
+/** The three layers' primitives, the website's tokens (design-system/web.css), then the meaning tokens. */
+const palette = (scheme: "light" | "dark") => (role: string) => rgba(resolver([PRIMITIVES, WEB, MEANING], scheme)(`--${role}`));
 
 // Each pair the report draws: 4.5:1 for text, 3:1 for marks and the focus ring (WCAG 2.2 SC 1.4.3 and 1.4.11).
 // --data-series-3 (aqua) is under 3:1 on white by design of the validated palette: every arrow of its carries a

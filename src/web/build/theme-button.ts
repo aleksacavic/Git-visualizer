@@ -16,5 +16,5 @@ export const THEME_BUTTON = `<button type="button" class="theme-cycle" aria-labe
 /** A page with the button where its top bar has the marker `<!--theme-button-->` (the app's and the portal's). */
 export function withThemeButton(html: string): string {
   if (html.split("<!--theme-button-->").length !== 2) throw new Error("A page's top bar should hold one <!--theme-button--> marker.");
-  return html.replace("<!--theme-button-->", THEME_BUTTON);
+  return html.replace("<!--theme-button-->", () => THEME_BUTTON); // a callback: no replacement pattern is read (BR-26)
 }

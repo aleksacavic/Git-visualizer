@@ -8,6 +8,28 @@ import { Feed, FEED_EVERY_MS, FOLDER_LINES, NEAR_END_MS, type FeedView } from ".
 
 const MIN = 60_000;
 
+/** How many entries of any Map or Set `fn` goes through (each one an iterator step, or a forEach call). */
+function iterated(fn: () => unknown): number {
+  let n = 0;
+  const protos = [Map.prototype, Set.prototype] as any[];
+  const saved = protos.map((p) => ({ p, values: p.values, keys: p.keys, entries: p.entries, iter: p[Symbol.iterator], forEach: p.forEach }));
+  const count = (orig: any) => function (this: unknown, ...args: unknown[]) {
+    const it = orig.apply(this, args);
+    return { next: () => { const r = it.next(); if (!r.done) n++; return r; }, [Symbol.iterator]() { return this; } };
+  };
+  for (const s of saved) {
+    for (const k of ["values", "keys", "entries"]) s.p[k] = count(s[k as "values"]);
+    s.p[Symbol.iterator] = count(s.iter);
+    s.p.forEach = function (this: any, cb: any, that: unknown) { return s.forEach.call(this, (...a: unknown[]) => (n++, cb.apply(that, a))); };
+  }
+  try {
+    fn();
+  } finally {
+    for (const s of saved) Object.assign(s.p, { values: s.values, keys: s.keys, entries: s.entries, forEach: s.forEach, [Symbol.iterator]: s.iter });
+  }
+  return n;
+}
+
 function make(o: { folders?: string[]; totals?: Map<string, number> | null; leftOut?: string[]; limitMs?: number } = {}) {
   const due: { fn: () => void; at: number }[] = [];
   let t = 0;
@@ -268,6 +290,9 @@ describe("the pace", () => {
     feed.toggle("src/");
     for (let i = 0; i < 5000; i++) feed.file(0, { path: `src/f${i}.ts`, state: "fetching" });
     feed.file(0, { path: "src/f10.ts", state: "done" });
+    // Drawing the open row goes through its latest lines only, not the 5,000 before them (Codex BR-33: a copy of the
+    // whole history, sliced after, showed the same lines).
+    expect(iterated(() => feed.view())).toBeLessThanOrEqual(2 * FOLDER_LINES);
     const g = row(feed.view(), "src/");
     expect(g.lines).toHaveLength(FOLDER_LINES);
     expect(g.more).toBe(5000 - FOLDER_LINES);

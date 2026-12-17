@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Snapshot } from "../../core/schema.ts";
 import { computeMetrics } from "../../core/analyse/metrics.ts";
-import { compareSnapshots } from "../../core/compare/compare.ts";
+import { compareSnapshots, filesChanged } from "../../core/compare/compare.ts";
 import { FRAMEWORKS } from "../../core/analyse/packages.ts";
 import { html, join as joinHtml, trusted, type Html } from "../../report/html.ts";
 import { RULE_TEXT, STATUS_TONE, STATUS_WORD, byUrgency, num, plural, rlsLabel } from "../../report/labels.ts";
@@ -79,8 +79,7 @@ function compareArt(): Html {
     ...c.findings.resolved.slice(0, 1).map((f) => html`<li class="site-art-row"><span class="badge badge-ok">Resolved</span><span class="site-art-text"><b>${RULE_TEXT[f.ruleId]?.name ?? f.ruleId}</b></span></li>`),
     ...c.files.converted.slice(0, 1).map((x) => html`<li class="site-art-row"><span class="badge badge-neutral">Converted</span><code>${x.from} → ${x.to}</code></li>`),
   ];
-  const files = c.files.added.length + c.files.removed.length + c.files.modified.length + c.files.renamed.length;
-  return html`<p class="site-art-title">TypeScript ${share(c.metrics.a.conversion.tsShareOfLines)} → ${share(c.metrics.b.conversion.tsShareOfLines)} <span class="site-art-count">${plural(files, "file")} changed</span></p><ul class="site-art-list">${rows}</ul>`;
+  return html`<p class="site-art-title">TypeScript ${share(c.metrics.a.conversion.tsShareOfLines)} → ${share(c.metrics.b.conversion.tsShareOfLines)} <span class="site-art-count">${plural(filesChanged(c.files), "file")} changed</span></p><ul class="site-art-list">${rows}</ul>`;
 }
 
 /** The three kinds of line, in the map's colours and the report's words. */

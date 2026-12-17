@@ -16,10 +16,10 @@
   <svg class="site-rule" viewBox="0 0 1100 28" aria-hidden="true" focusable="false"><path class="site-rule-halo g-k-imports" d="M8 22H430C530 22 570 6 670 6H1088" vector-effect="non-scaling-stroke"/><path class="site-rule-line g-k-imports" d="M8 22H430C530 22 570 6 670 6H1088" vector-effect="non-scaling-stroke"/><circle class="site-rule-end g-k-imports" cx="8" cy="22" r="4"/><path class="site-rule-end g-k-imports" d="M1086 1L1098 6L1086 11z"/></svg>
   <div class="site-section-head">
     <p class="site-eyebrow">What a report shows</p>
-    <h2 class="site-h2" id="tour-title">One report, five ways in.</h2>
-    <p class="site-sub">The same tabs the report has, each drawn here from real scans. Every finding says why it matters, what to do, and where: a file and a line.</p>
+    <h2 class="site-h2" id="tour-title">One report, and a comparison.</h2>
+    <p class="site-sub">Four of the report's views, and what comparing two commits shows, each drawn here from real scans. Every finding says why it matters, what to do, and where: its file, and its line when the rule can point to one.</p>
   </div>
-  <div class="site-tabs" role="tablist" aria-label="The report's tabs" hidden>
+  <div class="site-tabs" role="tablist" aria-label="What a report and a comparison show" hidden>
     <button type="button" role="tab" id="tour-tab-overview" aria-controls="tour-overview" aria-selected="true">Overview</button>
     <button type="button" role="tab" id="tour-tab-map" aria-controls="tour-map" aria-selected="false" tabindex="-1">Map</button>
     <button type="button" role="tab" id="tour-tab-supabase" aria-controls="tour-supabase" aria-selected="false" tabindex="-1">Supabase</button>
@@ -33,7 +33,7 @@
       <p>A summary in plain words, the headline numbers, and the findings that matter most, most serious first.</p>
       <ul class="site-ticks">
         <li>Each finding: why it matters, what to do, and its evidence.</li>
-        <li>"Copy as a prompt" hands a finding to your AI agent.</li>
+        <li>"Copy as a prompt" copies a finding to your clipboard, worded for an AI agent, for you to paste.</li>
         <li>What it couldn't see, said plainly.</li>
       </ul>
     </div>
@@ -224,7 +224,7 @@
       <ul class="site-points">
         <li><b>It runs in your browser.</b> Your code comes straight from GitHub to your browser and is analysed there. It does not pass through UnderGit's servers.</li>
         <li><b>Your GitHub token stays in your browser.</b> It is sent only to GitHub. Unless you ask to remember it, it is kept in the page's memory and is gone when you close the tab. For a private repository, a read-only token limited to that repository is enough.</li>
-        <li><b>Your reports stay in your browser,</b> and you can download each one as a file.</li>
+        <li><b>Your reports stay in your browser.</b> You can download each scan as a file.</li>
         <li><b>It never runs anything from your repository.</b> It only reads files.</li>
       </ul>
       <dl class="site-stats">

@@ -1,0 +1,6 @@
+/* The brand kit's own face (branding/README.md, Codex BR-32): Bricolage Grotesque Bold, the design system's display
+   face until D-34, which outlined the kit's wordmark and lines. For the kit's tools only (tools/outline.py reads the
+   font file, tools/sheet.mjs loads this file); nothing of the product loads it. SIL Open Font License 1.1,
+   OFL-BricolageGrotesque.txt. */
+@font-face { font-family: 'Bricolage Grotesque'; font-weight: 700; font-display: swap; src: url('BricolageGrotesque-Bold.woff2') format('woff2'); }
+:root { --family-bricolage-grotesque: 'Bricolage Grotesque', 'Figtree', system-ui, sans-serif; }

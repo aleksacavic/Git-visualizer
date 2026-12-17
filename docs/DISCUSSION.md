@@ -65,3 +65,6 @@
   (b) redraw it in Geist SemiBold, matching the mark's line to Geist's stem, and remake the kit (favicon, lockups,
   social card). **Recommendation:** (b), so the name reads in the same precise face as the headline; it is a small,
   separate change to the kit, done once the owner agrees.
+  Meanwhile (Codex review 6 round 3, BR-32, 2026-12-17): the kit's tools remake it as it is from this repository
+  alone. The face, its licence and its own `@font-face` are kept under `branding/fonts/`, which nothing of the product
+  loads (`branding/README.md`); the question above stays open.
