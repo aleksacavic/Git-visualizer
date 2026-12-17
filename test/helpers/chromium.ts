@@ -2,7 +2,7 @@
 // found where it is installed (here, the environment's own copy; elsewhere `npx playwright install chromium` with
 // Playwright installed globally). Without it the browser suites FAIL, with the reason, so a run can't pass while the
 // isolation, token, CSP and hostile-snapshot checks didn't run. `UNDERGIT_SKIP_BROWSER=1` skips them on purpose, and
-// each skipped suite prints one warning line naming itself. One helper for all nine suites.
+// each skipped suite prints one warning line naming itself. One helper for all eleven suites.
 import { createRequire } from "node:module";
 
 // Code passed to evaluate runs in the browser; the project is typed for Node, without the DOM library.

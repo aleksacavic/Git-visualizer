@@ -8,7 +8,7 @@ import { loadChromium } from "./helpers/chromium.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
-const BROWSER_SUITES = ["admin-page", "app-folders", "app-storage", "app", "browser", "core-worker", "github-worker", "site", "viewer-isolation", "viewer"].map((n) => `test/${n}.test.ts`);
+const BROWSER_SUITES = ["admin-page", "app-folders", "app-storage", "app", "browser", "core-worker", "github-worker", "site", "site-hero", "viewer-isolation", "viewer"].map((n) => `test/${n}.test.ts`);
 
 describe("P6-4: the browser suites fail without Chromium unless skipped on purpose, loudly", () => {
   const missing = () => {
@@ -37,7 +37,7 @@ describe("P6-4: the browser suites fail without Chromium unless skipped on purpo
     expect(c).toEqual({ skip: false, chromium: real });
   });
 
-  it("all ten browser suites use the one helper, and none loads Playwright itself", () => {
+  it("all eleven browser suites use the one helper, and none loads Playwright itself", () => {
     const using = readdirSync(join(ROOT, "test")).filter((f) => f.endsWith(".test.ts") && f !== "audit-phase-6.test.ts" && /\bchromium\b|"playwright"/.test(read(`test/${f}`))).map((f) => `test/${f}`).sort();
     expect(using).toEqual([...BROWSER_SUITES].sort());
     for (const f of BROWSER_SUITES) {

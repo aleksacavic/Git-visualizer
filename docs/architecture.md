@@ -1306,8 +1306,8 @@ None are in the repository.
   bundled by Vite like the sample's, under the site's CSP `script-src 'self'`): it closes the menu on Escape or a click
   elsewhere, runs the theme switch, and on the landing page moves the request form into a dialog when *Request
   access* is chosen (back into its section when the dialog closes), switches the report tour's tabs, plays the
-  example scan (an illustrative, made-up repository, labelled as such), counts up the headline numbers and reveals
-  parts as they scroll into view. It fetches nothing, sets only fixed text (never HTML), and with
+  example scan (an illustrative, made-up repository, labelled as such; replaced by the map, "As built for D-33" below),
+  counts up the headline numbers and reveals parts as they scroll into view. It fetches nothing, sets only fixed text (never HTML), and with
   `prefers-reduced-motion: reduce` shows everything at once, finished, with no animation. The landing page's
   **coverage** section says what the scanner reads today and what is planned: its frameworks (`FRAMEWORKS`), its
   findings (`RULE_TEXT`) and the map's tiers (`TIERS`) are written into the page by the build from the code that owns
@@ -1389,6 +1389,45 @@ None are in the repository.
 - **Not checkable signed out, so covered by `test/server.test.ts` only:** no assertion, another application's
   assertion, a wrong issuer, no email, an expired token and an unknown key all reach the middleware only through
   Access, which stops them first; a real signed-in session and scan wait on the owner (an email code).
+
+**As built for D-33 (2026-12-17): the landing page's map, and the sections below it.**
+
+- **The sample.** `src/web/build/landing-sample.ts` builds, when the site is built, one snapshot from three test
+  fixtures read as one monorepo (`02-vite-supabase` at `apps/shop`, `03-next-boundaries` at `apps/web`,
+  `05-edge-functions` at `apps/checkout`), with the same `analyse()` a scan uses, a fixed repository name
+  (`undergit-sample`), commit and time, so the page is the same on every build. Today it holds 5 tiers, 18 boxes, 13
+  lines (3 imports, 8 Supabase calls, 2 edge function calls), 17 links and 4 findings. The report's `buildMap` and
+  `renderMap` draw it (indexed), so the landing page shows exactly what a report would; the build adds only a dotted
+  ground behind it. The map also comes as a table (folded), and its caption says it is a sample, not anyone's code,
+  and links to the full sample report.
+- **Where it sits.** The hero is a centred title, lead and buttons, then the map's card (`figure#hero-map`) at the
+  window's width less the map's gutter: a bar (the "Sample" label, the fixtures, the legend), the map, the counts and a
+  hint, the caption. The top bar on every public page is full width too (logo at the left edge, controls at the right).
+  On a phone the map keeps its natural size and scrolls sideways inside its card.
+- **The script.** `/site/hero.js` (`site/hero.ts`, `hero-panel.ts`, `hero-motion.ts`, bundled by Vite with the
+  sample's panel data built in as a define), loaded by the landing page only, after `/site/site.js`. It fetches
+  nothing and writes no HTML: everything from the snapshot is set as text. It makes every box and line focusable
+  (a button with a label); hovering or focusing a box lights its lines and dims the rest; a line or a box opens a
+  panel beside the map (under it on a phone): a line's kind, ends, flags and links grouped by calling file (the
+  viewer's own `reportOf` and `linesOf`), or a box's lines (each opening its own) and files. Escape closes it and
+  returns focus. The legend's kinds are toggle buttons that hide and show their lines. Motion, only when allowed: the
+  tiers and boxes rise in column by column, the lines draw themselves (their heads added once drawn), then a small
+  pulse travels each line in its direction, both ways on a two-way line (SVG `animateMotion`), paused while the map is
+  off screen or the tab hidden. With `prefers-reduced-motion: reduce` the map is drawn finished and has no pulses.
+- **Below the map.** The report tour's five tabs each carry a small picture drawn by the build
+  (`src/web/build/landing-art.ts`) from the same sample (its findings; its tiers with their boxes and the kinds of
+  line; its tables with their row-level security, buckets, RPC and edge functions; its code share and facts) or, for
+  Compare, from `compareSnapshots` on fixture 07's two commits. Coverage starts with a strip of language badges
+  (Covered or Planned) and shows the row-level security chips and the kinds of line in its cards; "Coming" is numbered
+  cards; the sample report has its own band with a picture of fixture 02's map; the footer has columns of links.
+- **Unchanged.** The site's CSP (`script-src 'self'`, `style-src 'self'`, `connect-src 'none'`); no inline script or
+  style; the report's goldens (the new tokens are in the website's layer only).
+- **Tests.** `test/site-hero.test.ts`: the sample is a real, repeatable scan with all five tiers and three kinds; the
+  map is in the hero, labelled; no inline script or style; the script is on the landing page only, fetches nothing
+  and sets no HTML. In Chromium, at 1440 and 390: the map fills the width, centred, and scrolls sideways on a phone;
+  it draws in and has pulses, and has neither with reduced motion; hover and focus light a box's lines; a line opens
+  the panel beside the map, Escape returns focus, a box's panel opens its lines; the legend toggles; no console error
+  and no request beyond the page's own. `test/site.test.ts`'s motion tests check the map instead of the old window.
 
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**

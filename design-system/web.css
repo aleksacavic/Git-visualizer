@@ -18,6 +18,10 @@
   --web-size-1440: 1440px;
   /* The one quick change a field makes when it is hovered or focused */
   --web-time-150: 150ms; --web-ease: ease;
+  /* The landing page's map (D-33): how far what isn't lit steps back, and how strong the glow behind its card is */
+  --web-opacity-22: 0.22; --web-opacity-30: 0.3;
+  /* A shadow pulled in under a floating card, so it falls below it rather than around it */
+  --web-size-minus-24: -24px;
 }
 
 :root[data-scheme="dark"] {
@@ -34,6 +38,9 @@
   --control-square: var(--size-34);                    /* the site's small squares: a step's number, the close */
   --type-step: var(--weight-700) var(--size-13) var(--font-display); /* a step's number on the landing page */
   --layout-feed: var(--size-360);                      /* the app's live feed of files: its height at most (D-24) */
+  --opacity-dim: var(--web-opacity-22);                /* what steps back while something else is lit */
+  --opacity-glow: var(--web-opacity-30);               /* a soft coloured glow behind a card */
+  --elev-float: 0 var(--space-6) var(--space-12) var(--web-size-minus-24) var(--shadow-strong); /* a card that floats over the page: its shadow below it */
 }
 
 :root {
@@ -82,4 +89,17 @@
   --step-number-background: var(--brand-ground);
   --step-number-label: var(--brand-you);
   --step-number-type: var(--type-step);
+
+  /* The landing page's map (D-33): what steps back while a box or a line is lit, the glow of its card in the map's
+     colours, the dots of its ground, and its pulses' colour by kind */
+  --hero-map-dim: var(--opacity-dim);
+  --hero-map-shadow: var(--elev-float);
+  --hero-map-glow: var(--opacity-glow);
+  --hero-map-glow-1: var(--data-series-1);
+  --hero-map-glow-2: var(--data-series-2);
+  --hero-map-dot: var(--hairline);
+  --hero-map-ground: var(--page);
+  --hero-pulse-imports: var(--data-series-1);
+  --hero-pulse-data: var(--data-series-2);
+  --hero-pulse-invokes: var(--data-series-3);
 }

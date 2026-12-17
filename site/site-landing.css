@@ -1,0 +1,84 @@
+/* The landing page's pictures under the map (D-33): the report tour's small pictures, drawn at build time from real
+ * scans (src/web/build/landing-art.ts), the coverage strip, the kinds of line and RLS states in the coverage cards,
+ * the band that opens the sample report with a small picture of its own map, and the site's footer. Tokens only, as
+ * site.css (test/ui-tokens.test.ts). Nothing here moves. */
+
+/* ---------- The report tour's pictures ---------- */
+.site-panel-art { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.site-art { padding: var(--space-4); background: var(--page); border-radius: var(--radius-control); box-shadow: var(--elev-flat); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.site-panel .site-art-source { font: var(--type-caption); color: var(--text-quiet); padding-left: var(--space-1); }
+.site-panel .site-art-title { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; font: var(--type-small-strong); color: var(--text); }
+.site-art-count { margin-left: auto; font: var(--type-caption); color: var(--text-quiet); }
+.site-art-figure { margin-left: auto; font: var(--type-figure); letter-spacing: var(--track-figure); color: var(--text); }
+.site-art-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1-5); }
+.site-art-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--group); border-radius: var(--radius-control-small); box-shadow: var(--elev-flat); font: var(--type-small); color: var(--text); min-width: 0; }
+.site-art-row code { font: var(--type-code); color: var(--text); overflow-wrap: anywhere; }
+.site-art-row code + .badge { margin-left: auto; }
+.site-art-text { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; font: var(--type-small-strong); }
+.site-art-text code { color: var(--text-quiet); }
+.site-art-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
+.site-art-facts div { display: flex; flex-direction: column; }
+.site-art-facts dt { font: var(--type-heading); letter-spacing: var(--track-heading); font-variant-numeric: tabular-nums; }
+.site-art-facts dd { margin: 0; font: var(--type-caption); color: var(--text-quiet); }
+.site-panel .site-chips { margin: 0; }
+.site-panel .site-art-kinds { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; font: var(--type-caption); color: var(--text-quiet); }
+
+/* The Map tab: the five tiers as a strip, each with the sample's own boxes, in the map's colours */
+.site-tiers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); }
+.site-tier { position: relative; display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.site-tier b { font: var(--type-small-strong); }
+.site-tier small { font: var(--type-caption); color: var(--text-quiet); min-height: calc(var(--space-8) + var(--space-1)); }
+.site-tier + .site-tier::before { content: "→"; position: absolute; left: calc(var(--space-3) * -1); top: calc(var(--space-12) + var(--space-4)); width: var(--space-3); text-align: center; font: var(--type-small-strong); color: var(--text-quiet); }
+.site-tier-box { display: block; padding: var(--space-1-5) var(--space-2); background: var(--map-node-background); border: var(--border-hairline); border-left: var(--line-width-chart) solid var(--map-edge-imports); border-radius: var(--radius-inner); font: var(--type-code); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-tier-supabase .site-tier-box { background: var(--map-node-data-background); border-left-color: var(--map-edge-data); }
+.site-tier-edge .site-tier-box { border-left-color: var(--map-edge-invokes); }
+
+/* ---------- Coverage: the strip at a glance, and the cards' small pictures ---------- */
+.site-strip { list-style: none; margin: 0 0 var(--space-8); padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }
+.site-strip li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-4); background: var(--panel-background); border-radius: var(--radius-control); box-shadow: var(--panel-shadow); }
+.site-strip b { font: var(--type-small-strong); }
+.site-strip-off { background: none; box-shadow: none; border: var(--line-width) dashed var(--outline); }
+.site-strip-mark { display: inline-grid; place-items: center; min-width: var(--control-square); height: var(--control-square); padding: 0 var(--space-1-5); border-radius: var(--radius-inner); font: var(--type-code); background: var(--info-quiet); color: var(--info); }
+.site-strip-off .site-strip-mark { background: var(--quiet); color: var(--text-quiet); }
+.site-cover .site-cover-art { display: flex; flex-wrap: wrap; gap: var(--space-1-5); margin-top: var(--space-4); padding-top: var(--space-3); border-top: var(--border-hairline); }
+.site-cover .site-kinds { gap: var(--space-1) var(--space-4); font: var(--type-caption); color: var(--text-quiet); }
+
+/* ---------- The sample report: a band with a small picture of its own map ---------- */
+.site-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--space-8); align-items: center; padding: var(--space-8); background: var(--quiet); border-radius: var(--radius-card); }
+.site-band .site-actions { margin-top: var(--space-6); }
+.site-thumb { background: var(--page); border-radius: var(--radius-control); overflow: hidden; box-shadow: var(--hero-map-shadow), var(--elev-flat); color: var(--text); }
+.site-thumb-bar { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-3); border-bottom: var(--border-hairline); background: var(--group); }
+.site-thumb-tabs { display: flex; gap: var(--space-1); font: var(--type-caption); color: var(--text-quiet); }
+.site-thumb-tabs b { padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); font: var(--type-caption); }
+.site-thumb-tabs .site-thumb-on { background: var(--quiet); color: var(--text); font: var(--type-small-strong); }
+.site-thumb-map { padding: var(--space-3); }
+.site-thumb-map .map-svg { min-width: 0; max-height: none; }
+.site-lights { display: flex; gap: var(--space-1-5); flex: none; }
+.site-lights i { width: var(--space-2-5); height: var(--space-2-5); border-radius: var(--radius-pill); background: var(--danger-quiet); }
+.site-lights i + i { background: var(--warn-quiet); }
+.site-lights i + i + i { background: var(--success-quiet); }
+
+/* ---------- The site's footer: the mark, the site's links in three columns, the licence ---------- */
+.site-footer { max-width: none; margin-top: calc(var(--space-12) * 2); padding: var(--space-8) var(--gutter) var(--space-12); background: var(--group); }
+.site-footer-inner { max-width: calc(var(--page-max-width) - 2 * var(--gutter)); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: var(--space-6) var(--space-12); }
+.site-footer-brand p { margin: var(--space-2) 0 0; font: var(--type-small); color: var(--text-quiet); }
+.site-footer-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+.site-footer-links p { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; font: var(--type-small); }
+.site-footer-links b { font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); }
+.site-footer-links a { color: var(--text); text-decoration: none; }
+.site-footer-links a:hover { color: var(--link); }
+.site-footer-legal { grid-column: 1 / -1; max-width: none; margin: 0; padding-top: var(--space-4); border-top: var(--border-hairline); }
+
+@media (max-width: 1100px) {
+  .site-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .site-band { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+  .site-tiers { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .site-tier small { min-height: 0; }
+  .site-tier + .site-tier::before { content: "↓"; left: auto; right: 0; top: calc(var(--space-4) * -1); }
+  .site-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site-band { padding: var(--space-4); }
+  .site-footer-inner, .site-footer-links { grid-template-columns: minmax(0, 1fr); }
+}

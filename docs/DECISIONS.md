@@ -490,3 +490,37 @@ Consequence (`docs/architecture.md` §7 "The map on the whole screen", `design-s
 - The command line's `report.html` shares the width: its static map takes the window's width and is never taller than
   the screen. Its goldens changed in their stylesheet and CSP style hash only (D-22's "unchanged" no longer holds for
   the report's CSS).
+
+## D-33 · The landing page: the map in the middle, and the rest to match (2026-12-17)
+
+The owner, in the session chat, after sending a link to a site whose style they liked:
+
+> "Okay. What I would like you to think about in terms of the link I sent you. First of all, I do not like our dominant font, one used for folders. This bricolage, it's a bit quirky. This app should demonstrate a bit more of a precision, I guess. So find some font that is more precise. Maybe something from that link I share, if their style is good, or find something that's industry standard. Secondly, I want you to change, our landing page a bit to that, to give more visuals. You just basically took Precon page and basically copy it. Which has a small window showing some like activity. No, I want you to put this map in the center of the page, make it, very visually appealing, make it like wow, okay?"
+
+And, on the same page:
+
+> "We want like a big, nice, visually appealing, amazing graphic in the middle. And then the rest should follow as well."
+
+The font is handled on its own (its own decision). Consequence for the landing page only (`docs/architecture.md` §9
+"As built for D-33", `design-system/README.md` "The public site"):
+- The small example-scan window is gone. Under a short headline, the first screen holds UnderGit's own architecture
+  map, centred and nearly the window's width (the same small gutter as the viewer's map, D-31), drawn by the report's
+  own map code (`buildMap`, `renderMap`) from a **real scan**: three of UnderGit's test fixtures (02 Vite with
+  Supabase, 03 Next.js, 05 edge functions) read as one small monorepo by the same analysis a scan uses, when the page
+  is built. It is labelled as a sample, names its fixtures and links to the full sample report.
+- It moves, calmly: the tiers and boxes rise in, the lines draw themselves, then small pulses travel along each line in
+  its direction (both ways on a two-way line). Hovering or focusing a box lights its lines and dims the rest; a line
+  or a box opens a compact panel beside the map (under it on a phone) with the line's links by calling file, or the
+  box's lines and files; the legend turns each kind of line on and off. A soft glow sits behind its card. With reduced
+  motion it is shown finished, with no pulses; the pulses also stop while the map is off screen.
+- It fills the width on a large screen; on a phone it keeps its size and scrolls sideways inside its card.
+- The top bar is full width, the logo at the left edge and the controls at the right, with the map's gutter. Sign in
+  and Request access stay in it (D-23).
+- The sections below follow the map: each tab of the report tour has a small picture drawn from the same sample (its
+  findings, its tiers, its tables with their row-level security, its code share) or, for Compare, from fixture 07's two
+  commits; coverage has a strip of language badges (Covered or Planned), the row-level security chips and the kinds of
+  line; "Coming" is numbered cards; the sample report has a band with a picture of its map; the footer has columns.
+  "Covered today" and "Coming" sit below the map, as before.
+- One new script on the landing page only (`/site/hero.js`), with the sample built in, no network request, no inline
+  script or style and no CSP change. New website tokens (`design-system/web.css`) only; the report's goldens are
+  unchanged.

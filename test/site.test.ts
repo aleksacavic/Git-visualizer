@@ -405,10 +405,11 @@ describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, un
     await context.close();
   });
 
-  it("with reduced motion, shows the finished example at once and runs no animation", async () => {
+  it("with reduced motion, shows the finished map at once and runs no animation (D-33)", async () => {
     const { context, page, console } = await openWith("/", { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
     await page.waitForTimeout(500);
-    expect(await page.getAttribute("#scan", "data-state")).toBe("report");
+    expect(await page.locator("#hero-map svg.map-svg g.map-edge").count()).toBeGreaterThan(5);
+    expect(await page.locator("#hero-map .site-pulse").count()).toBe(0);
     expect(await page.evaluate(() => document.getAnimations().filter((a: any) => a.playState === "running").length)).toBe(0);
     // Nothing waits for a scroll to appear.
     expect(await page.evaluate(() => document.querySelectorAll(".site-hidden").length)).toBe(0);
@@ -416,10 +417,10 @@ describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, un
     await context.close();
   });
 
-  it("plays the example scan when motion is allowed, and reveals the report", async () => {
+  it("draws the map in when motion is allowed, then sets pulses on its lines (D-33)", async () => {
     const { context, page, console } = await open("/");
-    expect(await page.getAttribute("#scan", "data-state")).toBe("scan");
-    await page.waitForFunction(() => document.querySelector("#scan")?.getAttribute("data-state") === "report", null, { timeout: 20_000 });
+    expect(await page.evaluate(() => document.getAnimations().length)).toBeGreaterThan(0);
+    await page.waitForFunction(() => document.querySelectorAll("#hero-map .site-pulse").length > 0, null, { timeout: 20_000 });
     expect(console).toEqual([]);
     await context.close();
   });

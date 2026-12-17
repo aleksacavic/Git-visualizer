@@ -1,0 +1,107 @@
+/* The landing page's first screen (D-33): a short headline, centred, over UnderGit's own map of a real sample, as
+ * wide as the window less the gutter (as D-31's map), in a card with a soft glow in the map's colours. The map is the
+ * core's drawing (report.css styles it); this file adds what the landing page's script does to it: boxes and lines
+ * that light up while the rest steps back, the panel beside it, the legend's switches, the pulses. Tokens only, as
+ * site.css (test/ui-tokens.test.ts). Nothing here moves on its own: site/hero-motion.ts plays the map's motion, and
+ * the only transition, the lighting's quick fade, is dropped for a reader who asks for reduced motion. */
+
+/* ---------- The headline ---------- */
+.site-main > #hero { max-width: none; } /* the window's width less the gutter, as the map in the viewer (D-31) */
+.site-main { overflow-x: clip; } /* the map card's glow spreads past the window's edge without widening the page */
+.site-hero { position: relative; isolation: isolate; padding: var(--space-8) 0 var(--space-2); }
+.site-hero-copy { max-width: var(--page-max-width); margin: 0 auto; text-align: center; }
+.site-hero-copy .site-lede { margin-inline: auto; }
+.site-hero-copy .site-actions { justify-content: center; }
+
+/* ---------- The map's card ---------- */
+.site-map { position: relative; margin: var(--space-6) 0 0; padding: var(--space-3); background: var(--panel-background); border-radius: var(--radius-card); box-shadow: var(--hero-map-shadow), var(--elev-flat); }
+.site-map::before, .site-map::after { content: ""; position: absolute; z-index: -1; top: var(--space-12); bottom: var(--space-12); width: 40%; border-radius: var(--radius-pill); filter: blur(calc(var(--space-12) * 1.5)); opacity: var(--hero-map-glow); pointer-events: none; }
+.site-map::before { left: calc(var(--space-6) * -1); background: var(--hero-map-glow-1); }
+.site-map::after { right: calc(var(--space-6) * -1); background: var(--hero-map-glow-2); }
+.site-map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); padding: var(--space-1) var(--space-2) var(--space-3); }
+.site-map-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; min-width: 0; font: var(--type-small); color: var(--text-quiet); }
+.site-map-name code { font: var(--type-code); color: var(--text); }
+.site-map-chip { display: inline-flex; align-items: center; height: var(--badge-height); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--brand-ground); color: var(--brand-you); font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; }
+.site-map-sub { font: var(--type-caption); }
+
+/* The legend: each kind a switch that shows or hides its lines */
+.site-legend { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
+.site-legend-item { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-compact); padding: 0 var(--space-3); border: var(--chip-border); border-radius: var(--radius-pill); background: var(--group); color: var(--text); font: var(--type-small); cursor: pointer; }
+.site-legend-item b { font: var(--type-small-strong); color: var(--text-quiet); font-variant-numeric: tabular-nums; }
+.site-legend-item:hover { box-shadow: var(--state-layer-hover); }
+.site-legend-item[aria-pressed="false"] { color: var(--text-quiet); background: none; border-style: dashed; }
+.site-legend-item[aria-pressed="false"] .swatch { background: var(--outline); }
+.site-legend-item:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: var(--focus-offset); }
+
+/* The map and, once a line or a box is clicked, the panel beside it */
+.site-map-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.site-map-stage.site-map-open { grid-template-columns: minmax(0, 1fr) var(--cell-note-width); }
+.site-map-scroll { overflow-x: auto; border-radius: var(--radius-control); background: var(--hero-map-ground); box-shadow: var(--elev-flat); }
+.site-map .map-svg { margin: 0 auto; }
+.site-map-open .map-svg { width: 100%; height: 100%; min-width: 0; max-height: none; }
+.site-map-dot { fill: var(--hero-map-dot); }
+.site-map-panel { height: 0; min-height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--page); border-radius: var(--radius-control); box-shadow: var(--elev-flat); font: var(--type-small); color: var(--text); overflow-wrap: anywhere; }
+.site-map-panel[hidden] { display: none; }
+
+/* What the script makes of the map: boxes, lines and tier names to press; what isn't lit steps back */
+.site-live .map-node, .site-live .map-edge, .site-live .map-tier { cursor: pointer; outline: none; }
+.site-live .map-node, .site-live .map-edge { transition: opacity var(--motion-quick); }
+.site-focus .map-edge:not(.is-lit), .site-focus .map-node:not(.is-lit):not(.is-end) { opacity: var(--hero-map-dim); }
+.site-focus .map-edge.is-lit .map-line, .map-edge.is-picked .map-line, .site-live .map-edge:focus-visible .map-line { stroke-width: var(--map-line-width-hover); }
+.map-node.is-end rect { stroke: var(--map-node-border-hover); }
+.map-node.is-lit rect, .site-live .map-node:focus-visible rect { stroke: var(--focus-ring); stroke-width: var(--line-width-strong); }
+.site-live .map-tier:hover, .site-live .map-tier:focus-visible { fill: var(--accent-text); text-decoration: underline; }
+.site-hide-imports .map-edge-imports, .site-hide-data .map-edge-data, .site-hide-invokes .map-edge-invokes { display: none; }
+.site-pulse { pointer-events: none; }
+.map-edge-imports .site-pulse { fill: var(--hero-pulse-imports); }
+.map-edge-data .site-pulse { fill: var(--hero-pulse-data); }
+.map-edge-invokes .site-pulse { fill: var(--hero-pulse-invokes); }
+
+/* The panel's parts: a lighter version of the viewer's (D-29) */
+.site-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.site-panel-eyebrow { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); }
+.site-panel-close { display: inline-grid; place-items: center; width: var(--control-compact); height: var(--control-compact); border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-quiet); font: var(--type-heading); cursor: pointer; }
+.site-panel-close:hover { box-shadow: var(--state-layer-hover); }
+.site-panel-close:focus-visible, .site-panel-line:focus-visible, .site-panel-title:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: var(--focus-offset); }
+.site-panel-title { margin: var(--space-2) 0 var(--space-1); font: var(--type-heading); letter-spacing: var(--track-heading); }
+.site-panel-sum, .site-panel-note { margin: 0 0 var(--space-2); color: var(--text-quiet); }
+.site-panel-h { margin: var(--space-4) 0 var(--space-2); font: var(--type-small-strong); }
+.site-panel-flags, .site-panel-rows, .site-panel-lines, .site-panel-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1-5); }
+.site-panel-flags li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); }
+.site-panel-flags li span:last-child { flex-basis: 100%; color: var(--text-quiet); }
+.site-panel-group { margin-top: var(--space-3); }
+.site-panel-file { font: var(--type-code); }
+.site-panel-rows { margin-top: var(--space-1); padding-left: var(--space-3); border-left: var(--border-hairline); }
+.site-panel-kind { font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); }
+.site-panel-where { display: block; font: var(--type-code); color: var(--text-quiet); }
+.site-panel-line { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-1-5) var(--space-2); border: 0; border-radius: var(--radius-inner); background: none; color: var(--text); font: var(--type-small); text-align: left; cursor: pointer; }
+.site-panel-line:hover { box-shadow: var(--state-layer-hover); }
+.site-panel-meta { margin-left: auto; color: var(--text-quiet); white-space: nowrap; }
+.site-panel-files code { font: var(--type-code); }
+
+/* Under the map: its counts, how to use it, what it is, and the same lines as a table */
+.site-map-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-6); padding: var(--space-4) var(--space-2) var(--space-1); }
+.site-map-stats { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; }
+.site-map-stats div { display: flex; align-items: baseline; gap: var(--space-1-5); }
+.site-map-stats dt { font: var(--type-heading); letter-spacing: var(--track-heading); font-variant-numeric: tabular-nums; }
+.site-map-stats dd { margin: 0; font: var(--type-small); color: var(--text-quiet); }
+.site-map-hint { margin: 0; font: var(--type-caption); color: var(--text-quiet); }
+.site-map-caption { padding: var(--space-1) var(--space-2) 0; font: var(--type-caption); color: var(--text-quiet); }
+.site-map-table { margin: var(--space-2) var(--space-2) var(--space-1); }
+
+@media (max-width: 760px) {
+  .site-hero { padding: var(--space-8) 0 var(--space-4); }
+  .site-map { margin-top: var(--space-6); padding: var(--space-2); }
+  .site-map::before, .site-map::after { width: 60%; }
+  /* A phone: the map at its own size, legible, scrolling sideways inside its card; the panel under it */
+  .site-map .map-svg { width: auto; min-width: 0; max-height: none; }
+  .site-map-stage.site-map-open { grid-template-columns: minmax(0, 1fr); }
+  .site-map-open .map-svg { width: auto; height: auto; }
+  .site-map-panel { height: auto; min-height: 0; }
+  .site-map-foot { padding-inline: var(--space-1); }
+  .site-map-stats { gap: var(--space-1) var(--space-4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-live .map-node, .site-live .map-edge { transition: none; }
+}

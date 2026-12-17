@@ -209,7 +209,8 @@ The landing page (redone 2026-12-17, D-23, after the owner's PreCon Intelligence
   three counters in `--type-figure`, two soft blurred shapes (`--info-quiet`, `--warn-quiet`) behind it, and the
   example scan: a `--panel-background` window, slightly tilted, whose rows carry a language badge
   (TypeScript `--info`, JavaScript `--warn`, SQL `--success`, on their quiet backgrounds) and which turns into a
-  report of tiles, the TypeScript share bar (`--share-*`) and the report's own badges;
+  report of tiles, the TypeScript share bar (`--share-*`) and the report's own badges (since D-33 the
+  map replaces the window and the blurred shapes, and the counters sit in the privacy section; below);
 - **sections**: titles in `--type-display` (`--type-title` on a phone), the report tour (tabs styled like the theme
   switch, then a panel in a `--radius-card` card), steps numbered in amber on night (`--step-number-*`, the old monogram's colours), coverage cards with a
   small coloured mark (the quiet info, success and warning pairs), the report's `.chip`s for frameworks, "Coming"
@@ -223,6 +224,38 @@ stylesheet moves: the layers have no timing token, so the site's motion (the men
 scan, the tour's panels, the reveals, the pulsing dot, the moving line) is played by `site/site.ts` with the Web
 Animations API, with its few durations and one easing kept there. A reader who asks for reduced motion gets none of
 it, and sees the example finished.
+
+The landing page again (D-33, 2026-12-17): the example scan is replaced by the map, and the sections below follow it.
+Its styles are in three files, joined into `/site/site.css`: `site/site.css` (every public page), `site/site-landing.css`
+(the sections below the map) and `site/site-hero.css` (the map's card). It adds:
+
+- **the top bar, full width** on every public page (`.site-top .top-bar-inner { max-width: none }`): the logo at the
+  left edge, the controls at the right, with the map's gutter;
+- **the map's card** (`.site-map`): the window's width less the gutter, a `--radius-card` card on `--panel-background`,
+  floating (`--hero-map-shadow`, from the new `--elev-float`, over `--elev-flat`) above two blurred
+  glows in the first two data colours (`--hero-map-glow-1`, `--hero-map-glow-2`) at `--hero-map-glow`; the map on a
+  dotted ground (`--hero-map-dot` dots on `--hero-map-ground`, the dot step three times the map's padding); a bar with
+  a "Sample" label (amber on night, `--brand-you` on `--brand-ground`) and the legend as toggle buttons (pills
+  with a swatch in the kind's colour and the count, pressed or not); the counts in `--type-figure` under it;
+- **lighting**: while a box or a line is lit, everything else steps back to `--hero-map-dim`; the lit lines keep their
+  colour and thicken a little; the hand-off is `--motion-quick`, none with reduced motion;
+- **the pulses**: small dots in the kind's colour (`--hero-pulse-imports`, `--hero-pulse-data`, `--hero-pulse-invokes`,
+  the first three data colours), sized from the map's arrow;
+- **the panel** (`.site-map-panel`) beside the map at the viewer's note width (`--cell-note-width`), under it on a phone:
+  an eyebrow with the kind's swatch, a `--type-heading` title, the report's flags and badges, the links by calling file
+  in `--type-code`;
+- **below the map**: the tour's pictures (`.site-art`) on `--page`, with a source line in `--type-caption`; the tier
+  strip with its boxes as small `--type-code` chips edged in the map's line colour for their tier; the coverage strip
+  of language badges (a raised card when Covered, a dashed `--outline` when Planned); the row-level security chips as the report's badges;
+  numbered "Coming" cards (the number in `--type-code`, the border turning solid on hover); the sample band on
+  `--quiet` with a small framed picture of the sample's map; the footer in columns.
+
+New tokens, in `web.css` only, so the report stays byte for byte the same: the primitives `--web-opacity-22`,
+`--web-opacity-30` and `--web-size-minus-24`; the meaning tokens `--opacity-dim`, `--opacity-glow` and `--elev-float`;
+the component tokens `--hero-map-dim`, `--hero-map-shadow`, `--hero-map-glow`, `--hero-map-glow-1`, `--hero-map-glow-2`,
+`--hero-map-dot`, `--hero-map-ground` and `--hero-pulse-*`. The map's motion (the rise, the lines drawing in, the
+pulses) is played by `site/hero-motion.ts`, with its durations kept there; with reduced motion the map is shown
+finished, without pulses.
 
 Inside the app or the sample, which hand their theme to the viewer, the viewer hides its own logo and theme switch
 (`[data-embedded]` in `viewer.css`): the page's bar already shows them.
@@ -248,7 +281,9 @@ buttons but will be just like text that is less prominent ... tokenize them prop
   `--control-line`, `--icon-small`, `--layout-page-wide`, `--line-focus`, `--motion-quick`, since D-26
   `--control-square` and `--type-step`, and since D-24 `--layout-feed`) and its component tokens (`--field-*`,
   `--quiet-action-*`, `--control-focus-soft`, `--page-wide-max`, `--step-number-*`, `--feed-max-height`, and since D-28
-  `--scan-bar-*` and `--countdown-near-*`), each exactly one meaning token.
+  `--scan-bar-*` and `--countdown-near-*`, and since D-33 `--hero-map-*` and `--hero-pulse-*`), each exactly one meaning
+  token. D-33 also added the primitives `--web-opacity-22`, `--web-opacity-30` and `--web-size-minus-24` and the
+  meaning tokens `--opacity-dim`, `--opacity-glow` and `--elev-float`.
 - **`src/web/controls.css`**, the parts every page shares, from those tokens only:
   - **the line field** (`.line-field`, `.line-label`, `.line-box`, `.line-input`, `.line-icon`): the label above, a
     bottom line in `--field-line` (`--outline`, 3:1 on the page, a card and the quiet ground) and no box; hovered, the
