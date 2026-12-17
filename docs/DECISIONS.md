@@ -282,3 +282,15 @@ Under D-18 (build as `docs/architecture.md` says), step E deploys the site's Pag
 `npm test` never runs it: the server's tests call the middleware in Node with a fake D1 (Node's own `node:sqlite`, no new
 dependency) and fake Access keys. No `@cloudflare/workers-types`: the few D1 types UnderGit uses are in
 `src/server/env.ts`.
+
+## D-21 · The analysis stays in the visitor's browser (2026-12-17)
+
+The owner had expected the server to fetch and analyse repositories and send only the JSON to the page. The plan
+(D-16) had put the analysis in the browser without the owner's explicit yes. Told the trade-off (the server would
+need Workers Paid at $5 a month and would handle visitors' private code and tokens; the browser is free and keeps them
+private), the owner decided:
+
+> "Leave it on a fucking browser now. Next time, listen to what I'm telling you, okay?"
+
+Consequence: no change; the build stays as `docs/architecture.md` describes. A design choice is taken as settled only
+when the owner has said yes to it.
