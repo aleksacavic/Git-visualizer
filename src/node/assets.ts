@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { PageAssets } from "../report/shell.ts";
+import { faviconSvg } from "../report/mark.ts";
 
 const DS = new URL("../../design-system/", import.meta.url);
 const HERE = new URL("../report/", import.meta.url); // report.css and page.js
@@ -38,7 +39,30 @@ export function inlineStylesheet(files: string[], read: AssetReader = readAsset)
   return style;
 }
 
-/** The stylesheet, the two scripts and the CSP that allows exactly them. */
+/**
+ * The favicon's colours from the design tokens (branding/README.md, "Colours"): the ink is --bb-text, light and dark,
+ * and the found dot --bb-brand-you. Read from primitives.css, so no colour is typed twice.
+ */
+export function faviconColours(read: AssetReader = readAsset): { ink: string; inkDark: string; found: string } {
+  const css = stripComments(lf(read("primitives.css")));
+  const value = (selector: string, name: string) => {
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (m[1]!.trim() !== selector) continue;
+      const v = new RegExp(`${name}\\s*:\\s*([^;]+);`).exec(m[2]!)?.[1]?.trim();
+      if (v) return v;
+    }
+    throw new Error(`primitives.css sets no ${name} under ${selector}.`);
+  };
+  return { ink: value(":root", "--bb-text"), inkDark: value(':root[data-scheme="dark"]', "--bb-text"), found: value(":root", "--bb-brand-you") };
+}
+
+/** The favicon (src/report/mark.ts) in the tokens' colours: the site serves it as /favicon.svg. */
+export const favicon = (read: AssetReader = readAsset): string => faviconSvg(faviconColours(read));
+
+/** The favicon as a data: URL, for the one-file report (its CSP allows `img-src data:` and nothing else). */
+export const faviconDataUrl = (read: AssetReader = readAsset): string => `data:image/svg+xml,${encodeURIComponent(favicon(read))}`;
+
+/** The stylesheet, the two scripts, the favicon and the CSP that allows exactly them. */
 export function buildAssets(read: AssetReader = readAsset): Assets {
   const style = inlineStylesheet(["primitives.css", "meaning.css", "component.css", "report.css"], read);
   const scripts = [lf(read("theme.js")), lf(read("page.js"))];
@@ -52,7 +76,8 @@ export function buildAssets(read: AssetReader = readAsset): Assets {
     "base-uri 'none'",
     "form-action 'none'",
   ].join("; ");
-  return { style, scripts, csp };
+  // The favicon's colours always come from the design tokens on disk, whatever reader the stylesheet came from.
+  return { style, scripts, csp, icon: faviconDataUrl() };
 }
 
 /**

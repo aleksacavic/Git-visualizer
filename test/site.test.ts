@@ -12,12 +12,13 @@ import { ROUTES } from "../src/web/build/site.ts";
 import { RETENTION } from "../src/server/store.ts";
 import { LIMITS } from "../src/server/api.ts";
 import * as serverPages from "../src/server/pages.ts";
-import { headersFor, parseHeaders } from "../src/server/headers.ts";
+import { SITE_CSP, headersFor, parseHeaders } from "../src/server/headers.ts";
 import { SOURCE_URL } from "../src/server/links.ts";
 import { FRAMEWORKS } from "../src/core/analyse/packages.ts";
 import { languageOf } from "../src/core/analyse/classify.ts";
 import { RULE_TEXT } from "../src/report/labels.ts";
-import { buildAssets } from "../src/node/assets.ts";
+import { buildAssets, favicon } from "../src/node/assets.ts";
+import { createHash } from "node:crypto";
 import { TIERS } from "../src/report/draw-map-model.ts";
 import { StaticSite, SITE } from "./helpers/static-site.ts";
 import { tempDir } from "./helpers/repo.ts";
@@ -240,6 +241,44 @@ describe("what the privacy notice says about removal (Codex CR-8)", () => {
   });
 });
 
+// D-26: the owner chose Hollow ("Use Hollow", 2026-12-17). Its icons, from the site's own origin, on every page; the
+// social card on the landing page only.
+describe("the icons and the social card (D-26)", () => {
+  const head = (p: string) => read(p).split("</head>")[0]!;
+  const png = (p: string) => { const b = readFileSync(join(dist, p)); return { png: b.subarray(1, 4).toString() === "PNG", w: b.readUInt32BE(16), h: b.readUInt32BE(20) }; };
+
+  it("serves the SVG favicon, the 32 px PNG, the touch icon and the social card from the site's root", () => {
+    expect(read("favicon.svg")).toBe(favicon());
+    expect(png("favicon-32.png")).toEqual({ png: true, w: 32, h: 32 });
+    expect(png("apple-touch-icon.png")).toEqual({ png: true, w: 180, h: 180 });
+    expect(png("social-card.png")).toEqual({ png: true, w: 1200, h: 630 });
+  });
+
+  it("links the icons from the head of every page: the site's, the app's and the portal's", () => {
+    for (const p of [...PAGES, "app/index.html", "admin/index.html"]) {
+      expect(head(p), p).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml">');
+      expect(head(p), p).toContain('<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">');
+      expect(head(p), p).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png">');
+    }
+  });
+
+  it("puts the social card on the landing page only, by its full address on the site's origin", () => {
+    expect(head("index.html")).toContain('<meta property="og:image" content="https://undergit.pages.dev/social-card.png">');
+    expect(head("index.html")).toContain('<meta property="og:image:width" content="1200">');
+    expect(head("index.html")).toContain('<meta property="og:image:height" content="630">');
+    expect(head("index.html")).toContain('<meta name="twitter:card" content="summary_large_image">');
+    for (const p of [...PAGES.filter((x) => x !== "index.html"), "app/index.html", "admin/index.html"]) expect(read(p), p).not.toMatch(/og:image|twitter:card/);
+  });
+
+  it("gives the favicon a policy of its own that allows only its one <style>, by hash, and changes no page's", () => {
+    const rules = parseHeaders(read("_headers"));
+    const csp = headersFor(rules, "/favicon.svg")["content-security-policy"]!;
+    const style = /<style>([^<]*)<\/style>/.exec(read("favicon.svg"))![1]!;
+    expect(csp).toBe(`default-src 'none'; style-src 'sha256-${createHash("sha256").update(style).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+    expect(headersFor(rules, "/")["content-security-policy"]).toBe(SITE_CSP);
+  });
+});
+
 describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, under its production headers", () => {
   let browser: Browser;
   let site: StaticSite;
@@ -388,7 +427,7 @@ describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, un
     const frame = await handle.contentFrame();
     await frame.waitForSelector(".panel", { state: "attached" });
     expect(await frame.textContent(".top-title")).toBe("02-vite-supabase");
-    await frame.waitForSelector(".viewer-bar .monogram", { state: "hidden" });
+    await frame.waitForSelector(".viewer-bar .mark", { state: "hidden" });
     expect(await frame.isVisible("#tab-map")).toBe(true);
     await frame.click("#tab-supabase");
     expect(await frame.getAttribute("#tab-supabase", "aria-selected")).toBe("true");

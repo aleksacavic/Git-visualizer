@@ -98,7 +98,7 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     expect(new URL(page.url()).hash).toBe("#files");
     // The app hands its theme over, so the viewer doesn't repeat the app's logo and theme switch; its tabs and search
     // stay. The app's theme reaches the viewer; the viewer's (hidden) switch still reaches the app.
-    await frame.waitForSelector(".viewer-bar .monogram", { state: "hidden" });
+    await frame.waitForSelector(".viewer-bar .mark", { state: "hidden" });
     expect(await frame.isVisible('.viewer-bar [data-theme-choice="light"]')).toBe(false);
     expect(await frame.isVisible("#tab-map")).toBe(true);
     expect(await frame.isVisible(".search-input")).toBe(true);

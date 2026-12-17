@@ -31,6 +31,8 @@
   --layout-page-wide: var(--web-size-1440);            /* the app page's width at most */
   --line-focus: 0 var(--line-width) 0 var(--focus-ring); /* the second pixel of a focused field's line */
   --motion-quick: var(--web-time-150) var(--web-ease); /* a colour change on hover or focus; none for reduced motion */
+  --control-square: var(--size-34);                    /* the site's small squares: a step's number, the close */
+  --type-step: var(--weight-700) var(--size-13) var(--font-display); /* a step's number on the landing page */
 }
 
 :root {
@@ -60,4 +62,10 @@
 
   /* The app page on a large screen */
   --page-wide-max: var(--layout-page-wide);
+
+  /* A step's number on the landing page: amber on night, as the old "ug" monogram was (D-26) */
+  --step-number-size: var(--control-square);
+  --step-number-background: var(--brand-ground);
+  --step-number-label: var(--brand-you);
+  --step-number-type: var(--type-step);
 }

@@ -157,12 +157,14 @@ describe("design tokens", () => {
   it("meaning tokens read only primitives and meaning tokens, and every one is used (pruned, phase 4)", () => {
     const prim = declared(PRIMITIVES), meaning = declared(MEANING);
     for (const v of used(MEANING)) expect(prim.has(v) || meaning.has(v), `meaning.css reads ${v}, defined nowhere below it`).toBe(true);
-    const users = new Set([...used(SCREEN), ...used(COMPONENT), ...used(MEANING)]);
+    // The website's layer (design-system/web.css) builds on these, so a token its own tokens read is used (D-26: the
+    // landing page's step numbers keep the old monogram's amber on night after the mark became Hollow).
+    const users = new Set([...used(SCREEN), ...used(COMPONENT), ...used(MEANING), ...used(WEB)]);
     for (const name of meaning) expect(users.has(name), `${name} is never used`).toBe(true);
   });
 
-  it("every primitive is read by meaning.css or by another primitive", () => {
-    const readers = new Set([...used(MEANING), ...used(PRIMITIVES)]);
+  it("every primitive is read by meaning.css, by another primitive or by the website's layer of tokens", () => {
+    const readers = new Set([...used(MEANING), ...used(PRIMITIVES), ...used(WEB)]);
     for (const name of declared(PRIMITIVES)) {
       if (/^--swatch-steel-(light|dark)$/.test(name)) continue; // read through --swatch-steel, per scheme
       expect(readers.has(name), `${name} is never read`).toBe(true);
@@ -348,7 +350,9 @@ const PAIRS = [
   ["danger", "danger-quiet", 4.5, "a fail badge"],
   ["danger", "group", 3, "a failing finding's rule"],
   ["warn", "group", 3, "a warning finding's rule"],
-  ["brand-you", "brand-ground", 3, "the mark"],
+  ["text", "page", 3, "the mark's lines (Hollow, D-26) on the page"],
+  ["text", "group", 3, "the mark's lines in the top bar"],
+  ["brand-you", "brand-ground", 4.5, "a step's number on the landing page (amber on night, text)"],
   ["data-series-1", "group", 3, "an import arrow, the TypeScript bar"],
   ["data-series-2", "group", 3, "a Supabase-call arrow"],
   // The website's (design-system/web.css): a field's line, its focused line and label, a quiet action, the soft ring
@@ -362,7 +366,28 @@ const PAIRS = [
   ["focus-soft", "quiet", 3, "the soft focus ring on the request section"],
 ] as const;
 
+/**
+ * Parts of a logo, which WCAG 2.2 exempts from contrast (SC 1.4.3 and 1.4.11: "text that is part of a logo or brand
+ * name", "a particular presentation of graphics is essential"). Only the mark's found dot: amber (--brand-you) is 1.7:1
+ * on light paper, so it is never drawn alone on the page but inside the u's ink (branding/README.md, "Colours"). It
+ * is recorded here, not tested as a mark that carries meaning; every text pair above still holds 4.5:1.
+ */
+const LOGO_PARTS = [["brand-you", "the mark's found dot (Hollow, D-26)"]] as const;
+
 describe("contrast", () => {
+  it("exempts only the mark's found dot, as part of a logo, and sets it where it stands out from the ink or the ground", () => {
+    expect(LOGO_PARTS.map(([role]) => role)).toEqual(["brand-you"]);
+    // The component token the dot is drawn with is the one recorded here, and nothing else in report.css reads it.
+    expect(block(COMPONENT, ":root").get("--mark-found")).toBe("var(--brand-you)");
+    expect([...SCREEN.matchAll(/var\(--mark-found\)/g)]).toHaveLength(1);
+    for (const scheme of ["light", "dark"] as const) {
+      const c = palette(scheme);
+      // Light: dark ink round it (about 10:1); dark: the night page round it (about 9.6:1), the ink being paper.
+      for (const ground of ["page", "group"])
+        expect(Math.max(ratio(c("brand-you"), c("text")), ratio(c("brand-you"), c(ground))), `${scheme} on ${ground}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("every pair the report draws meets its contrast, light and dark", () => {
     const fails: string[] = [];
     for (const scheme of ["light", "dark"] as const) {

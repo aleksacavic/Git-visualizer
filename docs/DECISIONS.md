@@ -355,3 +355,21 @@ Consequence (`docs/architecture.md` §24, designed, not built; Codex reviews it 
   billing period, inside Workers Paid's included allowance, bounds the cost on top of them (§24.4).
 - The mode stays switched off on the deployed site (`SERVER_SCAN` = `off`) until the build's last step and its
   privacy checks are done.
+
+## D-26 · The mark: Hollow (2026-12-17)
+
+The brand kit (`branding/README.md`) proposed four marks, Hollow recommended. The owner, in the session chat:
+
+> "Use Hollow"
+
+Consequence (`branding/README.md` "Swapped in", `design-system/README.md` "The mark"):
+- Hollow replaces the "ug" monogram (D-15) in every top bar: the command line's report and comparison, the viewer, the
+  app, the owner portal, the public site and the server's own pages. The bare mark at its small weight, as the kit
+  recommends; the name beside it stays the accessible name.
+- The site, the app, the portal and the server's pages carry a favicon (an SVG whose ink switches for a dark tab, and a
+  32 px PNG), and a touch icon, from the site's own origin. The landing page carries the social card as `og:image`.
+  The command line's report carries the favicon inline, as a `data:` URL its CSP already allows. No page's CSP changes.
+- The mark's amber dot is recorded as part of a logo, exempt from contrast (WCAG 2.2 SC 1.4.11); every text pair keeps
+  its 4.5:1. The monogram's tokens are removed.
+- The goldens are re-recorded: each report and comparison changes only in its top bar, its favicon line and its
+  stylesheet (and so the CSP's style hash).

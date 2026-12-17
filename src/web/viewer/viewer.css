@@ -11,7 +11,7 @@
 
 /* The bar: title, tabs, search, theme. It wraps instead of hiding the tabs. */
 /* Inside the app, which hands its theme over, the app's own bar already shows the logo and the theme switch. */
-[data-embedded] .viewer-bar .monogram, [data-embedded] .viewer-bar .segmented { display: none; }
+[data-embedded] .viewer-bar .mark, [data-embedded] .viewer-bar .segmented { display: none; }
 .viewer-bar .top-bar-inner { height: auto; min-height: var(--top-bar-height); flex-wrap: wrap; padding-top: var(--space-1-5); padding-bottom: var(--space-1-5); gap: var(--space-2) var(--space-4); }
 .tabs { display: flex; gap: var(--space-1); margin-left: auto; overflow-x: auto; }
 .tab { font: var(--type-small); color: var(--text-quiet); background: none; border: 0; padding: var(--space-1-5) var(--space-2-5); border-radius: var(--radius-pill); white-space: nowrap; cursor: pointer; }

@@ -6,8 +6,12 @@
 // and passed in, so this module is platform-free: part of the core (docs/architecture.md §4).
 import { html, trusted, type Html } from "./html.ts";
 
-/** The inlined stylesheet, the two scripts (theme.js, then page.js) and the CSP that allows exactly them. */
-export type PageAssets = { style: string; scripts: string[]; csp: string };
+/**
+ * The inlined stylesheet, the two scripts (theme.js, then page.js), the CSP that allows exactly them, and the favicon
+ * (Hollow, src/report/mark.ts) as a data: URL, which the CSP's `img-src data:` allows. The viewer has no favicon: it
+ * only ever shows inside the site's pages, whose tab carries the site's.
+ */
+export type PageAssets = { style: string; scripts: string[]; csp: string; icon?: string };
 
 /** A complete document. `title` and `body` are built with `html`, so repository text in them is already escaped. */
 export function page(title: string, body: Html, a: PageAssets): string {
@@ -21,7 +25,7 @@ export function page(title: string, body: Html, a: PageAssets): string {
 <meta name="referrer" content="no-referrer">
 <meta name="generator" content="undergit">
 <title>${title}</title>
-<script>${trusted(a.scripts[0]!)}</script>
+${a.icon ? html`<link rel="icon" href="${a.icon}" type="image/svg+xml">\n` : ""}<script>${trusted(a.scripts[0]!)}</script>
 <style>${trusted(a.style)}</style>
 </head>
 <body>

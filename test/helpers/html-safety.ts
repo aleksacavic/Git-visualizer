@@ -1,6 +1,16 @@
 // Checks that a page holds only UnderGit's own markup: shared by the report tests and the audit tests.
 import { createHash } from "node:crypto";
 import { expect } from "vitest";
+import { MARK } from "../../src/report/mark.ts";
+import { escapeText } from "../../src/report/html.ts";
+import { faviconDataUrl } from "../../src/node/assets.ts";
+
+/**
+ * UnderGit's own constant markup (D-26): the favicon in the head and the Hollow mark in the top bar. Each must be
+ * there exactly once, as written here, and is set aside before the checks below, which stay as strict as before for
+ * everything else (no <link>, no <circle>, no href but a fragment).
+ */
+const OWN = [`<link rel="icon" href="${escapeText(faviconDataUrl())}" type="image/svg+xml">`, MARK];
 
 // Every element the two pages are built from. Anything else in the output came from somewhere it shouldn't.
 const TAGS = new Set(["html", "head", "meta", "title", "script", "style", "body", "header", "div", "span", "nav", "a", "button", "main",
@@ -14,7 +24,12 @@ function markupOf(page: string) {
   return { inline, rest, tags };
 }
 
-export function expectSafe(page: string) {
+export function expectSafe(whole: string) {
+  let page = whole;
+  for (const part of OWN) {
+    expect(page.split(part).length - 1, `UnderGit's own ${part.slice(0, 20)}… once`).toBe(1);
+    page = page.replace(part, "");
+  }
   const { inline, rest, tags } = markupOf(page);
   for (const t of tags) expect(TAGS.has(t), `unexpected element <${t}>`).toBe(true);
   expect(inline.map((m) => m[1])).toEqual(["script", "style", "script"]);

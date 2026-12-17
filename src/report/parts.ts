@@ -1,7 +1,8 @@
 // Small pieces both pages are made of: the top bar, a section, a stat tile, a badge, evidence lists.
 import type { Evidence, Fact, Finding, Ref, Snapshot } from "../core/schema.ts";
 import { ANALYSER_VERSION } from "../version.ts";
-import { html, join, type Html, type Value } from "./html.ts";
+import { html, join, trusted, type Html, type Value } from "./html.ts";
+import { MARK } from "./mark.ts";
 import { RULE_TEXT, STATUS_TONE, STATUS_WORD, num } from "./labels.ts";
 
 export type Tone = "ok" | "info" | "warn" | "fail" | "neutral";
@@ -14,7 +15,7 @@ export function factsOf<K extends Fact["kind"]>(s: Snapshot, kind: K): Extract<F
 
 export function topBar(title: string, nav: [string, string][]): Html {
   const links = nav.map(([id, text]) => html`<a href="#${id}">${text}</a>`);
-  return html`<header class="top-bar"><div class="top-bar-inner"><span class="monogram" aria-hidden="true">ug</span><span class="top-title">${title}</span><nav class="top-nav" aria-label="Sections">${links}</nav><div class="segmented" role="group" aria-label="Theme"><button type="button" data-theme-choice="system">Auto</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button></div></div></header>`;
+  return html`<header class="top-bar"><div class="top-bar-inner">${trusted(MARK)}<span class="top-title">${title}</span><nav class="top-nav" aria-label="Sections">${links}</nav><div class="segmented" role="group" aria-label="Theme"><button type="button" data-theme-choice="system">Auto</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button></div></div></header>`;
 }
 
 export function section(id: string, title: string, lead: Value, body: Value): Html {

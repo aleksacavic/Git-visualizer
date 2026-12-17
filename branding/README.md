@@ -1,7 +1,9 @@
 # UnderGit brand kit
 
-**Status: proposal (2026-12-17). The owner chooses before anything changes.** Nothing in the app, the site, the viewer
-or the report uses these files yet; the plan for the swap is at the end ("Swapping it in").
+**Status: Hollow is in use (D-26, 2026-12-17).** The owner, verbatim: "Use Hollow". It replaced the "ug" monogram in
+every top bar (the report, the viewer, the app, the owner portal, the site and the server's pages), and its favicon,
+touch icon and social card are served by the site. What changed is listed at the end ("Swapped in"). The other three
+concepts stay in `concepts/` as the record of the choice.
 
 The owner's brief (2026-12-17, verbatim): "dispatch another complete agent to design better logo. So let it use
 whatever we done for spade work. Find branding there, create a branding here folder, and then develop a bit GitHub as a
@@ -137,8 +139,10 @@ node branding/tools/make-brand.mjs --png
 node branding/tools/sheet.mjs
 ```
 
-None of this is part of the product: nothing in `src/`, `site/` or the tests reads `branding/`, and the typecheck and
-the tests do not cover it.
+The tools are not part of the product, and the typecheck does not cover them. The product reads the kit in two ways
+only: `npm run build` copies `kit/favicon-32.png`, `kit/apple-touch-icon.png` and `kit/social-card.png` into the site,
+and `test/monogram.test.ts` checks that `kit/favicon.svg` equals the favicon the product makes from the tokens and that
+`kit/mark-small-mono.svg` has the shapes of `src/report/mark.ts`. Change the mark in both places, or that test fails.
 
 ## What was taken from Spadework's kit, and how
 
@@ -161,62 +165,46 @@ Spadework's brand book is `docs/brand/spadework-logo.html` in the PreCon Intelli
 What is UnderGit's own: the shape (no pin, no web), the amber of the old monogram instead of Spadework's gold, the
 surface-and-hollow idea, the outlined name, and the social card.
 
-## Swapping it in (once the owner has picked)
+## Swapped in (D-26)
 
-Not done yet. When the owner says which concept, the swap changes exactly these:
+The owner picked Hollow ("Use Hollow", 2026-12-17). The top bars use the bare mark, as this kit recommended (open
+question 2); the owner has not ruled on that separately. What changed:
 
-**Markup**: the `<span class="monogram" aria-hidden="true">ug</span>` becomes an inline `<svg class="mark"
-aria-hidden="true">` of the small weight, with classes and no colour attributes (the report's code may hold no raw
-colour), and the name beside it is set in the display face:
+**Markup**: one copy of the mark, `src/report/mark.ts` (`MARK`): inline `<svg class="mark" aria-hidden="true">` of the
+small weight, attributes only, no colour and no `style=""`, so it passes every page's CSP. The name beside it stays the
+accessible name ("UnderGit"). It is drawn by `src/report/parts.ts` (the report and the comparison),
+`src/web/viewer/view.ts`, `src/web/build/site.ts` (`TOP_BAR`) and `src/server/pages.ts`; `src/web/app/index.html` and
+`src/web/admin/index.html` carry it word for word. The viewer hides it inside the app and the sample
+(`[data-embedded] .viewer-bar .mark`).
 
-- `src/report/parts.ts:17` (the command line's report and compare pages)
-- `src/web/viewer/view.ts:204` (the viewer's bar)
-- `src/web/app/index.html:13` (the app)
-- `src/web/admin/index.html:14` (the owner portal)
-- `src/web/build/site.ts:41` (`TOP_BAR`, every public page)
-- `src/server/pages.ts:19` (the server's own pages)
+**Styles and tokens** (`design-system/README.md`, "The mark"): `.mark`, `.mark-line`, `.mark-found` in
+`src/report/report.css`; `--mark-size` (`--control-mark`, 32 px), `--mark-line` (`--text`), `--mark-found`
+(`--brand-you`). The monogram's tokens are gone; the landing page's step numbers keep amber on night through the
+website's layer (`--step-number-*`, `--control-square`, `--type-step` in `design-system/web.css`).
 
-**Styles and tokens**:
+**Icons and the social card**: `/favicon.svg` (made by `favicon()` in `src/node/assets.ts` from the tokens, equal to
+`kit/favicon.svg`), `/favicon-32.png`, `/apple-touch-icon.png` and `/social-card.png`, at the site's root.
+`ICON_LINKS` (`src/server/links.ts`) is in the head of every page of the site, the app, the portal and the server;
+`og:image` (with its size and `twitter:card`) on the landing page only, by its full address on the site's origin. The
+favicon's response has its own CSP allowing only its one `<style>`, by hash (`FAVICON_CSP`); no page's CSP changed.
+The command line's report carries the favicon as a `data:` URL (its CSP allows `img-src data:`); the viewer has none.
 
-- `src/report/report.css:17`: `.monogram` becomes `.mark` (lines `stroke: var(--mark-line)`, dot `fill: var(--mark-found)`,
-  no tile, no radius);
-- `src/web/viewer/viewer.css:14`: the `[data-embedded] .viewer-bar .monogram` selector;
-- `design-system/component.css:18-19`: `--monogram-background` and `--monogram-label` become `--mark-line: var(--text)`
-  and `--mark-found: var(--brand-you)`; `site/site.css:151` (`.site-step-n`, the numbered steps) reads the old pair
-  and needs its own;
-- `design-system/meaning.css:55, 89`: `--type-monogram`, `--track-monogram`, `--control-monogram` (the last is also
-  read by `site/site.css` at lines 43, 83, 151, 159 and 208, so it stays or is renamed there too);
-- `design-system/README.md:106, 112`: the lines that call amber "the monogram's".
+**Contrast**: `["text", "page" / "group", 3, "the mark's lines"]` in `test/ui-tokens.test.ts`; the amber dot is listed
+as part of a logo (`LOGO_PARTS`, WCAG 1.4.11 exempts logos), checked only to stand out from the ink or the ground
+round it; the old pair `brand-you` on `brand-ground` now tests the step numbers, as text (4.5:1).
 
-**Icons and the social card**: copy `kit/favicon.svg`, `kit/favicon-32.png`, `kit/apple-touch-icon.png` and
-`kit/social-card.png` into the site's build (`src/web/build/site.ts`, as it copies the fonts), add `<link rel="icon">`
-and `apple-touch-icon` to the heads of `site.ts`'s `shell()`, `src/web/app/index.html`, `src/web/admin/index.html` and
-`src/server/pages.ts`, and `og:image` / `twitter:card` to `shell()`. The site's CSP already allows `img-src 'self'
-data:`. The command line's report could carry the favicon as a `data:` URL; its CSP (`src/node/assets.ts:47`) allows
-`img-src data:`, but the report is one file, so that is a choice to make.
-
-**Tests**:
-
-- `test/monogram.test.ts`: asserts `aria-hidden="true">ug</span>` in three files; becomes a test of the new mark in all
-  six (and still that `gv` is gone);
-- `test/ui-tokens.test.ts:245`: the pair `["brand-you", "brand-ground", 3, "the mark"]` becomes `["text", "page", 3,
-  "the mark's lines"]` (and on `group`); the amber dot on paper is 1.7:1, so it must be declared as part of a logo
-  (WCAG 1.4.11 exempts logos), not tested as a mark that carries meaning;
-- `test/site.test.ts:365` and `test/app.test.ts:101`: wait for `.viewer-bar .monogram` to be hidden; the selector
-  becomes `.viewer-bar .mark`;
-- the golden reports: the top bar line of all 33 recorded `report.html` and `compare.html` files under
-  `test/golden/recorded/` changes; re-record with `npm run golden:update` and check the diff touches only that line
-  and the stylesheet.
-
-**Documents**: `docs/DECISIONS.md` (the owner's pick, verbatim and dated), `design-system/README.md` (the mark's
-tokens), and `docs/architecture.md:757` if the viewer's "logo" changes name.
+**Tests and goldens**: `test/monogram.test.ts` (Hollow everywhere, the monogram nowhere, the kit in step),
+`test/site.test.ts` ("the icons and the social card"), the selector `.viewer-bar .mark` in `test/site.test.ts` and
+`test/app.test.ts`, the report safety check (`test/helpers/html-safety.ts`) setting the mark and the favicon aside
+exactly once each. The 33 recorded `report.html` and `compare.html` files were re-recorded: four lines each change
+(the CSP's style hash, the favicon line, the stylesheet, the top bar).
 
 ## Open questions for the owner
 
-1. **Which concept?** Recommended: Hollow.
-2. **In the top bar, the bare mark or the mark on a night tile** (as the old monogram was)? Recommended: the bare mark,
-   with the name in the display face beside it (previewed in the real top bar, light and dark, alongside this proposal); the tile stays for the app icon and the
-   favicon PNG.
+1. ~~Which concept?~~ Hollow (D-26).
+2. **In the top bar, the bare mark or the mark on a night tile?** Built as recommended, the bare mark (D-26); the
+   owner can still ask for the tile. The name beside it keeps the top bar's own type, not the display face: in the
+   report's top bar that place shows the report's title, not "UnderGit".
 3. **The name "UnderGit" itself** contains "Git", which is a trademark of the Software Freedom Conservancy. This kit
    avoids anything like Git's logo, but the name is a separate question: read Git's trademark policy before
    registering the name or the mark anywhere.

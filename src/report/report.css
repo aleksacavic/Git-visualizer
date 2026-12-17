@@ -14,7 +14,10 @@ a { color: var(--link); text-underline-offset: var(--space-0-5); }
 /* Top bar */
 .top-bar { position: sticky; top: 0; z-index: var(--z-top-bar); background: var(--top-bar-background); border-bottom: var(--top-bar-border); }
 .top-bar-inner { max-width: var(--page-max-width); margin: 0 auto; height: var(--top-bar-height); display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--gutter); }
-.monogram { display: inline-grid; place-items: center; width: var(--control-monogram); height: var(--control-monogram); border-radius: var(--radius-inner); background: var(--monogram-background); color: var(--monogram-label); font: var(--type-monogram); letter-spacing: var(--track-monogram); flex: none; }
+/* The mark, Hollow (src/report/mark.ts): bare, its lines in the text's ink, one amber dot. No tile. */
+.mark { display: block; width: var(--mark-size); height: var(--mark-size); flex: none; }
+.mark-line { stroke: var(--mark-line); }
+.mark-found { fill: var(--mark-found); }
 .top-title { font: var(--type-small-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .top-nav { display: flex; gap: var(--space-1); margin-left: auto; overflow-x: auto; }
 .top-nav a { font: var(--type-small); color: var(--text-quiet); text-decoration: none; padding: var(--space-1-5) var(--space-2-5); border-radius: var(--radius-pill); white-space: nowrap; }

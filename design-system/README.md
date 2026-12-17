@@ -27,11 +27,40 @@ Costing-model's test of the same name):
 - Every token that is defined is used, and every token that is read is defined; every class the stylesheet styles is
   drawn by the renderer.
 - Every pair of colours the report draws meets WCAG contrast (4.5:1 text, 3:1 marks and the focus ring), light and dark.
+  The one exception is the logo's amber dot (below, "The mark").
 - Dark mode is written once: `theme.js` sets `data-scheme` on `<html>` before first paint, and the palette switches on
   that alone. The layout changes at two widths only: 760 (a phone) and 1100.
 
 `theme.js` is Costing-model's, with its storage key renamed (`gv-theme`), its global renamed to `window.gvTheme`, and
 the accent choice removed: the report has one accent, steel.
+
+## The mark: Hollow (D-26, 2026-12-17)
+
+The owner chose Hollow ("Use Hollow"), from the brand kit (`branding/README.md`): a u hanging under a surface line,
+holding one amber found thing. It replaces the "ug" monogram in every top bar: the report and the comparison
+(`src/report/parts.ts`), the viewer, the app, the owner portal, the public site and the server's own pages.
+
+- **One copy**: `src/report/mark.ts` (`MARK`), inline SVG of the small weight (lines of 4 units on a 32-unit grid),
+  bare (no tile), hidden from screen readers: the name beside it ("UnderGit") is the accessible name. The app's and
+  the portal's static pages carry it word for word (`test/monogram.test.ts` checks, and that the kit's shapes agree).
+  Attributes only, no colour and no `style=""`, so it passes every page's CSP (the report's and the viewer's are
+  hash-only).
+- **Tokens**: `--mark-size` (`--control-mark`, 32 px: one grid unit a pixel), `--mark-line` (`--text`, so the ink
+  follows the theme) and `--mark-found` (`--brand-you`). `report.css` draws `.mark`, `.mark-line` and `.mark-found`.
+  The monogram's tokens are gone (`--monogram-background`, `--monogram-label`, `--type-monogram`, `--track-monogram`,
+  `--control-monogram`, and `--leading-1`, which only the monogram read). What the site still drew with them moved to
+  the website's layer: `--control-square` (34 px: a step's number, the dialog's close, a coverage mark, the Sign in
+  button's height) and the step numbers' `--step-number-*` (amber on night, in `--type-step`).
+- **Contrast**: the lines are `--text` on the page and the top bar, 3:1 or more (tested). The amber dot is 1.7:1 on
+  light paper, so it is recorded as part of a logo, which WCAG 2.2 exempts (SC 1.4.3, 1.4.11), and it always sits
+  inside the u's ink (about 10:1 light) or on night (9.6:1 dark): `test/ui-tokens.test.ts` (`LOGO_PARTS`) checks that,
+  and no text pair is weakened.
+- **Icons**: the site, the app, the portal and the server's pages link `/favicon.svg` (its ink switching for a dark
+  tab), `/favicon-32.png` and `/apple-touch-icon.png`, served from the site's root (`ICON_LINKS`, `src/server/links.ts`);
+  the landing page alone carries the 1200 × 630 social card as `og:image`. The command line's report carries the same
+  favicon as a `data:` URL, which its CSP's `img-src data:` allows. The viewer has none: it only ever shows inside the
+  site's pages. The favicon is made from the tokens (`favicon()`, `src/node/assets.ts`) and equals
+  `branding/kit/favicon.svg`; the PNGs and the social card are copied from `branding/kit/`.
 
 ## Status: pruned to what the report uses (phase 4)
 
@@ -106,13 +135,13 @@ The landing page (redone 2026-12-17, D-23, after the owner's PreCon Intelligence
   `--type-small-strong` name over a `--type-caption` line in `--text-quiet`); the report's theme switch (`.segmented`)
   beside it, hidden on a phone, where the device's setting is followed (the same `gv-theme` key as the app);
 - **the first screen**: an eyebrow with a pulsing `--success` dot, the title, its second half in
-  `--accent-text` underlined in `--brand-you` (the monogram's amber), the lead in `--type-lead`, large buttons,
+  `--accent-text` underlined in `--brand-you` (the mark's amber), the lead in `--type-lead`, large buttons,
   three counters in `--type-figure`, two soft blurred shapes (`--info-quiet`, `--warn-quiet`) behind it, and the
   example scan: a `--panel-background` window, slightly tilted, whose rows carry a language badge
   (TypeScript `--info`, JavaScript `--warn`, SQL `--success`, on their quiet backgrounds) and which turns into a
   report of tiles, the TypeScript share bar (`--share-*`) and the report's own badges;
 - **sections**: titles in `--type-display` (`--type-title` on a phone), the report tour (tabs styled like the theme
-  switch, then a panel in a `--radius-card` card), steps numbered in the monogram's colours, coverage cards with a
+  switch, then a panel in a `--radius-card` card), steps numbered in amber on night (`--step-number-*`, the old monogram's colours), coverage cards with a
   small coloured mark (the quiet info, success and warning pairs), the report's `.chip`s for frameworks, "Coming"
   items in a dashed `--outline` border with an info badge reading "Planned", the privacy flow (nodes on `--page`, a
   solid `--accent-text` line with a moving dot, a dashed `--outline` one) and the request section on `--quiet`;
@@ -146,8 +175,9 @@ buttons but will be just like text that is less prominent ... tokenize them prop
 
 - **`web.css`**, the website's tokens, in three blocks in the layers' order: its primitives (`--web-*`: the soft focus
   colour, light and dark; `--web-size-1440`; one quick timing and its easing), its meaning tokens (`--focus-soft`,
-  `--control-line`, `--icon-small`, `--layout-page-wide`, `--line-focus`, `--motion-quick`) and its component tokens
-  (`--field-*`, `--quiet-action-*`, `--control-focus-soft`, `--page-wide-max`), each exactly one meaning token.
+  `--control-line`, `--icon-small`, `--layout-page-wide`, `--line-focus`, `--motion-quick`, and since D-26
+  `--control-square` and `--type-step`) and its component tokens (`--field-*`, `--quiet-action-*`,
+  `--control-focus-soft`, `--page-wide-max`, `--step-number-*`), each exactly one meaning token.
 - **`src/web/controls.css`**, the parts every page shares, from those tokens only:
   - **the line field** (`.line-field`, `.line-label`, `.line-box`, `.line-input`, `.line-icon`): the label above, a
     bottom line in `--field-line` (`--outline`, 3:1 on the page, a card and the quiet ground) and no box; hovered, the
@@ -161,8 +191,9 @@ buttons but will be just like text that is less prominent ... tokenize them prop
     more on the page, a card and the quiet ground, light and dark (`test/ui-tokens.test.ts`); keyboard focus only.
 
 Only the app, the public site and the portal load it (`src/web/build/styles.ts`), after `report.css` and before their
-own stylesheet. The command line's report and the viewer never do, so the report stays byte for byte the same and the
-three layers' rule, every token used by the report, still holds. The colour change on hover and focus is the one
+own stylesheet. The command line's report and the viewer never do, so the report stays byte for byte the same. A token of the
+three layers counts as used when the report or this layer reads it (D-26: `--brand-ground`, `--size-34` and
+`--size-13`, which the landing page's step numbers still need after the monogram left the report). The colour change on hover and focus is the one
 motion it has (`--motion-quick`), and none for a reader who asks for reduced motion. `test/ui-tokens.test.ts` checks the
 blocks (raw values only among the `--web-*` primitives, each block reading only the one below or itself, nothing
 defined twice), that every token is used, that `controls.css` follows the app's rules, and the contrast of the new
