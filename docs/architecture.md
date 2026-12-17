@@ -619,7 +619,8 @@ CSP (§9). One public repository (UnderGit's own), no token.
   with no new scan. In a comparison, both sides use the same value once the slider has moved (as built: §7 "As built",
   audit P6-1 and P6-10).
 - **The map:** the core's layout, plus click to open a box, pan and zoom, and hover to light up its lines. Dragging
-  comes later, with "tidy up".
+  comes later, with "tidy up". (As built, a click opens the box out in place on the map, and its page is a small
+  button on the box: "As built" below, owner's request of 2026-12-17.)
 - **Search** across files, tables, functions and findings.
 - **Each finding:** why it matters, what to do, its evidence (file:line), and "Copy as a prompt".
 - **Overview first:** what the app is, the findings that matter most, and what changed since the last saved scan of
@@ -636,7 +637,9 @@ direction-control characters) move to `src/core/report`. They are used by both t
 **As built in step C, where it differs from the above or adds to it:**
 
 - **Where it is.** The viewer is `src/web/viewer/`: `main.ts` (the handshake), `view.ts` (tabs, folding, slider,
-  search, pages, copy), `map.ts` (the interactive map), `pages.ts` (a page per thing, the search index), `prompt.ts`,
+  search, pages, copy), `map.ts` (the interactive map), `map-view.ts` (what the visitor did to the map: open boxes,
+  unfolded tiers, isolated boxes; platform-free), `map-draw.ts` (the map's tools, its boxes' buttons, the glide),
+  `pages.ts` (a page per thing, the search index), `prompt.ts`,
   `protocol.ts` (the messages and the snapshot checks, zod) and `viewer.css`. The app's side is
   `src/web/app/viewer-guard.ts` (the handshake as a state machine without DOM) and `viewer-frame.ts` (the frame, its
   rebuilds and the viewer's messages), which step D builds the app around. `npm run build` (`src/web/build/`) writes
@@ -644,7 +647,10 @@ direction-control characters) move to `src/core/report`. They are used by both t
 - **The renderers stay in `src/report/` (§4 "As built")** and gained what the viewer needs, with the command line's
   output byte for byte the same (the goldens): `reportParts` and `compareParts` (the pages' parts, which `renderReport`
   and `renderCompare` put in order), `renderMap(m, g, indexed)` (boxes and arrows marked with numbers only), each map
-  box's `files`, `findingCard`'s `after`, and `RULE_FIX` ("what to do") in `labels.ts`.
+  box's `files`, `buildMap(s, view)` (the viewer's `MapView`: boxes opened out into their files or RPC functions, at
+  most a number of them with the rest in one "more" box inside, and tiers shown whole; an open box is drawn framed
+  with what it holds, which follows it in rows of their own), `MapModel.isolated` (an empty tier then reads "none
+  connected"), `findingCard`'s `after`, and `RULE_FIX` ("what to do") in `labels.ts`.
 - **The hello's address.** Chromium and Safari tell a frame its parent's origin (`location.ancestorOrigins`); the
   viewer says hello only there, and only if it is one of the built-in origins (`https://undergit.pages.dev` alone until
   `undergit.dev` is bought and added to `OWNED_HOSTS`, audit P6-8). Where the browser doesn't tell (Firefox), it sends
@@ -690,11 +696,48 @@ direction-control characters) move to `src/core/report`. They are used by both t
   snapshot's own threshold (a comparison's: the later side's), read from its LARGE-FILE titles, else 400, and until it
   is moved each snapshot shows the findings it was made with, unchanged (audit P6-1: before, a report took the
   previous scan's threshold and recomputed); once moved, it recomputes LARGE-FILE at its value on the report, the
-  previous scan and both sides of a comparison alike; the map's zoom (wheel and buttons), pan (drag), hover or focus lighting a box's arrows, and a click
-  or Enter opening the box; search in the report; each finding's why, what to do, evidence and "Copy as a prompt";
+  previous scan and both sides of a comparison alike; the map (next bullet); search in the report; each finding's why, what to do, evidence and "Copy as a prompt";
   Overview first, with the plain-words summary and, when the app passes the previous scan, "Since the last scan";
   pages for a file, a table, an edge function and a box of the map; the limits as the report states them. The viewer
   has its own Light / Dark / Auto switch; in the sandbox it can't remember a choice.
+- **The map, as built (owner, 2026-12-17: "when I click, it literally expands ... I want you to stay in the map").**
+  The visitor stays in the map; nothing on it navigates but each box's files button.
+  - **A click (or Enter or Space) on a box opens it out in place** into what it holds: a folder into its files, an
+    edge function into its files, the RPC box into its functions, each a box of its own inside the open box (one
+    column, two past 8), showing the file's name over its folder, the full path in its tooltip. At most 16 show at
+    first, the busiest; the rest gather in a "N more files" box inside, whose click shows them all. A second click on
+    the open box's header closes it. A folded "more" box unfolds its tier; "All folders" unfolds every tier, "Close
+    all" closes every box. A table, a bucket or a file holds nothing: a click keeps its arrows lit.
+  - **An open box's lines are bundled** (owner via the coordinator, 2026-12-17: the opened map was too busy): one
+    line per target and kind leaves the open box's edge, its count the sum of its files' (the core's `bundle`; the
+    counts between top-level boxes are unchanged), so no line enters an open box and all run in the gutters between
+    columns. Each file's own lines are kept (`MapModel.detail`) and drawn, hidden, from the file's card: out of its
+    side, along the gaps between the cards and out of the open box, joining its bundle's route in the gutter.
+    Pointing at, focusing or keeping lit a file shows those lines, over the boxes; the bundles they join show that
+    file's own count, the boxes at their other ends are marked, and everything else steps back; moving away brings
+    the bundles back. A line's count shows only when it is 2 or more (the
+    command line's `report.html` still counts every line). The Supabase column is wider in the viewer, so a table's
+    "Enabled, no policies" and its two buttons fit.
+  - **Boxes glide** to their new places (about a quarter of a second; a box that appears comes out of the box that
+    held it) and changed arrows fade in, by changing SVG attributes (`transform`, `opacity`) from script, which the
+    hash-only CSP allows; nothing moves under `prefers-reduced-motion`. The box clicked stays where it was on screen,
+    at the same zoom.
+  - **Each box has two small buttons**, its smallest controls, at the right of its second line: ◎ isolates it, ≡
+    opens its page (a folder's files, tables and calls, as the box's click did before; a file's own page for a file).
+    Tab reaches them after their box.
+  - **Isolating** (the ◎ button, Shift+click or the I key) shows only the isolated boxes and the boxes they connect
+    to, with only their arrows; isolating more boxes adds them; a line above the map names them, with "Show all"
+    (also Escape). The map is fitted to what it shows.
+  - **Full screen**: the map's card takes the whole window. The viewer asks for the Fullscreen API; inside the app's
+    frame, which has no `allow="fullscreen"` (unchanged), the browser refuses and the card fills the frame's window
+    instead, which is the app's whole report area. Escape leaves; the wheel zooms there.
+  - **Pan, zoom, Fit**: drag pans; the buttons, the + and - keys, and Ctrl or ⌘ with the wheel (a trackpad's pinch)
+    zoom; outside full screen the plain wheel scrolls the page, since an opened map can be taller than the window;
+    "Fit" (and 0) shows the whole map.
+  - **Search on the Map tab** shows the file, table or edge function on the map (its tier unfolded, its folder
+    opened, isolation cleared) and marks it; on any other tab it opens the thing's page as before.
+  - The state of the map (open boxes, unfolded tiers, isolation) is kept while the slider redraws the report, and
+    starts afresh for each snapshot shown. The command line's `report.html` is unchanged (the goldens).
 - **Inside the app (step E):** once the app hands its theme over (its first `theme` message), the viewer marks its page
   `data-embedded` and hides its own logo and theme switch, which the app's bar already shows; its tabs and search stay.
   The sample page (`/sample/`, step E) hands its theme over the same way.

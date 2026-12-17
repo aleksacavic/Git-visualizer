@@ -53,6 +53,28 @@ it reads defined, layout changes at 760 and 1100 only (`test/ui-tokens.test.ts`)
 component tokens that already exist. Its build inlines the same three layers, `report.css` and `viewer.css`, with the
 fonts as `data:` URLs.
 
+The map's parts in the viewer (2026-12-17), all from existing tokens:
+
+- **the map's tools**: `.map-tool` buttons (chip look) in two `.map-tool-group`s, a pressed one (`aria-pressed`) on
+  `--segmented-background`, a disabled one in `--text-quiet`; `.map-iso`, the isolation line with its "Show all";
+  `.map-hint`, one caption line of help;
+- **an open box** (`.map-node-open`, its border `--map-node-border-hover` at `--line-width-chart`) holds the boxes
+  inside it (`.map-node-inside`, on `--map-node-background`), one column, or two past 8; each shows the file's name
+  (`.map-node-label`) over its folder (`.map-node-detail`, `--chart-label`); the map's own sizes (`--map-pad`,
+  `--map-node-radius`) space them;
+- **a box's two small buttons** (`.map-btn`, ◎ isolate and ≡ files): a square of `--map-line-height` less half of
+  `--map-pad`, on `--chip-background` with a `--map-node-border` hairline, the icon drawn in `--link` at
+  `--line-width-chart`; pressed (isolated) it fills with `--link` and the icon turns `--page-background`; focus shows
+  `--focus-ring`;
+- **highlights**: a lit or kept-lit box (`.map-lit`, `.map-pinned`), the boxes at the other end of its lines
+  (`.map-end`, `--map-node-border-hover`) and the box search found (`.map-found`, the focus ring's colour); while a
+  box is lit (`.map-focus`), the other arrows and their counts step back to `--map-node-border` and the other boxes'
+  names to `--chart-label`; a count that a lit box inside an open box brings under 2 is hidden (`.map-count-off`);
+  that box's own lines (`.map-own`, hidden until `.map-own-on`) are drawn in their kind's colour at
+  `--map-line-width-hover`, and the bundles they join (`.map-via`) step back to `--map-node-border`;
+- **full screen**: `.map-full`, the card fixed over the window at `--z-top-bar` on `--page-background`, the map in a
+  `--panel-background` panel filling what is left.
+
 ## The website's app (phase 6, step D)
 
 The app page (`src/web/app/app.css`, docs/architecture.md §6) is served with `primitives.css`, `meaning.css`,

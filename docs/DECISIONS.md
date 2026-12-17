@@ -294,3 +294,16 @@ private), the owner decided:
 
 Consequence: no change; the build stays as `docs/architecture.md` describes. A design choice is taken as settled only
 when the owner has said yes to it.
+
+## D-22 · The map opens in place, isolates in place, and has a full mode (2026-12-17)
+
+The owner, on the first interactive map:
+
+> "redo the map in a way that when I click, it literally expands nicer, and I can isolate nodes and this other stuff. I want a full mode, a full map, not this shit you built. Okay, I wanted to when you click to isolate, I want you to to stay in the map when I click. I want to have a separate button to show the files which you have, but that should be just one of the smallest button on the card, not the native behavior of the card. When it's clicked."
+
+Consequence (`docs/architecture.md` §7, `design-system/README.md`):
+- Clicking a box opens it in place on the map. Its files show inside, in two columns above 8.
+- An open box draws one line per target. Hovering, focusing or pinning a file shows that file's own lines, starting from its card.
+- Each card has a small ◎ that isolates it, staying on the map, and a small ≡ that opens its files page.
+- A full mode fills the frame. Count badges show only for 2 or more.
+- The CLI report is unchanged: its goldens are byte-identical.

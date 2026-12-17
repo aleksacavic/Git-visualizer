@@ -54,15 +54,45 @@
 .page-head .eyebrow { margin-top: var(--space-4); }
 .panel[data-panel="page"] h3 { margin: var(--space-6) 0 var(--space-3); font: var(--type-heading); letter-spacing: var(--track-heading); }
 
-/* The map you can work with */
-.map-tools { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); }
+/* The map you can work with: tools, boxes that open out in place, their two small buttons, isolation, full screen */
+.map-tools { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-2); }
+.map-tool-group { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.map-tool[aria-pressed="true"] { color: var(--text); background: var(--segmented-background); }
+.map-tool:disabled { color: var(--text-quiet); cursor: default; box-shadow: none; }
+.map-hint { margin: 0 0 var(--space-3); font: var(--type-caption); color: var(--text-quiet); }
+.map-iso { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); font: var(--type-small); color: var(--text); overflow-wrap: anywhere; }
+.map-iso[hidden] { display: none; }
 .map-live { cursor: grab; touch-action: none; }
 .map-live .map-node { cursor: pointer; }
 .map-live .map-node:focus-visible { outline: none; }
 .map-live .map-node:focus-visible rect { stroke: var(--focus-ring); stroke-width: var(--focus-width); }
-.map-focus .map-edge:not(.map-lit) .map-line { stroke: var(--map-node-border); }
+.map-focus .map-edge:not(.map-lit) .map-line, .map-focus .map-edge:not(.map-lit) .map-count-bg { stroke: var(--map-node-border); }
+.map-focus .map-edge:not(.map-lit) .map-count, .map-focus .map-node:not(.map-lit):not(.map-end):not(.map-pinned) > text { fill: var(--chart-label); }
+.map-count-off .map-count, .map-count-off .map-count-bg { display: none; }
+.map-own { pointer-events: none; stroke-width: var(--map-line-width-hover); }
+.map-own:not(.map-own-on) { display: none; }
+.map-focus .map-edge.map-via > .map-line:not(.map-own) { stroke: var(--map-node-border); stroke-width: var(--line-width-chart); }
+.map-node.map-end rect { stroke: var(--map-node-border-hover); }
 .map-focus .map-edge.map-lit .map-line { stroke-width: var(--map-line-width-hover); }
-.map-node.map-lit rect { stroke: var(--map-node-border-hover); stroke-width: var(--line-width-strong); }
+.map-node.map-lit rect, .map-node.map-pinned rect { stroke: var(--map-node-border-hover); stroke-width: var(--line-width-strong); }
+.map-node.map-found rect { stroke: var(--focus-ring); stroke-width: var(--focus-width); }
+.map-node-open rect { stroke: var(--map-node-border-hover); stroke-width: var(--line-width-chart); }
+.map-node-inside rect { fill: var(--map-node-background); }
+.map-btn { cursor: pointer; }
+.map-btn:focus-visible { outline: none; }
+.map-btn rect { fill: var(--chip-background); stroke: var(--map-node-border); stroke-width: var(--line-width); }
+.map-btn .map-btn-hit { fill: transparent; stroke: none; }
+.map-btn path { fill: none; stroke: var(--link); stroke-width: var(--line-width-chart); }
+.map-btn:hover rect:not(.map-btn-hit) { stroke: var(--map-node-border-hover); }
+.map-btn:focus-visible rect:not(.map-btn-hit) { stroke: var(--focus-ring); stroke-width: var(--focus-width); }
+.map-btn[aria-pressed="true"] rect:not(.map-btn-hit) { fill: var(--link); stroke: var(--link); }
+.map-btn[aria-pressed="true"] path { stroke: var(--page-background); }
+
+/* Full screen: the map card takes the whole window (the Fullscreen API's, or the frame's), the map fills what is left */
+.map-full-open { overflow: hidden; }
+.map-card.map-full { position: fixed; inset: 0; z-index: var(--z-top-bar); display: flex; flex-direction: column; border-radius: 0; background: var(--page-background); }
+.map-full .map-scroll { flex: 1; min-height: 0; overflow: hidden; border-radius: var(--panel-radius); background: var(--panel-background); box-shadow: var(--panel-shadow); }
+.map-full .map-svg { height: 100%; min-width: 0; }
 
 @media (max-width: 1100px) {
   .viewer-bar .top-title { margin-right: 0; }
@@ -75,6 +105,6 @@
 }
 
 @media print {
-  .tabs, .search, .viewer-tools, .map-tools, .copy-prompt, .back { display: none; }
+  .tabs, .search, .viewer-tools, .map-tools, .map-hint, .map-iso, .map-btn, .copy-prompt, .back { display: none; }
   .panel[hidden] { display: block; }
 }

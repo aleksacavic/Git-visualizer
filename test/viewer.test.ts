@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { compareSnapshots } from "../src/core/compare/compare.ts";
 import type { Snapshot } from "../src/core/schema.ts";
 import { inlineContents } from "../src/web/build/viewer.ts";
+import { buildMap } from "../src/report/draw-map.ts";
+import { actionOf, apply, emptyState, isolate, modelFor } from "../src/web/viewer/map-view.ts";
 import { SITE } from "./helpers/static-site.ts";
 import { GOLDEN, readSnapshot } from "./helpers/hostile-snapshot.ts";
 import { ViewerBrowser, chromium, skipBrowser, waitFor, type Host } from "./helpers/viewer-browser.ts";
@@ -166,26 +168,28 @@ describe.skipIf(skipBrowser("the viewer"))("the viewer in Chromium, under its pr
     await f.waitForFunction((n: number) => (globalThis as any).document.querySelectorAll("#attention .finding").length === n, s.findings.filter((x) => x.ruleId !== "LARGE-FILE").length);
     expect(await f.isVisible("#since")).toBe(true);
 
-    // The map: zoom, pan, hover lights a box's arrows, a click opens what's behind the box.
+    // The map: zoom, Fit, hover lights a box's arrows, its small files button opens what's behind the box (the
+    // test below works the rest of the map).
     await f.click('[data-tab="map"]');
     const box = 'svg.map-svg [data-node="0"]';
     const viewBox = () => f.getAttribute("svg.map-svg", "viewBox");
     const home = await viewBox();
     await f.click('.map-tool:text("Zoom in")');
     expect(await viewBox()).not.toBe(home);
-    await f.click('.map-tool:text("Reset")');
+    await f.click('.map-tool:text("Fit")');
     expect(await viewBox()).toBe(home);
     await f.hover(box);
     expect(await f.evaluate(() => (globalThis as any).document.querySelector("svg.map-svg").classList.contains("map-focus"))).toBe(true);
     const lit = await f.evaluate(() => [...(globalThis as any).document.querySelectorAll(".map-edge.map-lit")].every((g: any) => g.dataset.from === "0" || g.dataset.to === "0"));
     expect(lit).toBe(true);
-    await f.click(box);
+    await f.click('svg.map-svg [data-files="0"]');
     expect(await panel()).toBe("page");
     expect(await f.textContent('[data-panel="page"] h2')).toBeTruthy();
     await f.click('[data-panel="page"] .back');
     expect(await panel()).toBe("map");
 
-    // Search, then a file's page, then a page it links to.
+    // Search (outside the map), then a file's page, then a page it links to.
+    await f.click('[data-tab="files"]');
     const file = s.inventory.find((x) => s.relationships.some((r) => r.kind === "imports" && r.from.type === "file" && r.from.path === x.path && r.to?.type === "file"))!;
     await f.fill(".search-input", file.path);
     await f.click(".search-result");
@@ -202,6 +206,153 @@ describe.skipIf(skipBrowser("the viewer"))("the viewer in Chromium, under its pr
     const copies: string[] = await h.page.evaluate(() => (globalThis as any).host.copies);
     expect(copies).toHaveLength(1);
     expect(copies[0]).toContain("BEGIN TEXT FROM THE REPOSITORY");
+    expect(h.console).toEqual([]);
+    await h.page.close();
+  });
+
+  it("keeps the visitor in the map: a click opens a box out in place, isolates, full screen, the files button, keys", async () => {
+    const h: Host = await b.host();
+    const from = b.site.served.length;
+    const s = readSnapshot("fixture-03-next-boundaries/commit/snapshot.json");
+    await h.show({ kind: "report", snapshot: s, previous: null, tab: "map" });
+    await waitFor(h, "shown");
+    const f = await h.frame();
+    const panel = () => f.evaluate(() => [...(globalThis as any).document.querySelectorAll("[data-panel]")].filter((p: any) => !p.hidden).map((p: any) => p.dataset.panel)[0]);
+    const seen = () => f.evaluate(() => {
+      const doc = (globalThis as any).document;
+      return {
+        boxes: doc.querySelectorAll("svg.map-svg g[data-node]").length,
+        inside: doc.querySelectorAll("svg.map-svg .map-node-inside").length,
+        open: [...doc.querySelectorAll('svg.map-svg g[aria-expanded="true"] .map-node-label')].map((t: any) => t.textContent),
+      };
+    });
+    const indexOf = (id: string, m = buildMap(s)) => m.nodes.findIndex((n) => n.id === id);
+    const base = buildMap(s);
+    const shared = base.nodes.find((n) => n.id === "shared:lib")!;
+    const opened = modelFor(s, apply(emptyState(), actionOf(shared)));
+    expect(await seen()).toEqual({ boxes: base.nodes.length, inside: 0, open: [] });
+
+    // A click opens the box out on the map, in place, and the boxes glide to their places; a second click closes it.
+    await f.click(`svg.map-svg g[data-node="${indexOf(shared.id)}"]`);
+    expect(await panel()).toBe("map");
+    expect(await seen()).toEqual({ boxes: opened.nodes.length, inside: shared.files!.length, open: [shared.label] });
+    expect(await f.evaluate(() => (globalThis as any).document.querySelectorAll("svg.map-svg [transform]").length)).toBeGreaterThan(0);
+    await f.waitForFunction(() => (globalThis as any).document.querySelectorAll("svg.map-svg [transform], svg.map-svg [opacity]").length === 0);
+    const labels = await f.evaluate(() => [...(globalThis as any).document.querySelectorAll("svg.map-svg .map-node-inside .map-node-label")].map((t: any) => t.textContent).sort());
+    expect(labels).toEqual(opened.nodes.filter((n) => n.group === shared.id).map((n) => n.label.split("/").at(-1)).sort());
+
+    // The open box's lines leave bundled from its edge; pointing at a file in it lights that file's own lines (the
+    // bundles it is part of, each with that file's count) and steps the rest back; moving away brings the bundles back.
+    const kids = opened.nodes.filter((n) => n.group === shared.id);
+    const own = (id: string) => opened.detail!.filter((e) => e.from === id || e.to === id);
+    const kid = kids.reduce((a, b) => (own(b.id).length > own(a.id).length ? b : a));
+    expect(own(kid.id).length).toBeGreaterThan(0);
+    const top = (id: string) => indexOf(opened.nodes.find((n) => n.id === id)!.group ?? id, opened);
+    const want = [...new Set(own(kid.id).map((e) => [top(e.from), top(e.to)].sort((x, y) => x - y).join("-") + e.kind))].sort();
+    const lit = () => f.evaluate(() => [...(globalThis as any).document.querySelectorAll("svg.map-svg g.map-edge.map-lit")]
+      .map((g: any) => [Number(g.dataset.from), Number(g.dataset.to)].sort((x, y) => x - y).join("-") + g.getAttribute("class").match(/map-edge-([a-z]+)/)[1]).sort());
+    await h.page.mouse.move(1, 1);
+    expect(await lit()).toEqual([]);
+    await f.hover(`svg.map-svg g[data-node="${indexOf(kid.id, opened)}"] rect`);
+    expect(await lit()).toEqual(want);
+    const shown = () => f.evaluate((i: number) => {
+      const doc = (globalThis as any).document, r = doc.querySelector(`svg.map-svg g[data-node="${i}"] rect`).getBBox();
+      return [...doc.querySelectorAll("svg.map-svg .map-own")].filter((p: any) => (globalThis as any).getComputedStyle(p).display !== "none").map((p: any) => {
+        const a = p.getPointAtLength(0), b = p.getPointAtLength(p.getTotalLength());
+        const on = (q: any) => (Math.abs(q.x - r.x - r.width) <= 1 || Math.abs(q.x - r.x) <= 1) && q.y > r.y && q.y < r.y + r.height;
+        return on(a) || on(b);
+      });
+    }, indexOf(kid.id, opened));
+    expect(await shown()).toEqual(own(kid.id).map(() => true)); // each of its lines, from its own card
+    expect(await f.evaluate(() => (globalThis as any).document.querySelector("svg.map-svg").classList.contains("map-focus"))).toBe(true);
+    await h.page.mouse.move(1, 1);
+    expect(await lit()).toEqual([]);
+    expect(await shown()).toEqual([]);
+    await f.click(`svg.map-svg g[data-node="${indexOf(shared.id, opened)}"]`, { position: { x: 12, y: 12 } }); // its header
+    expect(await seen()).toEqual({ boxes: base.nodes.length, inside: 0, open: [] });
+
+    // The files button, the smallest control on the box, opens its page; the box's own click never does.
+    const server = base.nodes.find((n) => n.id === "server:app")!;
+    await f.click(`svg.map-svg [data-files="${indexOf(server.id)}"]`);
+    expect(await panel()).toBe("page");
+    expect(await f.textContent('[data-panel="page"] h2')).toBe(server.label);
+    await f.click('[data-panel="page"] .back');
+    expect(await panel()).toBe("map");
+    const sizes = await f.evaluate(() => [...(globalThis as any).document.querySelector('svg.map-svg g[data-node="0"]').parentElement.children].map((c: any) => c.getBBox().width * c.getBBox().height));
+    expect(Math.min(...sizes)).toBe(sizes.at(-1)); // the files button is the item's smallest part
+
+    // Isolating: only the box and what it connects to, then "Show all"; Shift+click isolates too.
+    const iso = isolate(base, new Set([server.id]));
+    await f.click(`svg.map-svg [data-isolate="${indexOf(server.id)}"]`);
+    expect((await seen()).boxes).toBe(iso.nodes.length);
+    expect(await f.isVisible(".map-iso")).toBe(true);
+    expect(await f.textContent(".map-iso-text")).toContain(server.label);
+    expect(await f.evaluate(() => [...(globalThis as any).document.querySelectorAll(".map-tier-note")].some((t: any) => t.textContent.includes("none connected")))).toBe(true);
+    await f.click('.map-tool:text("Show all")');
+    expect((await seen()).boxes).toBe(base.nodes.length);
+    expect(await f.isHidden(".map-iso")).toBe(true);
+    await f.click(`svg.map-svg g[data-node="${indexOf(server.id)}"]`, { modifiers: ["Shift"] });
+    expect((await seen()).boxes).toBe(iso.nodes.length);
+    await f.click('.map-tool:text("Show all")');
+
+    // The keys: Enter opens and closes, I isolates, Escape shows all, Tab reaches the box's two buttons.
+    await f.focus(`svg.map-svg g[data-node="${indexOf(shared.id)}"]`);
+    await f.press(`svg.map-svg g[data-node="${indexOf(shared.id)}"]`, "Enter");
+    expect((await seen()).open).toEqual([shared.label]);
+    expect(await f.evaluate(() => (globalThis as any).document.activeElement.getAttribute("aria-expanded"))).toBe("true"); // focus follows the box
+    await h.page.keyboard.press("Enter");
+    expect((await seen()).open).toEqual([]);
+    await h.page.keyboard.press("i");
+    expect((await seen()).boxes).toBe(isolate(base, new Set([shared.id])).nodes.length);
+    await h.page.keyboard.press("Escape");
+    expect((await seen()).boxes).toBe(base.nodes.length);
+    await f.focus(`svg.map-svg g[data-node="${indexOf(server.id)}"]`);
+    await h.page.keyboard.press("Tab");
+    expect(await f.evaluate(() => (globalThis as any).document.activeElement.getAttribute("data-isolate"))).toBe(String(indexOf(server.id)));
+    await h.page.keyboard.press("Tab");
+    expect(await f.evaluate(() => (globalThis as any).document.activeElement.getAttribute("data-files"))).toBe(String(indexOf(server.id)));
+    await h.page.keyboard.press("Enter");
+    expect(await panel()).toBe("page");
+    await f.click('[data-panel="page"] .back');
+
+    // Full screen (the frame may not use the Fullscreen API: the map takes the frame's whole window), Escape leaves.
+    await f.click('.map-tool:text("Full screen")');
+    const box = () => f.evaluate(() => {
+      const r = (globalThis as any).document.querySelector(".map-card").getBoundingClientRect();
+      return { full: (globalThis as any).document.querySelector(".map-card").classList.contains("map-full"), w: r.width, h: r.height, x: r.x, y: r.y, ww: (globalThis as any).innerWidth, wh: (globalThis as any).innerHeight };
+    });
+    const full = await box();
+    expect(full).toMatchObject({ full: true, x: 0, y: 0, w: full.ww, h: full.wh });
+    const before = await f.getAttribute("svg.map-svg", "viewBox");
+    await f.dispatchEvent("svg.map-svg", "wheel", { deltaY: -100, clientX: 400, clientY: 400 });
+    expect(await f.getAttribute("svg.map-svg", "viewBox")).not.toBe(before); // in full screen the wheel zooms
+    await f.click('.map-tool:text("Fit")');
+    await f.click("svg.map-svg .map-tier");
+    await h.page.keyboard.press("Escape");
+    expect((await box()).full).toBe(false);
+
+    // Search on the map shows the thing there: its folder opens and the file is marked.
+    const file = base.nodes.find((n) => n.id === "browser:lib")!.files![0]!;
+    await f.fill(".search-input", file);
+    await f.click(".search-result");
+    expect(await panel()).toBe("map");
+    expect(await f.evaluate(() => (globalThis as any).document.querySelector("svg.map-svg .map-found title").textContent)).toBe(file);
+
+    expect(h.console).toEqual([]);
+    onlyTheViewer(from);
+    await h.page.close();
+  });
+
+  it("moves nothing under reduced motion", async () => {
+    const h: Host = await b.host();
+    await h.page.emulateMedia({ reducedMotion: "reduce" });
+    const s = readSnapshot("fixture-03-next-boundaries/commit/snapshot.json");
+    await h.show({ kind: "report", snapshot: s, previous: null, tab: "map" });
+    await waitFor(h, "shown");
+    const f = await h.frame();
+    await f.click(`svg.map-svg g[data-node="${buildMap(s).nodes.findIndex((n) => n.id === "shared:lib")}"]`);
+    expect(await f.evaluate(() => (globalThis as any).document.querySelectorAll("svg.map-svg .map-node-inside").length)).toBeGreaterThan(0);
+    expect(await f.evaluate(() => (globalThis as any).document.querySelectorAll("svg.map-svg [transform], svg.map-svg [opacity]").length)).toBe(0);
     expect(h.console).toEqual([]);
     await h.page.close();
   });

@@ -156,7 +156,9 @@ The owner asked for:
   snapshot already holds every file's line count, so nothing is scanned again. A comparison applies the same value to
   both sides.
 - **A map you can work with.** Click a box to open what's behind it: its files, tables and calls. Pan and zoom. Hover
-  to light up one box's lines. Dragging boxes comes second, with a "tidy up" button to put them back.
+  to light up one box's lines. Dragging boxes comes second, with a "tidy up" button to put them back. (Changed by the
+  owner, 2026-12-17: a click opens the box out in place on the map, a small button on the box opens its page, boxes
+  can be isolated, and the map has a full-screen mode; as built in `docs/architecture.md` §7.)
 - **Collapsible sections**, and a choice between one long page and tabs.
 
 Proposed answer on the layout: **tabs** (Overview, Map, Supabase, Code, Files), each with its own address, so a link

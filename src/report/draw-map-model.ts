@@ -24,11 +24,29 @@ export const EDGE_WORD: Record<EdgeKind, [string, string]> = {
   invokes: ["function call", "function calls"],
 };
 
-/** A box. `files` are the application files drawn in it (the viewer opens them on a click); none for Supabase's. */
-export type Node = { id: string; tier: TierKey; label: string; detail: string; title: string; weight: number; files?: string[] };
+/**
+ * A box. `files` are the application files drawn in it (the viewer opens them on a click); none for Supabase's.
+ * The viewer's map can open a box out into its contents (MapView): the box is then `open`, and each of its files (or
+ * RPC functions) is a box of its own whose `group` is the open box's id; a file's box has its `path`.
+ */
+export type Node = {
+  id: string; tier: TierKey; label: string; detail: string; title: string; weight: number; files?: string[];
+  group?: string; open?: boolean; path?: string;
+};
 export type Edge = { from: string; to: string; kind: EdgeKind; count: number };
 
 const MAX_PER_TIER = 9;
+/** Between an open box's id and what it holds, in the id of a box inside it. */
+export const INSIDE = "\u0001";
+/** The id of the box that gathers what doesn't fit in an open box (MapView's limit). */
+export const moreInside = (group: string) => `${group}${INSIDE}(more)`;
+
+/**
+ * What the viewer's map shows beyond the command line's (docs/architecture.md §7): the boxes opened out into their
+ * contents, each to at most its number of boxes (the rest gathered in one), and the tiers shown whole, not folded.
+ * Without it the map is the command line's, unchanged.
+ */
+export type MapView = { expand?: ReadonlyMap<string, number>; unfold?: ReadonlySet<TierKey> };
 
 /** The workspace a path is in: the deepest of `workspaces` (folders holding a package.json) above it, or null. */
 function workspaceOf(path: string, workspaces: ReadonlySet<string>): string | null {
@@ -76,9 +94,14 @@ function workspacesOf(s: Snapshot): Set<string> {
   return new Set(s.inventory.filter((f) => f.category === "config" && f.path.endsWith("/package.json")).map((f) => f.path.slice(0, -"/package.json".length)));
 }
 
-export type MapModel = { nodes: Node[]; edges: Edge[]; offMap: number };
+/**
+ * `isolated`: the viewer shows only some boxes and what they connect to, so an empty tier may have boxes elsewhere.
+ * `detail`: the viewer's own lines of the boxes inside open boxes, which `edges` draws bundled from the open box.
+ */
+export type MapModel = { nodes: Node[]; edges: Edge[]; offMap: number; isolated?: boolean; detail?: Edge[] };
 
-export function buildMap(s: Snapshot): MapModel {
+export function buildMap(s: Snapshot, view: MapView = {}): MapModel {
+  const expand = view.expand ?? new Map<string, number>();
   const nodeOfFile = new Map<string, string>();
   const nodes = new Map<string, Node>();
   let offMap = 0;
@@ -97,6 +120,12 @@ export function buildMap(s: Snapshot): MapModel {
     (n.files ??= []).push(f.path);
     nodes.set(id, n);
     nodeOfFile.set(f.path, id);
+    if (expand.has(id)) {
+      n.open = true;
+      const child = `${id}${INSIDE}${f.path}`;
+      nodes.set(child, { id: child, tier, label: f.path.startsWith(`${folder}/`) ? f.path.slice(folder.length + 1) : f.path, detail: plural(f.lines, "line"), title: f.path, weight: 0, files: [f.path], group: id, path: f.path });
+      nodeOfFile.set(f.path, child);
+    }
   }
   const facts = new Map(s.facts.map((f) => [f.id, f]));
   const rpcNode = () => {
@@ -123,8 +152,14 @@ export function buildMap(s: Snapshot): MapModel {
         if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: fact.data.name, detail: "Storage bucket", title: `Storage bucket ${fact.data.name}`, weight: 0, files: [] });
         return id;
       }
-      case "supabase.rpc":
-        return rpcNode();
+      case "supabase.rpc": {
+        const rpc = rpcNode();
+        if (!expand.has(rpc)) return rpc;
+        nodes.get(rpc)!.open = true;
+        const id = `${rpc}${INSIDE}${fact.id}`;
+        if (!nodes.has(id)) nodes.set(id, { id, tier: "supabase", label: fact.data.name, detail: "", title: `Database function ${fact.data.name}, called with .rpc()`, weight: 0, files: [], group: rpc });
+        return id;
+      }
       case "supabase.edge-function": {
         const id = `edge:${folderOf(`${fact.data.path}/index.ts`)}`;
         if (!nodes.has(id)) nodes.set(id, { id, tier: "edge", label: shortName(folderOf(`${fact.data.path}/index.ts`)), detail: "", title: folderOf(`${fact.data.path}/index.ts`), weight: 0, files: [] });
@@ -135,6 +170,7 @@ export function buildMap(s: Snapshot): MapModel {
     }
   };
   const edges = new Map<string, Edge>();
+  const callsTo = new Map<string, number>(); // call sites of each RPC function, when the RPC box is open
   for (const r of s.relationships) {
     if (r.from.type !== "file") continue;
     const from = nodeOfFile.get(r.from.path);
@@ -150,7 +186,8 @@ export function buildMap(s: Snapshot): MapModel {
       to = fact ? nodeOfFact(fact) : null;
     }
     if (!to || to === from) continue;
-    if (to === "supabase:rpc") rpcCalls += r.evidence.length;
+    if (to === "supabase:rpc" || nodes.get(to)!.group === "supabase:rpc") rpcCalls += r.evidence.length;
+    if (nodes.get(to)!.group === "supabase:rpc") callsTo.set(to, (callsTo.get(to) ?? 0) + r.evidence.length);
     const kind: EdgeKind = r.kind === "imports" ? "imports" : r.kind === "invokes-function" ? "invokes" : "data";
     if (nodes.get(to)!.tier === nodes.get(from)!.tier) continue; // inside one tier: not drawn (spec §7)
     const key = `${from}\u0000${to}\u0000${kind}`;
@@ -158,10 +195,11 @@ export function buildMap(s: Snapshot): MapModel {
     e.count++;
     edges.set(key, e);
     nodes.get(to)!.weight += nodes.get(to)!.tier === "supabase" ? 1 : 0;
+    for (const end of [from, to]) if (nodes.get(end)!.path !== undefined) nodes.get(end)!.weight++; // a file's: its arrows
   }
   for (const n of nodes.values()) {
-    if (n.tier === "supabase") continue;
-    n.detail = plural(n.weight, "file");
+    if (n.group !== undefined) n.detail = n.path === undefined ? plural(callsTo.get(n.id) ?? 0, "call") : n.detail;
+    else if (n.tier !== "supabase") n.detail = plural(n.weight, "file");
   }
   for (const n of nodes.values()) {
     if (n.id !== "supabase:rpc") continue;
@@ -171,22 +209,44 @@ export function buildMap(s: Snapshot): MapModel {
   // Two code boxes never share a label (apps/web/lib and apps/web/src/lib): keep src/, then show the whole path.
   for (const longer of [(n: Node) => shortName(n.title, workspaces, true), (n: Node) => n.title]) {
     const seen = new Map<string, Node[]>();
-    for (const n of nodes.values()) if (n.tier !== "supabase") seen.set(n.label, [...(seen.get(n.label) ?? []), n]);
+    for (const n of nodes.values()) if (n.tier !== "supabase" && n.group === undefined) seen.set(n.label, [...(seen.get(n.label) ?? []), n]);
     for (const same of seen.values()) if (same.length > 1) for (const n of same) n.label = longer(n);
   }
-  return fold({ nodes: [...nodes.values()], edges: [...edges.values()], offMap });
+  return fold({ nodes: [...nodes.values()], edges: [...edges.values()], offMap }, view);
 }
 
-/** Keeps the busiest folders of each tier and folds the rest into one "more" node, so the map stays readable. */
-function fold(m: MapModel): MapModel {
+/**
+ * Keeps the busiest folders of each tier and folds the rest into one "more" node, so the map stays readable; a tier
+ * the view unfolds keeps them all. An open box is never folded away; what it holds follows it, at most its view's
+ * limit of boxes, the busiest, the rest gathered in one "more" box inside it.
+ */
+function fold(m: MapModel, view: MapView): MapModel {
   const keep = new Map<string, string>();
   const out: Node[] = [];
+  const byLabel = (a: Node, b: Node) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
+  const busiest = (a: Node, b: Node) => b.weight - a.weight || (a.label < b.label ? -1 : 1);
+  const inside = (n: Node): Node[] => {
+    const all = m.nodes.filter((c) => c.group === n.id).sort(busiest);
+    const limit = Math.max(2, view.expand?.get(n.id) ?? Infinity);
+    const shown = all.length > limit ? all.slice(0, limit - 1) : all;
+    for (const c of shown) keep.set(c.id, c.id);
+    const rest = all.slice(shown.length);
+    const more: Node[] = [];
+    if (rest.length) {
+      const id = moreInside(n.id);
+      for (const c of rest) keep.set(c.id, id);
+      const what = n.tier === "supabase" ? "function" : "file";
+      more.push({ id, tier: n.tier, label: plural(rest.length, `more ${what}`, `more ${what}s`), detail: "", title: rest.map((c) => c.label).join(", "), weight: 0, files: rest.flatMap((c) => c.files ?? []).sort(), group: n.id });
+    }
+    return [...shown.sort(byLabel), ...more];
+  };
   for (const t of TIERS) {
-    const tier = m.nodes.filter((n) => n.tier === t.key).sort((a, b) => b.weight - a.weight || (a.label < b.label ? -1 : 1));
-    const shown = tier.length > MAX_PER_TIER ? tier.slice(0, MAX_PER_TIER - 1) : tier;
+    const tier = m.nodes.filter((n) => n.tier === t.key && n.group === undefined).sort(busiest);
+    const whole = view.unfold?.has(t.key) || tier.length <= MAX_PER_TIER;
+    const shown = whole ? tier : [...tier.slice(0, MAX_PER_TIER - 1), ...tier.slice(MAX_PER_TIER - 1).filter((n) => n.open)];
     for (const n of shown) keep.set(n.id, n.id);
-    out.push(...shown.sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0)));
-    const rest = tier.slice(shown.length);
+    const rest = tier.filter((n) => !keep.has(n.id));
+    out.push(...[...shown].sort(byLabel).flatMap((n) => [n, ...inside(n)]));
     if (rest.length) {
       const id = `${t.key}:(more)`;
       for (const n of rest) keep.set(n.id, id);
@@ -205,4 +265,26 @@ function fold(m: MapModel): MapModel {
   }
   const order = (e: Edge) => `${e.from}\u0000${e.to}\u0000${e.kind}`;
   return { nodes: out, edges: [...edges.values()].sort((a, b) => (order(a) < order(b) ? -1 : 1)), offMap: m.offMap };
+}
+
+/**
+ * One line per target and kind from each open box, its count the sum of the lines of the boxes inside it; those
+ * lines are kept in `detail`, for the viewer to show one box's own when it is hovered. Unchanged (the same object)
+ * with no box open, as on the command line's map.
+ */
+export function bundle(m: MapModel): MapModel {
+  const group = new Map(m.nodes.filter((n) => n.group !== undefined).map((n) => [n.id, n.group!]));
+  if (group.size === 0 || m.detail) return m; // nothing open, or bundled already
+  const top = (id: string) => group.get(id) ?? id;
+  const edges = new Map<string, Edge>();
+  for (const e of m.edges) {
+    const from = top(e.from), to = top(e.to);
+    if (from === to) continue;
+    const key = `${from}\u0000${to}\u0000${e.kind}`;
+    const b = edges.get(key) ?? { from, to, kind: e.kind, count: 0 };
+    b.count += e.count;
+    edges.set(key, b);
+  }
+  const order = (e: Edge) => `${e.from}\u0000${e.to}\u0000${e.kind}`;
+  return { ...m, edges: [...edges.values()].sort((a, b) => (order(a) < order(b) ? -1 : 1)), detail: m.edges.filter((e) => group.has(e.from) || group.has(e.to)) };
 }

@@ -16,7 +16,8 @@ import { COMPARE_TABS, REPORT_TABS, Theme, checkSnapshot, tabOf, type FromViewer
 import { promptFor } from "./prompt.ts";
 import { NOTICES_PATH, SOURCE_URL } from "../../server/links.ts";
 import * as pages from "./pages.ts";
-import { wireMap } from "./map.ts";
+import { LiveMap } from "./map.ts";
+import { emptyState, type MapState } from "./map-view.ts";
 
 declare const __VIEWER_MAP__: MapGeometry;
 declare const __VIEWER_ORIGINS__: string[];
@@ -66,6 +67,8 @@ export class View {
   private index: pages.Index | null = null;
   private hits: ReturnType<typeof pages.searchIndex> = [];
   private model: MapModel | null = null;
+  private map: LiveMap | null = null;
+  private mapState: MapState = emptyState(); // kept while the same snapshot is shown, so the slider keeps the map as it was
   private status: Element | null = null;
   private pending = 0;
 
@@ -93,6 +96,7 @@ export class View {
     // until it moves, so each snapshot shows the findings it was made with (audit P6-1, P6-10).
     this.threshold = thresholdOf(msg.kind === "report" ? snaps[0]! : snaps[1]!);
     this.moved = false;
+    this.mapState = emptyState();
     const tabs = this.tabs();
     this.tab = msg.tab && tabs.includes(msg.tab) ? msg.tab : tabOf(location.hash, tabs) ?? "overview";
     this.render();
@@ -177,7 +181,9 @@ export class View {
     this.status = null;
     this.fold(counts);
     const map = root().querySelector<HTMLElement>('[data-panel="map"]');
-    if (map) wireMap(map, (i) => this.open(`box:${i}`));
+    this.map = map && shown.kind === "report" ? LiveMap.wire(map, {
+      s: shown.s, g: __VIEWER_MAP__, state: this.mapState, saved: (st) => (this.mapState = st), page: (m, i) => this.openBox(m, i),
+    }) : null;
     this.wireSlider();
     this.wireSearch();
     this.showTheme();
@@ -335,11 +341,30 @@ export class View {
     if (!x) return;
     const i = Number(at);
     const fact = x.s.facts[i];
+    // On the map, search shows the thing on the map rather than leaving it (its page is a button on its box).
+    const onMap = this.map && root().querySelector<HTMLElement>('[data-panel="map"]')?.hidden === false;
+    if (onMap && (kind === "file" || kind === "table" || kind === "function")) {
+      const path = kind === "file" ? x.s.inventory[i]?.path : undefined;
+      if (path !== undefined ? this.map!.reveal({ file: path }) : fact && this.map!.reveal({ fact: fact.id })) return;
+    }
     let page: Html | null = null;
     if (kind === "file" && i < x.s.inventory.length) page = pages.filePage(x, i);
     if (kind === "table" && fact?.kind === "supabase.table") page = pages.tablePage(x, i);
     if (kind === "function" && fact?.kind === "supabase.edge-function") page = pages.functionPage(x, i);
     if (kind === "box" && this.model && i < this.model.nodes.length) page = pages.boxPage(x, this.model, i);
+    this.showPage(page);
+  }
+
+  /** A box of the map as it is drawn now: a file's own page, or the box's page (its files, tables and calls). */
+  private openBox(m: MapModel, i: number): void {
+    const n = m.nodes[i], x = this.index;
+    if (!n || !x) return;
+    const file = n.path === undefined ? undefined : x.file.get(n.path);
+    if (file !== undefined) return this.open(`file:${file}`);
+    this.showPage(pages.boxPage(x, m, i));
+  }
+
+  private showPage(page: Html | null): void {
     const panel = root().querySelector<HTMLElement>('[data-panel="page"]');
     if (!page || !panel) return;
     panel.innerHTML = page.text;

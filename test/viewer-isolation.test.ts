@@ -234,11 +234,25 @@ describe.skipIf(skipBrowser("the viewer's isolation"))("the viewer's isolation i
     }
     await f.click('[data-tab="map"]');
     const boxes = await f.evaluate(() => (globalThis as any).document.querySelectorAll("svg.map-svg [data-node]").length);
+    // Each box opened out on the map (its hostile file names drawn as boxes), isolated, and its page opened.
     for (let i = 0; i < boxes; i++) {
       await f.click('[data-tab="map"]');
-      await f.click(`svg.map-svg [data-node="${i}"]`);
+      await f.click(`svg.map-svg g[data-node="${i}"]`);
+      expect(await inert()).toEqual({ pwned: [undefined, "framed"], tags: [], scripts: 2, attrs: [] });
+      await f.click(`svg.map-svg [data-isolate="${i}"]`);
+      expect(await inert()).toEqual({ pwned: [undefined, "framed"], tags: [], scripts: 2, attrs: [] });
+      expect(await f.textContent(".map-iso-text")).toContain("Isolated: ");
+      await f.click('.map-tool:text("Show all")');
+      await f.click(`svg.map-svg [data-files="${i}"]`);
       expect(await inert()).toEqual({ pwned: [undefined, "framed"], tags: [], scripts: 2, attrs: [] });
     }
+    await f.click('[data-tab="map"]');
+    expect(await f.evaluate(() => (globalThis as any).document.querySelectorAll("svg.map-svg .map-node-inside").length)).toBeGreaterThan(0);
+    const named = await f.evaluate(() => [...(globalThis as any).document.querySelectorAll("svg.map-svg [aria-label]")].map((e: any) => e.getAttribute("aria-label")).join("\n"));
+    expect(named).toContain("<img src=x"); // the hostile names are there, as text
+    await f.click('.map-tool:text("Full screen")');
+    expect(await inert()).toEqual({ pwned: [undefined, "framed"], tags: [], scripts: 2, attrs: [] });
+    await h.page.keyboard.press("Escape");
     await f.click('[data-tab="overview"]');
     await f.fill(".search-input", "<img");
     expect(await f.evaluate(() => (globalThis as any).document.querySelectorAll(".search-result").length)).toBeGreaterThan(2);
