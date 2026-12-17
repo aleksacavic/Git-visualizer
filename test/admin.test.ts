@@ -491,18 +491,21 @@ describe("seats (§9, §10)", () => {
       ["a count that isn't the page's length", (b, page) => (page === 2 ? { ...b, result_info: { ...(b as Page).result_info, count: 99 } } : b)],
       ["total_pages that disagrees with the total and the page size", (b) => ({ ...b, result_info: { ...(b as Page).result_info, total_pages: 3 } })],
     ];
-    const seen: [string, number, number][] = [];
+    const seen: [string, number, unknown, number][] = [];
     for (const [name, answer] of round2) {
       const s = await setup({ ACCOUNT_SEATS: "500" }, 120);
       first = null;
       s.cf.usersAnswer = answer;
-      seen.push([name, (await s.add(A)).status, s.grants().length]);
+      const r = await s.add(A);
+      seen.push([name, r.status, await r.json(), s.grants().length]);
     }
-    expect(seen).toEqual(round2.map(([name]) => [name, 503, 0]));
+    expect(seen).toEqual(round2.map(([name]) => [name, 503, { error: "seats_unknown" }, 0]));
     // A single page needs its details too.
     const s = await setup();
     s.cf.usersAnswer = (b) => ({ ...b, result_info: undefined });
-    expect((await s.add(A)).status).toBe(503);
+    const single = await s.add(A);
+    expect(single.status).toBe(503);
+    expect(await single.json()).toEqual({ error: "seats_unknown" });
     // And the complete answer passes.
     const ok = await setup({ ACCOUNT_SEATS: "500" }, 250); // three pages, every user once, with its own id
     const ids: unknown[] = [];
