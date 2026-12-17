@@ -5,6 +5,10 @@
 
 .viewer-notice { max-width: var(--page-max-width); margin: var(--space-12) auto; padding: 0 var(--gutter); font: var(--type-reading); color: var(--text-quiet); }
 
+/* The source and the notices, as text under the report's footer (a sandboxed frame can't follow a link). */
+#viewer .footer { padding-bottom: var(--space-2); }
+.viewer-source { max-width: var(--page-max-width); margin: 0 auto; padding: 0 var(--gutter) var(--space-12); font: var(--type-caption); color: var(--text-quiet); }
+
 /* The bar: title, tabs, search, theme. It wraps instead of hiding the tabs. */
 /* Inside the app, which hands its theme over, the app's own bar already shows the logo and the theme switch. */
 [data-embedded] .viewer-bar .monogram, [data-embedded] .viewer-bar .segmented { display: none; }

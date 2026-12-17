@@ -3,7 +3,7 @@
 // origin with its _headers rules applied, its `/api/admin/*` answered by the real middleware (fake D1, fake Access
 // token, mocked Cloudflare API). Stored values that look like markup are shown as text, nothing runs, no CSP violation,
 // nothing leaves the site; approving and removing from the page go through the owner's write checks. Offline. The
-// browser part is skipped where Playwright and its Chromium can't be found.
+// browser part fails without Chromium unless UNDERGIT_SKIP_BROWSER=1 (helpers/chromium.ts).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import { FakeD1 } from "./helpers/fake-d1.ts";
 import { AUD, FakeJwks, TEAM, claimsFor, makeKey, sign } from "./helpers/fake-access.ts";
 import { StaticSite, SITE } from "./helpers/static-site.ts";
 import { tempDir } from "./helpers/repo.ts";
-import { chromium, type Browser } from "./helpers/viewer-browser.ts";
+import { chromium, skipBrowser, type Browser } from "./helpers/viewer-browser.ts";
 
 declare const document: any, window: any;
 
@@ -52,10 +52,10 @@ describe("the portal's files", () => {
   });
 });
 
-describe.skipIf(!chromium)("the portal in Chromium", () => {
+describe.skipIf(skipBrowser("the owner portal"))("the portal in Chromium", () => {
   let browser: Browser;
   beforeAll(async () => {
-    browser = await chromium!.launch();
+    browser = await chromium.launch();
   }, 60_000);
   afterAll(() => browser?.close());
 

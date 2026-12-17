@@ -7,7 +7,7 @@
 // (gather.ts: scope, path rules, rank, caps). Files come one by one from the blob route, 6 at a time: the archive
 // doesn't work from a browser (step A0), so it is not used. The result matches the command line's commit snapshot
 // byte for byte, apart from `source.repoName` and `source.scannedAt`, and `repoId` past the identity budget (AR-4).
-import { analyse, DEFAULTS, type ScanConfig, type SourceInputs } from "../../core/analyse/analyse.ts";
+import { analyse, DEFAULTS, scopeFound, type ScanConfig, type SourceInputs } from "../../core/analyse/analyse.ts";
 import { blobId } from "../../core/analyse/content.ts";
 import { categoryOf } from "../../core/analyse/classify.ts";
 import {
@@ -21,6 +21,7 @@ import { Client, REAL_CLOCK, type Clock, type FetchLike, type Rate } from "./git
 import { GitHubError, limitError } from "./github/errors.ts";
 import { History, resolveCommit, type HistoryCache } from "./github/history.ts";
 import { blobAnswerCap, LIMITS, type Limits } from "./github/limits.ts";
+import { validRepoName } from "./github/names.ts";
 import { isObject, readTree } from "./github/tree.ts";
 
 export { ERROR_KINDS, GitHubError, type ErrorKind } from "./github/errors.ts";
@@ -61,6 +62,8 @@ export type GitHubMeta = {
   /** GitHub's numeric id, for grouping saved scans; never the snapshot's repoId. */
   githubRepoId: number;
   commitSha: string;
+  /** The commit's committer date (ISO, UTC), which orders saved scans; null when GitHub gave none. */
+  commitDate: string | null;
   /** Why `repoId` is null: the first-parent walk passed its fixed budget. */
   repoIdReason: "history-too-long" | null;
   requests: number;
@@ -79,8 +82,6 @@ export type GitHubGathered = {
   check: () => void;
 };
 
-const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
-const REPO = /^[A-Za-z0-9._-]{1,100}$/;
 const MAX_ROUNDS = 16;
 
 /** Scans one commit of a GitHub repository: the snapshot, and the metadata the browser keeps beside it. */
@@ -108,7 +109,7 @@ export async function scanGitHub(opts: GitHubScanOptions): Promise<{ snapshot: S
 export async function gatherGitHub(opts: GitHubScanOptions): Promise<GitHubGathered> {
   const limits: Limits = { ...LIMITS, ...opts.limits };
   const config: ScanConfig = { ...DEFAULTS, ...opts.config };
-  if (!OWNER.test(opts.owner) || !REPO.test(opts.repo) || opts.repo === "." || opts.repo === "..")
+  if (!validRepoName(opts.owner, opts.repo))
     throw new GitHubError("input", "That isn't a GitHub repository's owner and name.");
   if (opts.ref !== undefined && !validRef(opts.ref)) throw new GitHubError("input", "That isn't a branch, tag or commit name.");
   let scope: string;
@@ -152,7 +153,8 @@ export async function gatherGitHub(opts: GitHubScanOptions): Promise<GitHubGathe
   const limited = limit(blobs, gather, skipped);
   const toRead = withinBudget(limited, gather);
   const gathered: Gathered = { files: [], skipped, dirty: false, outside: { paths: new Set(outsideBlobs.keys()), symlinks: outsideLinks, read: () => null } };
-  if (!checkScopeOk(gathered, limited, scope)) throw new GitHubError("scope", "The scope isn't a folder of this commit.");
+  // The core's own rule, before any file is fetched: a scoped scan must find something under its scope.
+  if (!scopeFound({ files: limited, skipped }, scope)) throw new GitHubError("scope", "The scope isn't a folder of this commit.");
 
   // The read plan: each blob once, then the outside files the analysis is known to read (the manifests and configs
   // above the scope, the migrations); any others it asks for are fetched when it does.
@@ -249,17 +251,13 @@ export async function gatherGitHub(opts: GitHubScanOptions): Promise<GitHubGathe
       fullName: info["full_name"] as string,
       githubRepoId: info["id"] as number,
       commitSha,
+      commitDate: chosen.date,
       repoIdReason: repoId === null ? "history-too-long" : null,
       requests: client.requests,
       bytes: client.bytes,
       rate: { ...client.rate },
     }),
   };
-}
-
-/** The core's checkScope rule, before any file is fetched: a scoped scan must find something under its scope. */
-function checkScopeOk(g: Gathered, listed: { path: string }[], scope: string): boolean {
-  return scope === "." || listed.length > 0 || g.skipped.some((s) => s.path.startsWith(scope + "/"));
 }
 
 /** Outside files the analysis reads: manifests and configs in the folders above the scope, and the migrations. */

@@ -2,9 +2,8 @@
 // by Vite, runs under the planned CSPs (the app page's, and the worker's own `connect-src https://api.github.com`) and
 // fetches with the browser's own fetch. Requests to api.github.com are answered by the fake GitHub through Playwright's
 // routing, with GitHub's CORS headers; anything else is refused and counted, so the check is offline. The snapshots
-// match the command line's, apart from repoName. Skipped where Playwright and its Chromium can't be found.
+// match the command line's, apart from repoName. Fails without Chromium unless UNDERGIT_SKIP_BROWSER=1 (helpers/chromium.ts).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { rmSync } from "node:fs";
 import { scan } from "../src/node/scan.ts";
@@ -13,21 +12,15 @@ import { buildCoreBundle, type CoreBundle } from "./helpers/core-bundle.ts";
 import { GITHUB_EXPOSES, PAGE_CSP, WORKER_CSP } from "./helpers/csp.ts";
 import { FakeGitHub } from "./helpers/fake-github.ts";
 import { FIXTURES, makeRepo, readTree, tempDir, type Repo } from "./helpers/repo.ts";
+import { chromium, skipBrowser, type Browser } from "./helpers/chromium.ts";
 
 declare const Worker: any;
-type Browser = { newContext(o?: object): Promise<any>; close(): Promise<void> };
-let chromium: { launch(): Promise<Browser> } | undefined;
-try {
-  chromium = createRequire(import.meta.url)("playwright").chromium;
-} catch {
-  chromium = undefined;
-}
 
 const ORIGIN = "http://undergit.test";
 const NOW = "2026-12-16T12:00:00.000Z";
 type Reply = { json?: string; meta?: { requests: number; repoIdReason: string | null }; error?: { kind: string; message: string; stack: string } };
 
-describe.skipIf(!chromium)("the GitHub source in a Chromium worker, under the planned CSP", () => {
+describe.skipIf(skipBrowser("the GitHub source in a Chromium worker"))("the GitHub source in a Chromium worker, under the planned CSP", () => {
   let browser: Browser;
   let bundle: CoreBundle;
   let repo: Repo;
@@ -44,7 +37,7 @@ describe.skipIf(!chromium)("the GitHub source in a Chromium worker, under the pl
     repo = makeRepo(readTree(join(FIXTURES, "02-vite-supabase", "files")));
     sha = repo.commit("02");
     fake = new FakeGitHub(repo.dir, { name: "repo" });
-    browser = await chromium!.launch();
+    browser = await chromium.launch();
     const context = await browser.newContext();
     const served: Record<string, [string, string, string]> = {
       "/": ["text/html", PAGE_CSP, "<!DOCTYPE html><meta charset=utf-8><title>scan</title>"],

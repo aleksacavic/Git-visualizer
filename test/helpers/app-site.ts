@@ -10,9 +10,9 @@ import { GITHUB_EXPOSES } from "./csp.ts";
 import { FakeGitHub, type FakeOptions, type FakeRequest } from "./fake-github.ts";
 import { StaticSite, SITE } from "./static-site.ts";
 import { tempDir } from "./repo.ts";
-import { chromium, type Browser } from "./viewer-browser.ts";
+import { chromium, skipBrowser, type Browser } from "./chromium.ts";
 
-export { chromium, SITE };
+export { chromium, skipBrowser, SITE };
 
 export const EMAIL = "owner@example.com";
 
@@ -36,7 +36,7 @@ export class AppSite {
     this.fake = new FakeGitHub(repoDir, { owner: "acme", name: "shop", id: 777, ...o, intercept: (req, n) => this.inject?.(req, n) });
     this.site = new StaticSite(this.dist);
     this.site.dynamic = (url, req) => this.answerApi(url, req);
-    this.browser = await chromium!.launch();
+    this.browser = await chromium.launch();
   }
 
   async stop(): Promise<void> {

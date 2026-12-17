@@ -12,7 +12,8 @@ import { isObject } from "./tree.ts";
 
 const OID = /^[0-9a-f]{40}$/;
 
-export type CommitRow = { sha: string; tree: string; parents: string[] };
+/** A commit from the history list: its tree, parents and committer date (ISO, UTC; null when GitHub gives none). */
+export type CommitRow = { sha: string; tree: string; parents: string[]; date: string | null };
 
 /** Pages of history kept in memory for the length of a page's work, by repository, starting commit and page. */
 export type HistoryCache = Map<string, CommitRow[]>;
@@ -102,6 +103,14 @@ function parsePage(j: unknown): CommitRow[] {
       if (!isObject(p) || typeof p["sha"] !== "string" || !OID.test(p["sha"])) throw unexpected();
       return p["sha"];
     });
-    return { sha: c["sha"], tree: tree["sha"], parents };
+    return { sha: c["sha"], tree: tree["sha"], parents, date: committerDate(c["commit"]["committer"]) };
   });
+}
+
+/** The committer's date as an ISO time in UTC, or null when it is missing or not a date GitHub writes. */
+function committerDate(committer: unknown): string | null {
+  const d = isObject(committer) ? committer["date"] : undefined;
+  if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/.test(d)) return null;
+  const t = Date.parse(d);
+  return Number.isNaN(t) ? null : new Date(t).toISOString();
 }

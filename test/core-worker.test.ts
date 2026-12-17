@@ -2,9 +2,8 @@
 // gathered input inside a Web Worker in Chromium and gives the command line's snapshot byte for byte, and its
 // renderers give the command line's pages. The page and the worker are served from memory by Playwright's routing;
 // any other request is refused and counted, so the check is offline. Also: the TypeScript parser is the same version
-// in Node and in the bundle. Skipped where Playwright and its Chromium can't be found, as test/browser.test.ts is.
+// in Node and in the bundle. Fails without Chromium unless UNDERGIT_SKIP_BROWSER=1 (helpers/chromium.ts).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { rmSync } from "node:fs";
 import { gatherScan, scan, type ScanOptions } from "../src/node/scan.ts";
@@ -15,16 +14,10 @@ import { compareSnapshots } from "../src/core/compare/compare.ts";
 import { ts } from "../src/core/ts.ts";
 import { buildCoreBundle, type CoreBundle } from "./helpers/core-bundle.ts";
 import { FIXTURES, makeRepo, readTree, tempDir, type Repo } from "./helpers/repo.ts";
+import { chromium, skipBrowser, type Browser } from "./helpers/chromium.ts";
 
 // Code passed to page.evaluate runs in the browser; the project is typed for Node, without the DOM library.
 declare const Worker: any;
-type Browser = { newContext(o?: object): Promise<any>; close(): Promise<void> };
-let chromium: { launch(): Promise<Browser> } | undefined;
-try {
-  chromium = createRequire(import.meta.url)("playwright").chromium;
-} catch {
-  chromium = undefined;
-}
 
 const ORIGIN = "http://undergit.test";
 const NOW = new Date("2026-12-16T12:00:00.000Z");
@@ -87,7 +80,7 @@ self.onmessage = (e) => {
 };
 `;
 
-describe.skipIf(!chromium)("the core in a Chromium worker", () => {
+describe.skipIf(skipBrowser("the core in a Chromium worker"))("the core in a Chromium worker", () => {
   let browser: Browser;
   let bundle: CoreBundle;
   let reply: { tsVersion: string; globals: string[]; results: { name: string; json?: string; report?: string; error?: string }[]; compare?: { json: string; html: string } };
@@ -110,7 +103,7 @@ describe.skipIf(!chromium)("the core in a Chromium worker", () => {
     cases.push(caseOf("07-two-versions v1", { dir: two.dir, commit: two.commit("v1") }));
     cases.push(caseOf("07-two-versions v2", { dir: two.dir, commit: two.replaceAndCommit(readTree(join(FIXTURES, "07-two-versions", "v2")), "v2") }));
 
-    browser = await chromium!.launch();
+    browser = await chromium.launch();
     const context = await browser.newContext();
     const served: Record<string, string> = { "/": "<!DOCTYPE html><title>core</title>", "/core.js": bundle.code, "/worker.js": WORKER };
     await context.route("**/*", (route: any) => {

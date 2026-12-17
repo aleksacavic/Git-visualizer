@@ -27,6 +27,23 @@ npm run undergit -- open      # the newest report.html or compare.html, in your 
 Each scan writes `report.html` beside `snapshot.json`; each comparison writes `compare.html`. Both are single files
 that open from disk and fetch nothing.
 
+## Tests
+
+```bash
+npm ci
+npm test            # every suite, offline
+npm run typecheck
+```
+
+Nine suites drive the built website in Chromium (the viewer's isolation, the app, the token's storage, the CSPs,
+hostile snapshots). They use Playwright and its Chromium, which are not dependencies of UnderGit: install them where
+the tests run (for example `npm install -g playwright@<version> && npx playwright install chromium`, with the global
+folder on `NODE_PATH`). Without Chromium those suites **fail**, saying why. To run everything else on a machine
+without a browser, set `UNDERGIT_SKIP_BROWSER=1`: the browser suites are then skipped, each printing a warning line
+that names it, and the run proves nothing about them.
+
 ## Licence
 
-UnderGit is free software under the GNU Affero General Public License, version 3 only (`LICENSE`).
+UnderGit is free software under the GNU Affero General Public License, version 3 only (`LICENSE`). The website's
+files include third-party code and fonts under their own licences: `THIRD-PARTY-NOTICES.txt` (served at
+`/third-party-notices.txt`).

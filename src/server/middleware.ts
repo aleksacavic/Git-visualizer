@@ -14,7 +14,8 @@
 // A refusal never carries application content.
 import { admin } from "./admin.ts";
 import { json, htmlPage, me, requestAccess, usage } from "./api.ts";
-import { allowedHosts, canonicalEmail, type Env } from "./env.ts";
+import { allowedHosts, type Env } from "./env.ts";
+import { canonicalEmail } from "./email.ts";
 import { BASE_HEADERS, NONE_CSP, SITE_CSP, gatedArea, headersFor, type Rule } from "./headers.ts";
 import { AccessKeys, verifyAccessJwt } from "./jwt.ts";
 import { NOT_APPROVED_PAGE } from "./pages.ts";

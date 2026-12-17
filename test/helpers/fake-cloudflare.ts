@@ -8,15 +8,17 @@ export const APP = "aaaaaaaa-1111-2222-3333-444444444444";
 export const POLICY = "bbbbbbbb-1111-2222-3333-444444444444";
 export const PAGES_SCRIPT = "pages-worker--undergit-test-production";
 
-export type Part = "policy-read" | "policy-write" | "users" | "graphql" | "log";
+export type Part = "policy-read" | "policy-write" | "policies" | "users" | "graphql" | "log";
 
 export class FakeCloudflare {
   /** The policy's include list as Access holds it now. */
   list: string[];
   /** Entries in the policy that aren't one email (a group, everyone). */
   foreign: unknown[] = [];
+  /** Policies on the UnderGit application besides "UnderGit members" (added by hand in the dashboard). */
+  otherPolicies: { id: string; name: string }[] = [];
   /** The account's Access users: who has signed in to any of its applications, and whether they hold a seat. */
-  users: { email: string; access_seat: boolean }[] = [];
+  users: { email: string; access_seat: boolean; gateway_seat?: boolean }[] = [];
   readonly failing = new Set<Part>();
   /** Every list written, in order. */
   readonly writes: string[][] = [];
@@ -58,11 +60,16 @@ export class FakeCloudflare {
         return ok({ id: POLICY });
       }
     }
+    if (method === "GET" && url.pathname === `${base}/access/apps/${APP}/policies`) {
+      if (this.failing.has("policies")) return fail(500);
+      const all = [{ id: POLICY, name: "UnderGit members", decision: "allow" }, ...this.otherPolicies.map((p) => ({ ...p, decision: "allow" }))];
+      return ok(all, { result_info: { page: 1, per_page: 50, count: all.length, total_count: all.length, total_pages: 1 } });
+    }
     if (method === "GET" && url.pathname === `${base}/access/users`) {
       if (this.failing.has("users")) return fail(403);
       const page = Number(url.searchParams.get("page") ?? "1");
       const per = Number(url.searchParams.get("per_page") ?? "25");
-      const slice = this.users.slice((page - 1) * per, page * per).map((u, i) => ({ id: `u${i}`, email: u.email, access_seat: u.access_seat, gateway_seat: false }));
+      const slice = this.users.slice((page - 1) * per, page * per).map((u, i) => ({ id: `u${i}`, email: u.email, access_seat: u.access_seat, gateway_seat: u.gateway_seat ?? false }));
       return ok(slice, { result_info: { page, per_page: per, count: slice.length, total_count: this.users.length, total_pages: Math.max(1, Math.ceil(this.users.length / per)) } });
     }
     if (method === "GET" && url.pathname === `${base}/access/logs/access_requests`) {
@@ -83,6 +90,11 @@ export class FakeCloudflare {
   private refuse(what: string): Response {
     this.refused.push(what);
     return Response.json({ success: false, errors: [{ code: 7003, message: "No route" }] }, { status: 404 });
+  }
+
+  /** Users who hold a seat through Gateway / WARP only (a device enrolled), never through Access (audit P6-3). */
+  gatewaySeat(...emails: string[]): void {
+    for (const email of emails) this.users.push({ email, access_seat: false, gateway_seat: true });
   }
 
   /** Users who hold a seat. */

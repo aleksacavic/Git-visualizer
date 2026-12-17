@@ -10,12 +10,20 @@ import { asHashed, inlineStylesheet, readAsset } from "../../node/assets.ts";
 import { mapGeometry } from "../../report/map.ts";
 import { html } from "../../report/html.ts";
 import { page } from "../../report/shell.ts";
+import { headerRule } from "../../server/headers.ts";
+import { bundledCode, KEEP_LEGAL } from "./legal.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const VIEWER = join(ROOT, "src", "web", "viewer");
 
+/**
+ * The hosts UnderGit owns (audit P6-8): only these are trusted as the site's origins. undergit.dev is not bought yet
+ * (D-17, architecture §14); whoever registered it could frame the viewer, so it is added here, and only here, once the
+ * owner has bought it.
+ */
+export const OWNED_HOSTS: readonly string[] = ["undergit.pages.dev"];
 /** The site's own origins (§9): the only parents the viewer says hello to, and the only ones that may frame it. */
-export const SITE_ORIGINS = ["https://undergit.pages.dev", "https://undergit.dev"] as const;
+export const SITE_ORIGINS: readonly string[] = OWNED_HOSTS.map((h) => `https://${h}`);
 /** The viewer's one address. Nothing else is served under it (§7 step 5). */
 export const VIEWER_PATH = "/viewer/";
 
@@ -29,6 +37,7 @@ export async function bundleViewer(): Promise<string> {
     logLevel: "error",
     define: { __VIEWER_ORIGINS__: JSON.stringify(SITE_ORIGINS), __VIEWER_MAP__: JSON.stringify(mapGeometry()) },
     build: {
+      ...KEEP_LEGAL,
       write: false,
       minify: true,
       target: "es2022",
@@ -36,10 +45,7 @@ export async function bundleViewer(): Promise<string> {
       lib: { entry: join(VIEWER, "main.ts"), formats: ["iife"], name: "undergitViewer", fileName: () => "viewer.js" },
     },
   });
-  const outputs = (Array.isArray(result) ? result : [result]) as { output: { type: string; code?: string }[] }[];
-  const chunks = outputs.flatMap((o) => o.output).filter((o) => o.type === "chunk");
-  if (chunks.length !== 1) throw new Error(`The viewer bundled into ${chunks.length} scripts, not one.`);
-  return chunks[0]!.code!;
+  return bundledCode(result, "The viewer");
 }
 
 const sha256 = (s: string) => `'sha256-${createHash("sha256").update(s, "utf8").digest("base64")}'`;
@@ -74,15 +80,7 @@ export function viewerPolicy(page: string): string {
 /** Pages' _headers for the viewer. Every response under /viewer/ is the sandboxed viewer, or nothing. */
 export function headersFile(csp: string): string {
   return `# Made by src/web/build/viewer.ts: the viewer's response headers (docs/architecture.md §7, §8, §9).
-${VIEWER_PATH}*
-  Content-Security-Policy: ${csp}
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=()
-  Strict-Transport-Security: max-age=31536000
-  X-Robots-Tag: noindex
-  Cache-Control: no-cache
-`;
+${headerRule(`${VIEWER_PATH}*`, { "content-security-policy": csp, "x-robots-tag": "noindex", "cache-control": "no-cache" })}`;
 }
 
 /** Builds the viewer into `outDir` (viewer/index.html and _headers) and returns the page, its policy and the headers. */

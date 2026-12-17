@@ -4,16 +4,17 @@
 // page), the stylesheet (/site/site.css: the design system's three layers, the report's stylesheet and the site's
 // own) with the fonts and theme.js beside it, and dist/_routes.json sending every path through the middleware (§9,
 // fail closed). Also the site's rules for dist/_headers. The pages hold no inline script or style.
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { build } from "vite";
 import { readAsset } from "../../node/assets.ts";
-import { BASE_HEADERS, SITE_CSP } from "../../server/headers.ts";
+import { BASE_HEADERS, SITE_CSP, clipboardPermissions, headerRule } from "../../server/headers.ts";
+import { NOTICES_PATH, SITE_FOOTER } from "../../server/links.ts";
+import { copyFonts, copyNotices, bundledCode, KEEP_LEGAL } from "./legal.ts";
 import { SITE_ORIGINS, VIEWER_PATH } from "./viewer.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const SITE = join(ROOT, "site");
-const FONTS = ["BricolageGrotesque-Bold.woff2", "Figtree-Regular.woff2", "Figtree-SemiBold.woff2", "JetBrainsMono-Medium.woff2"];
 /** The sample's snapshot: fixture 02 (a Vite app with Supabase), as the command line recorded it (test/golden/). */
 export const SAMPLE_SNAPSHOT = join(ROOT, "test", "golden", "recorded", "fixture-02-vite-supabase", "commit", "snapshot.json");
 
@@ -40,7 +41,7 @@ ${p.script ? `<script type="module" src="${p.script}"></script>\n` : ""}</head>
 <body>
 <header class="top-bar"><div class="top-bar-inner"><a class="site-home" href="/"><span class="monogram" aria-hidden="true">ug</span><span class="top-title">UnderGit</span></a>${nav}</div></header>
 ${p.nav === false ? p.body : `<main class="main site-main">\n${p.body}</main>`}
-<footer class="footer"><div class="main"><p class="note"><a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="https://github.com/aleksacavic/Git-visualizer">Source code</a> (AGPL-3.0)</p></div></footer>
+${SITE_FOOTER}
 </body>
 </html>
 `;
@@ -48,14 +49,12 @@ ${p.nav === false ? p.body : `<main class="main site-main">\n${p.body}</main>`}
 
 /** The site's rules for dist/_headers: one rule per address, so no rule sets a header twice for one address. */
 export function siteHeaders(): string {
-  const rule = (path: string, csp: string, permissions = BASE_HEADERS["permissions-policy"]!) => {
-    const h: Record<string, string> = { ...BASE_HEADERS, "permissions-policy": permissions, "content-security-policy": csp, "cache-control": "no-cache" };
-    return `${path}\n${Object.entries(h).map(([k, v]) => `  ${k}: ${v}`).join("\n")}\n`;
-  };
+  const rule = (path: string, csp: string, permissions = BASE_HEADERS["permissions-policy"]!) =>
+    headerRule(path, { "permissions-policy": permissions, "content-security-policy": csp, "cache-control": "no-cache" });
   // The sample's "Copy as a prompt" writes the clipboard from the page itself, as the app's does.
-  const sampleClipboard = BASE_HEADERS["permissions-policy"]!.replace("clipboard-write=()", "clipboard-write=(self)");
+  const sampleClipboard = clipboardPermissions();
   return `# Made by src/web/build/site.ts: the public site's response headers (docs/architecture.md §8, §9).
-${rule("/", SITE_CSP)}${rule("/privacy/*", SITE_CSP)}${rule("/terms/*", SITE_CSP)}${rule("/site/*", SITE_CSP)}${rule("/404.html", SITE_CSP)}${rule("/sample/*", SAMPLE_CSP, sampleClipboard)}`;
+${rule("/", SITE_CSP)}${rule("/privacy/*", SITE_CSP)}${rule("/terms/*", SITE_CSP)}${rule("/site/*", SITE_CSP)}${rule("/404.html", SITE_CSP)}${rule("/sample/*", SAMPLE_CSP, sampleClipboard)}${rule(NOTICES_PATH, SITE_CSP)}`;
 }
 
 async function bundleSample(): Promise<string> {
@@ -65,6 +64,7 @@ async function bundleSample(): Promise<string> {
     logLevel: "error",
     define: { __SAMPLE__: readFileSync(SAMPLE_SNAPSHOT, "utf8") },
     build: {
+      ...KEEP_LEGAL,
       write: false,
       minify: true,
       target: "es2022",
@@ -72,10 +72,7 @@ async function bundleSample(): Promise<string> {
       lib: { entry: join(SITE, "sample.ts"), formats: ["es"], fileName: () => "sample.js" },
     },
   });
-  const outputs = (Array.isArray(result) ? result : [result]) as { output: { type: string; code?: string }[] }[];
-  const chunks = outputs.flatMap((o) => o.output).filter((o) => o.type === "chunk");
-  if (chunks.length !== 1) throw new Error(`The sample bundled into ${chunks.length} scripts, not one.`);
-  return chunks[0]!.code!;
+  return bundledCode(result, "The sample");
 }
 
 export type SiteBuild = { files: string[]; headers: string };
@@ -98,7 +95,7 @@ export async function buildPublicSite(outDir: string): Promise<SiteBuild> {
     mkdirSync(join(outDir, name, ".."), { recursive: true });
     writeFileSync(join(outDir, name), text);
   }
-  mkdirSync(join(outDir, "site", "fonts"), { recursive: true });
-  for (const f of FONTS) copyFileSync(join(ROOT, "design-system", "fonts", f), join(outDir, "site", "fonts", f));
-  return { files: [...files.map(([n]) => n), ...FONTS.map((f) => `site/fonts/${f}`)], headers: siteHeaders() };
+  const fonts = copyFonts(join(outDir, "site", "fonts"));
+  const notices = copyNotices(outDir);
+  return { files: [...files.map(([n]) => n), ...fonts.map((f) => `site/fonts/${f}`), notices], headers: siteHeaders() };
 }

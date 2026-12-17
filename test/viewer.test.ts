@@ -2,7 +2,7 @@
 // `npm run build` builds it, served at the site's origin with dist/_headers applied, shown through the app's frame
 // code in a stand-in app page under the app's planned CSP. Every fixture's report and comparison render with no CSP
 // violation, no console message and no request but the viewer's own document; the tabs, the slider, the map, search,
-// a page per thing and "Copy as a prompt" work. Skipped where Playwright and its Chromium can't be found.
+// a page per thing and "Copy as a prompt" work. Fails without Chromium unless UNDERGIT_SKIP_BROWSER=1 (helpers/chromium.ts).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { readdirSync, existsSync } from "node:fs";
@@ -12,7 +12,7 @@ import type { Snapshot } from "../src/core/schema.ts";
 import { inlineContents } from "../src/web/build/viewer.ts";
 import { SITE } from "./helpers/static-site.ts";
 import { GOLDEN, readSnapshot } from "./helpers/hostile-snapshot.ts";
-import { ViewerBrowser, chromium, waitFor, type Host } from "./helpers/viewer-browser.ts";
+import { ViewerBrowser, chromium, skipBrowser, waitFor, type Host } from "./helpers/viewer-browser.ts";
 
 const fixtures = readdirSync(GOLDEN).filter((d) => d.startsWith("fixture-"));
 /** Every snapshot recorded from the fixtures, and every recorded pair of compared snapshots. */
@@ -21,7 +21,7 @@ const pairs = fixtures.flatMap((d) => readdirSync(join(GOLDEN, d)).filter((v) =>
 const attentionOf = (s: Snapshot) => s.findings.filter((f) => ["fail", "warn", "unknown"].includes(f.status)).length;
 const APP_FILES = new Set([`${SITE}/app/`, `${SITE}/app/host.js`, `${SITE}/app/host.css`]);
 
-describe.skipIf(!chromium)("the viewer in Chromium, under its production headers", () => {
+describe.skipIf(skipBrowser("the viewer"))("the viewer in Chromium, under its production headers", () => {
   const b = new ViewerBrowser();
   beforeAll(() => b.start(), 120_000);
   afterAll(() => b.stop());
@@ -42,7 +42,7 @@ describe.skipIf(!chromium)("the viewer in Chromium, under its production headers
     const hash = (s: string) => `'sha256-${createHash("sha256").update(s, "utf8").digest("base64")}'`;
     expect(csp.startsWith("sandbox allow-scripts;")).toBe(true);
     for (const part of ["default-src 'none'", `script-src ${scripts.map(hash).join(" ")}`, `style-src ${styles.map(hash).join(" ")}`, "img-src data:", "font-src data:",
-      "connect-src 'none'", "base-uri 'none'", "form-action 'none'", "object-src 'none'", "frame-ancestors https://undergit.pages.dev https://undergit.dev"])
+      "connect-src 'none'", "base-uri 'none'", "form-action 'none'", "object-src 'none'", "frame-ancestors https://undergit.pages.dev"])
       expect(csp.split("; ")).toContain(part);
     expect(csp).not.toMatch(/unsafe|\*|http:/);
     expect(scripts).toHaveLength(2);
@@ -202,6 +202,65 @@ describe.skipIf(!chromium)("the viewer in Chromium, under its production headers
     const copies: string[] = await h.page.evaluate(() => (globalThis as any).host.copies);
     expect(copies).toHaveLength(1);
     expect(copies[0]).toContain("BEGIN TEXT FROM THE REPOSITORY");
+    expect(h.console).toEqual([]);
+    await h.page.close();
+  });
+
+  it("shows a report's own findings at its own threshold, whatever the previous scan was made with (audit P6-1)", async () => {
+    const h = await b.host();
+    const at400 = readSnapshot("synthetic-size-limit/default/snapshot.json");
+    const at10 = readSnapshot("synthetic-size-limit/large-file-lines-10/snapshot.json");
+    // A snapshot made at a threshold its findings don't reveal (fixture 06 as if scanned with --large-file-lines 1000).
+    const six = readSnapshot("fixture-06-import-graph/commit/snapshot.json");
+    const unknown = { ...six, findings: six.findings.filter((x) => x.ruleId !== "LARGE-FILE") };
+    const cases: [Snapshot, Snapshot | null, string][] = [[at400, at10, "400 lines"], [at10, at400, "10 lines"], [unknown, null, "400 lines"], [unknown, six, "400 lines"]];
+    for (const [i, [s, previous, slider]] of cases.entries()) {
+      await h.show({ kind: "report", snapshot: s, previous, tab: null });
+      await waitFor(h, "shown", i + 1);
+      const f = await h.frame();
+      const seen = await f.evaluate(() => {
+        const d = (globalThis as any).document;
+        return { slider: d.querySelector(".slider-value").textContent, titles: [...d.querySelectorAll("#attention .finding")].map((c: any) => c.querySelector("summary")?.textContent ?? "") };
+      });
+      expect(seen.slider, `${i}`).toBe(slider);
+      expect(seen.titles, `${i}`).toHaveLength(attentionOf(s));
+      expect(seen.titles.filter((t: string) => t.includes("lines (over")), `${i}`).toHaveLength(s.findings.filter((x) => x.ruleId === "LARGE-FILE").length);
+    }
+    // Moving the slider recomputes, from then on, at the value chosen.
+    const f = await h.frame();
+    await f.fill(".slider-input", "400");
+    await f.waitForFunction(() => [...(globalThis as any).document.querySelectorAll("#attention .finding")].some((c: any) => c.textContent.includes("(over 400)")));
+    expect(h.console).toEqual([]);
+    await h.page.close();
+  });
+
+  it("compares each side from its own findings until the slider moves, as the command line does (audit P6-10)", async () => {
+    const h = await b.host();
+    const a = readSnapshot("synthetic-size-limit/compare/a.snapshot.json"), bb = readSnapshot("synthetic-size-limit/compare/b.snapshot.json");
+    await h.show({ kind: "compare", a, b: bb, tab: null });
+    await waitFor(h, "shown");
+    const f = await h.frame();
+    const cards = () => f.evaluate(() => (globalThis as any).document.querySelectorAll("#findings .finding").length);
+    const g = compareSnapshots(a, bb).findings;
+    expect(g.new.map((x) => x.ruleId)).toEqual(["LARGE-FILE"]); // the command line's answer
+    expect(await cards()).toBe(g.new.length + g.changed.length + g.resolved.length + g.noLongerDetected.length);
+    expect(await f.textContent(".slider-value")).toBe("10 lines");
+    // Once moved, one value for both sides (architecture §7): long.ts is over 10 on both, so nothing is new.
+    await f.fill(".slider-input", "10");
+    await f.waitForFunction(() => (globalThis as any).document.querySelectorAll("#findings .finding").length === 0);
+    expect(h.console).toEqual([]);
+    await h.page.close();
+  });
+
+  it("names its source code and third-party notices as text, since a sandboxed frame can't follow a link (audit P6-12)", async () => {
+    const h = await b.host();
+    const s = readSnapshot("fixture-02-vite-supabase/commit/snapshot.json");
+    await h.show({ kind: "report", snapshot: s, previous: null, tab: null });
+    await waitFor(h, "shown");
+    await h.show({ kind: "compare", a: s, b: s, tab: null });
+    await waitFor(h, "shown", 2);
+    const seen = await (await h.frame()).evaluate(() => [...(globalThis as any).document.querySelectorAll(".viewer-source")].map((p: any) => ({ text: p.textContent, links: p.querySelectorAll("a").length })));
+    expect(seen).toEqual([{ text: "UnderGit is free software (AGPL-3.0). Source code: github.com/aleksacavic/Git-visualizer. Third-party notices: undergit.pages.dev/third-party-notices.txt.", links: 0 }]);
     expect(h.console).toEqual([]);
     await h.page.close();
   });

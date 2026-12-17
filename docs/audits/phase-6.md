@@ -169,3 +169,73 @@ I changed nothing in the repository and wrote nothing to Cloudflare or GitHub. B
 - `npm test`: `Test Files  44 passed (44)` / `Tests  523 passed (523)`. The Chromium suites ran here because of the global Playwright (see P6-4).
 - `npm run typecheck`: `tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/web/tsconfig.json`, exit 0 with no errors.
 - `npm run build`: exit 0, "dist/viewer/index.html: 261 KB; dist/app/worker.js: 4617 KB".
+
+## Fixes
+
+Made 2026-12-17 on `claude/brave-heisenberg-dyhhjm`, after the report above (left as it was). Each test below was run
+and seen to fail before its fix, then to pass. `npm test`: 45 files, 546 tests; `npm run typecheck` clean; the goldens
+byte for byte unchanged (the command line's output did not change).
+
+- **P6-1:** the viewer's slider starts at the *shown* snapshot's threshold (`snaps[0]`; a comparison's later side), and
+  each snapshot shows its own findings, unchanged, until the slider is moved; only then is LARGE-FILE recomputed
+  (`src/web/viewer/view.ts`). Test: `test/viewer.test.ts` "shows a report's own findings at its own threshold, whatever
+  the previous scan was made with (audit P6-1)" (the size-limit pair both ways, and a snapshot whose threshold its
+  findings don't reveal); it failed with the slider at "10 lines" for the 400 snapshot.
+- **P6-2:** every repository value in "Copy as a prompt" (title, evidence, unknowns, an unknown rule id) is one
+  JSON-quoted line, with control and format characters and U+2028/U+2029 also escaped; both fence lines carry a
+  random 16-byte marker, new for each prompt, which the instructions name (`src/web/viewer/prompt.ts`). Test:
+  `test/viewer-protocol.test.ts` "can't be closed early by repository text…" (the report's hostile path, plus `\r`,
+  U+2028/9, U+0085, VT, ESC, RLO and a hostile rule id).
+- **P6-3:** a seat is held through `access_seat || gateway_seat`, counted once (`src/server/cloudflare.ts`); §9 corrected.
+  Test: `test/admin.test.ts` "a seat held through Gateway / WARP counts, once…" (mocked; the fake gained
+  `gatewaySeat`); it failed with 48 used where 50 are held, letting an approval through.
+- **P6-4:** one helper, `test/helpers/chromium.ts`, used by all nine browser suites: without Playwright's Chromium they
+  fail, saying why; `UNDERGIT_SKIP_BROWSER=1` skips them, each printing one `WARNING: … SKIPPED the browser tests of …`
+  line. Playwright stays out of the dependencies. README "Tests" and AGENTS.md "Checks" say how. Tests:
+  `test/audit-phase-6.test.ts` "P6-4: …" (failed first: the helper didn't exist); checked by hand too: with
+  `NODE_PATH` emptied, `test/viewer-isolation.test.ts` fails with the reason.
+- **P6-5:** one owner per rule: `src/server/email.ts` (`canonicalEmail`, `validEmail`) for the request form, the
+  portal's server and page and the app; `src/web/app/github/names.ts` for owner and repository names; every `_headers`
+  rule built from `BASE_HEADERS` by `headerRule` (`src/server/headers.ts`); the slider through the core's `byId`
+  (`withLargeFileThreshold` in `rules.ts`); the GitHub source's scope check through the core's `scopeFound`. Tests:
+  `test/audit-phase-6.test.ts` "P6-5: …" (among them: change `BASE_HEADERS` and every `_headers` rule follows; it
+  failed with the viewer's rule keeping the old referrer policy).
+- **P6-6:** handover row G; architecture §8 (`X-UnderGit-Portal: 1`), §7 (search and pages in the comparison: not built
+  in phase 6), §9 step E (the Worker's "skipped" marked superseded by step F), §12 (step G as built). Documents only;
+  no test.
+- **P6-7:** `THIRD-PARTY-NOTICES.txt` (TypeScript 6.0.2 with its Apache-2.0 licence and its own third-party notices,
+  @ts-morph/common and zod MIT, the three fonts' OFL texts) served at `/third-party-notices.txt` and linked beside the
+  source link in every footer; the OFL texts copied beside the fonts in every `fonts/`; the bundles keep licence
+  comments (`comments.legal`), so `app/worker.js` carries TypeScript's; the build stops if Vite reports a bundled
+  package the notices don't list (`src/web/build/legal.ts`). "AGPL-3.0-only" and the copyright holder are left to the
+  owner (`docs/DISCUSSION.md`, handover). Tests: `test/site.test.ts` "the third-party notices and the source link (audit
+  P6-7, P6-12)" (failed first: no notices file, no OFL beside the fonts).
+- **P6-8:** the build trusts only owned origins: `OWNED_HOSTS = ["undergit.pages.dev"]` in `src/web/build/viewer.ts`,
+  the one setting to add `undergit.dev` once bought; the viewer's hello list and `frame-ancestors`, the app's and the
+  sample's `frame-src` follow it; noted in §6, §7, §9 and §14. Test: `test/audit-phase-6.test.ts` "P6-8: …".
+- **P6-9:** "since the last scan" is the newest other saved scan of the same repository from *before* the shown one,
+  by the commit's committer date (now read from GitHub's history page and saved with each scan), else by scan time;
+  same-second commits by scan time (`src/web/app/previous.ts`). Tests: `test/app-units.test.ts` "since the last scan
+  (audit P6-9)" (failed: the oldest scan was compared with a newer one) and `test/github-source.test.ts` (the
+  commit's date in the scan's metadata).
+- **P6-10:** a comparison starts from each side's own findings, as `undergit compare` does; the slider recomputes both
+  sides at one value only after it moves. The remaining difference is recorded in §7 as a deviation, and in the
+  spec's LARGE-FILE row. Test: `test/viewer.test.ts` "compares each side from its own findings until the slider
+  moves… (audit P6-10)" (the size-limit compare pair; it failed with no new finding where the command line has one).
+- **P6-11:** migration `0002_settings.sql` adds `settings`; when the owner's portal loads its people, the site records
+  the SHA-256 of the canonical `OWNER_EMAIL`; the hourly Worker rewrites only when its own `OWNER_EMAIL` hashes to it
+  (`owner-unconfirmed` / `owner-mismatch` otherwise, nothing written, retention still run). The portal and every
+  approval read the Access application's policy list (read only); any policy but "UnderGit members" is named in a
+  warning and refuses approvals (`other_policies`, 409), an unreadable list refuses them too; removals are never
+  blocked. Tests: `test/admin.test.ts` "configuration the sign-in list depends on (audit P6-11)" (two tests).
+- **P6-12:** the privacy page now says approved emails are also written into Cloudflare Access's sign-in list for
+  UnderGit, and that a request keeps its status; the server's own pages carry the site's footer with the source and
+  notices links (`src/server/links.ts`); the viewer names its source and the notices as text under its footer, since
+  the sandboxed frame can't follow a link (no popups or top navigation); the portal has one footer. Tests:
+  `test/site.test.ts` (as P6-7) and `test/viewer.test.ts` "names its source code and third-party notices as text…".
+- **P6-13:** `src/report/draw-map.ts` split into `draw-map-model.ts` (208 lines) and `draw-map-svg.ts` (298), re-exported
+  by `draw-map.ts`; the goldens prove the output unchanged. Test: `test/audit-phase-6.test.ts` "P6-13: no source file
+  over 400 lines…" (failed on `draw-map.ts`, 499 lines).
+
+Untested here: Cloudflare's real answers for `gateway_seat` and the application's policy list, the migration on the
+real D1, and the deployed site (nothing was deployed or written to Cloudflare or GitHub).

@@ -3,12 +3,12 @@
 // api.github.com serving a local repository's git objects. The flow: a link, the commits, a scan in the worker, the
 // report in the sandboxed viewer (matching the command line's snapshot byte for byte, apart from repoName and
 // scannedAt), the address mirroring the tab, the theme both ways, "Copy as a prompt" written by the app; then a
-// comparison, Stop, and repository text shown only as text. Skipped where Playwright and its Chromium can't be found.
+// comparison, Stop, and repository text shown only as text. Fails without Chromium unless UNDERGIT_SKIP_BROWSER=1 (helpers/chromium.ts).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { scan } from "../src/node/scan.ts";
 import { APP_CSP, WORKER_CSP } from "../src/web/build/app.ts";
-import { AppSite, EMAIL, SITE, chromium, connect, viewerFrame } from "./helpers/app-site.ts";
+import { AppSite, EMAIL, SITE, chromium, skipBrowser, connect, viewerFrame } from "./helpers/app-site.ts";
 import { FIXTURES, makeRepo, readTree, type Repo } from "./helpers/repo.ts";
 
 const HOSTILE = `<img src=x onerror="globalThis.pwned=1"> first version`;
@@ -16,7 +16,7 @@ const HOSTILE = `<img src=x onerror="globalThis.pwned=1"> first version`;
 // Code passed to evaluate runs in the browser; the project is typed for Node, without the DOM library.
 declare const document: any, location: any, navigator: any, localStorage: any, innerWidth: number;
 
-describe.skipIf(!chromium)("the app in Chromium, under its production headers", () => {
+describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its production headers", () => {
   const app = new AppSite();
   let repo: Repo;
   let v1: string;
@@ -43,7 +43,7 @@ describe.skipIf(!chromium)("the app in Chromium, under its production headers", 
   it("serves the page under the app's CSP and the worker under its own", async () => {
     const page = app.site.respond("/app/");
     expect(page.headers["content-security-policy"]).toBe(APP_CSP);
-    expect(APP_CSP).toContain("frame-src https://undergit.pages.dev/viewer/ https://undergit.dev/viewer/");
+    expect(APP_CSP).toContain("frame-src https://undergit.pages.dev/viewer/;");
     expect(APP_CSP).toContain("connect-src 'self' https://api.github.com;");
     expect(APP_CSP).not.toMatch(/unsafe|\*|http:|codeload/);
     expect(app.site.respond("/app/worker.js").headers["content-security-policy"]).toBe(WORKER_CSP);

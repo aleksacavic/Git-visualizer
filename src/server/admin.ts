@@ -17,7 +17,8 @@ import { readCapped } from "./body.ts";
 import { cfConfig, pagesNumbers, periods, signInCounts, signInLog, workerNumbers, type CfConfig, type Period } from "./cloudflare.ts";
 import type { Env } from "./env.ts";
 import { approve, peopleView, remove, rewriteSignInList, type Change } from "./membership.ts";
-import { declineRequest, listRequests, pendingRequest, usageSince } from "./store.ts";
+import { emailHash } from "./email.ts";
+import { declineRequest, listRequests, pendingRequest, recordOwner, usageSince } from "./store.ts";
 
 export const PORTAL_HEADER = "x-undergit-portal";
 const BODY_CAP = 1024;
@@ -44,13 +45,16 @@ async function writeBody(request: Request): Promise<Record<string, unknown> | Re
 const exactly = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).sort().join(",") === [...keys].sort().join(",");
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
-const STATUS: Record<string, number> = { invalid: 400, owner: 403, changed: 409, busy: 409, allocation_full: 409, seats_unknown: 503, no_account_seats: 409, not_configured: 503 };
+const STATUS: Record<string, number> = { invalid: 400, owner: 403, changed: 409, busy: 409, allocation_full: 409, seats_unknown: 503, no_account_seats: 409, other_policies: 409, not_configured: 503 };
 const answer = (c: Change): Response => (c.ok ? json(200, c) : json(STATUS[c.error] ?? 400, { error: c.error }));
 
 export async function admin(request: Request, path: string, ctx: Ctx): Promise<Response> {
   const route = path.slice("/api/admin".length);
   const method = request.method;
   const get = method === "GET" || method === "HEAD";
+  // Only the owner, signed in through Access, gets here (the middleware). When the portal loads its people, D1 learns
+  // whose email the hourly Worker must carry before it writes the sign-in list (audit P6-11). Writes never touch it.
+  if (route === "/people" && get && ctx.env.OWNER_EMAIL?.trim()) await recordOwner(ctx.env.DB, await emailHash(ctx.env.OWNER_EMAIL), ctx.now());
   switch (route) {
     case "/requests":
       if (!get) return json(405, { error: "method" });

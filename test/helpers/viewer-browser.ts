@@ -1,20 +1,15 @@
-// Shared by the viewer's browser tests: Chromium from Playwright (pre-installed; skipped where it isn't), the built
+// Shared by the viewer's browser tests: Chromium from Playwright (helpers/chromium.ts: the suites fail without it unless
+// UNDERGIT_SKIP_BROWSER=1), the built
 // site served at its production origin with production-equivalent headers, and the stand-in app page.
-import { createRequire } from "node:module";
 import { rmSync } from "node:fs";
 import type { ShowData } from "../../src/web/viewer/protocol.ts";
 import { buildViewerSite, type ViewerSite } from "./viewer-site.ts";
 import { SITE } from "./static-site.ts";
 import { tempDir } from "./repo.ts";
 
-// Code passed to evaluate runs in the browser; the project is typed for Node, without the DOM library.
-export type Browser = { newContext(o?: object): Promise<any>; close(): Promise<void> };
-export let chromium: { launch(): Promise<Browser> } | undefined;
-try {
-  chromium = createRequire(import.meta.url)("playwright").chromium;
-} catch {
-  chromium = undefined;
-}
+import { chromium, skipBrowser, type Browser } from "./chromium.ts";
+
+export { chromium, skipBrowser, type Browser };
 
 export type Host = { page: any; console: string[]; events(): Promise<string[]>; frame(): Promise<any>; show(d: ShowData): Promise<void> };
 
@@ -26,7 +21,7 @@ export class ViewerBrowser {
 
   async start(options: object = {}): Promise<void> {
     this.built = await buildViewerSite(this.dist);
-    this.browser = await chromium!.launch();
+    this.browser = await chromium.launch();
     this.context = await this.browser.newContext({ deviceScaleFactor: 1, viewport: { width: 1280, height: 900 }, ...options });
     await this.built.site.attach(this.context);
   }

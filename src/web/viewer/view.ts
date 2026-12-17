@@ -4,7 +4,7 @@
 // slider (the core's own rule, no new scan), the map, search, a page per thing, and "Copy as a prompt". Text the
 // viewer writes itself after rendering goes in with textContent. Runs in the viewer (DOM).
 import { compareSnapshots } from "../../core/compare/compare.ts";
-import { DEFAULT_LARGE_FILE_LINES, largeFileFindings } from "../../core/analyse/rules.ts";
+import { DEFAULT_LARGE_FILE_LINES, withLargeFileThreshold } from "../../core/analyse/rules.ts";
 import type { Finding, Snapshot } from "../../core/schema.ts";
 import { html, type Html } from "../../report/html.ts";
 import { reportParts } from "../../report/draw-report.ts";
@@ -14,10 +14,18 @@ import { RULE_FIX, num } from "../../report/labels.ts";
 import { factsOf, findingCard, section } from "../../report/parts.ts";
 import { COMPARE_TABS, REPORT_TABS, Theme, checkSnapshot, tabOf, type FromViewer, type ShowData, type Tab } from "./protocol.ts";
 import { promptFor } from "./prompt.ts";
+import { NOTICES_PATH, SOURCE_URL } from "../../server/links.ts";
 import * as pages from "./pages.ts";
 import { wireMap } from "./map.ts";
 
 declare const __VIEWER_MAP__: MapGeometry;
+declare const __VIEWER_ORIGINS__: string[];
+
+/**
+ * Where the source and the third-party notices are (AGPL-3.0 section 13; audit P6-12), as text: a link in the sandboxed
+ * frame couldn't be followed (no popups, no top navigation), and the viewer builds no address of its own.
+ */
+const SOURCE_NOTE = `UnderGit is free software (AGPL-3.0). Source code: ${SOURCE_URL.replace(/^https:\/\//, "")}. Third-party notices: ${new URL(__VIEWER_ORIGINS__[0]!).host}${NOTICES_PATH}.`;
 
 const TAB_WORD: Record<Tab, string> = { overview: "Overview", map: "Map", supabase: "Supabase", code: "Code", files: "Files", changes: "Changes" };
 const LONG_TABLE = 10;
@@ -45,8 +53,7 @@ function thresholdOf(s: Snapshot): number {
 
 /** The snapshot with LARGE-FILE recomputed at `threshold` by the core's rule, the findings in the analysis's order. */
 function withThreshold(s: Snapshot, threshold: number): Snapshot {
-  const findings = [...s.findings.filter((f) => f.ruleId !== "LARGE-FILE"), ...largeFileFindings(s.inventory, threshold)];
-  return { ...s, findings: findings.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
+  return { ...s, findings: withLargeFileThreshold(s.findings, s.inventory, threshold) };
 }
 
 export class View {
@@ -54,6 +61,7 @@ export class View {
   private shown: Shown | null = null;
   private tab: Tab = "overview";
   private threshold = DEFAULT_LARGE_FILE_LINES;
+  private moved = false; // until the slider moves, each snapshot's own findings are shown unchanged
   private cards: Finding[] = []; // what each "Copy as a prompt" button points at, by its index
   private index: pages.Index | null = null;
   private hits: ReturnType<typeof pages.searchIndex> = [];
@@ -81,7 +89,10 @@ export class View {
       }
     const snaps = checked.map((c) => (c as { snapshot: Snapshot }).snapshot);
     this.shown = msg.kind === "report" ? { kind: "report", s: snaps[0]!, previous: snaps[1] ?? null } : { kind: "compare", a: snaps[0]!, b: snaps[1]! };
-    this.threshold = thresholdOf(snaps[snaps.length - 1]!);
+    // The slider starts at the shown snapshot's threshold (a comparison's: the later side's); nothing is recomputed
+    // until it moves, so each snapshot shows the findings it was made with (audit P6-1, P6-10).
+    this.threshold = thresholdOf(msg.kind === "report" ? snaps[0]! : snaps[1]!);
+    this.moved = false;
     const tabs = this.tabs();
     this.tab = msg.tab && tabs.includes(msg.tab) ? msg.tab : tabOf(location.hash, tabs) ?? "overview";
     this.render();
@@ -117,6 +128,11 @@ export class View {
     return html`<p class="finding-fix"><strong>What to do:</strong> ${RULE_FIX[f.ruleId] ?? "Look at the evidence and decide whether the code should change."}</p><p class="finding-actions"><button type="button" class="copy-prompt" data-finding="${i}">Copy as a prompt</button> <span class="copy-status" role="status"></span></p>`;
   }
 
+  /** A snapshot as shown: its own findings, or LARGE-FILE recomputed at the slider's value once the slider has moved. */
+  private at(s: Snapshot): Snapshot {
+    return this.moved ? withThreshold(s, this.threshold) : s;
+  }
+
   private render(): void {
     const shown = this.shown!;
     this.cards = [];
@@ -125,12 +141,12 @@ export class View {
     let body: Html;
     const counts = new Map<string, number>();
     if (shown.kind === "report") {
-      const s = withThreshold(shown.s, this.threshold);
+      const s = this.at(shown.s);
       const p = reportParts(s, __VIEWER_MAP__, { findingAfter: after, indexedMap: true });
       this.index = pages.indexOf(s);
       this.hits = pages.searchIndex(this.index);
       this.model = buildMap(s);
-      const since = shown.previous ? this.since(withThreshold(shown.previous, this.threshold), s) : "";
+      const since = shown.previous ? this.since(this.at(shown.previous), s) : "";
       counts.set("attention", p.attentionFindings.length).set("map", this.model.nodes.length).set("supabase", factsOf(s, "supabase.table").length)
         .set("code", s.inventory.length).set("deps", factsOf(s, "dependency").length).set("tests", factsOf(s, "test-file").length)
         .set("files", s.inventory.length).set("unseen", s.limitations.reduce((n, l) => n + l.count, 0));
@@ -141,9 +157,9 @@ export class View {
 <div class="panel" data-panel="code" role="tabpanel" aria-labelledby="tab-code">${p.code}${p.deps}${p.tests}${p.deploy}</div>
 <div class="panel" data-panel="files" role="tabpanel" aria-labelledby="tab-files">${pages.filesTable(this.index)}${p.unseen}</div>
 <div class="panel" data-panel="page" role="region" aria-label="Details"></div>
-</main>${p.footer}`;
+</main>${p.footer}<p class="viewer-source">${SOURCE_NOTE}</p>`;
     } else {
-      const c = compareSnapshots(withThreshold(shown.a, this.threshold), withThreshold(shown.b, this.threshold));
+      const c = compareSnapshots(this.at(shown.a), this.at(shown.b));
       const p = compareParts(c, { findingAfter: after });
       this.index = null;
       this.model = null;
@@ -155,7 +171,7 @@ export class View {
 <div class="panel" data-panel="overview" role="tabpanel" aria-labelledby="tab-overview">${p.hero}${p.banner}${slider}${p.tiles}${p.findings}</div>
 <div class="panel" data-panel="changes" role="tabpanel" aria-labelledby="tab-changes">${p.changes}</div>
 <div class="panel" data-panel="files" role="tabpanel" aria-labelledby="tab-files">${p.files}</div>
-</main>${p.footer}`;
+</main>${p.footer}<p class="viewer-source">${SOURCE_NOTE}</p>`;
     }
     root().innerHTML = body.text;
     this.status = null;
@@ -232,6 +248,7 @@ export class View {
     input.setAttribute("aria-label", "Lines over which a source file counts as large");
     input.addEventListener("input", () => {
       this.threshold = Number(input.value);
+      this.moved = true;
       out.textContent = `${num(this.threshold)} lines`;
       cancelAnimationFrame(this.pending);
       this.pending = requestAnimationFrame(() => {

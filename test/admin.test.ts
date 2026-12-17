@@ -27,7 +27,7 @@ const OWNER = "owner@example.com";
 const A = "a@example.com";
 const B = "b@example.com";
 const C = "c@example.com";
-const VIEWER_CSP = "sandbox allow-scripts; default-src 'none'; frame-ancestors https://undergit.pages.dev https://undergit.dev";
+const VIEWER_CSP = "sandbox allow-scripts; default-src 'none'; frame-ancestors https://undergit.pages.dev";
 const RULES = parseHeaders(headersFile(VIEWER_CSP) + appHeaders() + siteHeaders() + adminHeaders());
 const NOW = Date.UTC(2026, 11, 17, 12, 0, 0);
 const TOKEN = "cf-token-for-tests";
@@ -430,6 +430,17 @@ describe("seats (§9, §10)", () => {
     expect((await s.add(A)).status).toBe(200);
   });
 
+  it("a seat held through Gateway / WARP counts, once, like one held through Access (audit P6-3)", async () => {
+    const s = await setup({}, 46);
+    s.cf.gatewaySeat("warp@elsewhere.example", A); // a WARP device for someone who never used Access, and one for A
+    s.cf.users.push({ email: "both@elsewhere.example", access_seat: true, gateway_seat: true });
+    const v = await s.people();
+    expect(v.seats).toMatchObject({ limit: 50, used: 50, free: 0 }); // 47 + 2 Gateway-only + 1 with both, counted once
+    expect((await s.add(B)).status).toBe(409); // the account is full: no approval passes
+    expect((await s.add(A)).status).toBe(200); // A already holds a seat, through Gateway: needs no new one
+    expect((await s.people()).seats).toMatchObject({ used: 50, free: 0, mayTake: 0 });
+  });
+
   it("another application using up the account: the portal warns", async () => {
     const s = await setup({}, 47);
     expect((await s.add(A)).status).toBe(200); // approved, not signed in yet
@@ -438,6 +449,57 @@ describe("seats (§9, §10)", () => {
     const v = await s.people();
     expect(v.seats).toMatchObject({ limit: 50, used: 50, free: 0, mayTake: 1 });
     expect(v.warnings).toContain("account_seats_short");
+  });
+});
+
+describe("configuration the sign-in list depends on (audit P6-11)", () => {
+  it("the hourly Worker rewrites only when D1 confirms its OWNER_EMAIL is the owner the site knows", async () => {
+    const s = await setup();
+    activeGrant(s, A);
+    const before = s.cf.writes.length;
+    // Before the owner has used the portal, D1 holds no owner: the Worker writes nothing.
+    expect(await hourly(s.env, new Date(NOW), s.cf.fetch)).toEqual({ signInList: "owner-unconfirmed", writes: 0, retention: "not-this-hour" });
+    expect(s.cf.writes.length).toBe(before);
+    await s.people(); // the owner signs in to the portal: the site records the owner's hash, never the email itself
+    const stored = s.db.rows<{ key: string; value: string }>("SELECT key, value FROM settings");
+    expect(stored).toEqual([{ key: "owner_hash", value: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+    expect(JSON.stringify(stored)).not.toContain("example.com");
+    // A Worker whose secret names someone else refuses, every hour, and leaves the list as it is.
+    expect(await hourly({ ...s.env, OWNER_EMAIL: "someone-else@example.com" }, new Date(NOW), s.cf.fetch)).toEqual({ signInList: "owner-mismatch", writes: 0, retention: "not-this-hour" });
+    expect(s.cf.writes.length).toBe(before);
+    // The same owner, written in another case or with spaces, is the owner.
+    expect(await hourly({ ...s.env, OWNER_EMAIL: ` ${OWNER.toUpperCase()}` }, new Date(NOW), s.cf.fetch)).toEqual({ signInList: "in-step", writes: 1, retention: "not-this-hour" });
+    expect(s.cf.list).toEqual([A, OWNER]);
+    // Retention still runs while the rewrite is refused.
+    s.db.db.prepare("INSERT INTO counters (day, key, n) VALUES ('2026-01-01', 'k', 1)").run();
+    expect(await hourly({ ...s.env, OWNER_EMAIL: "someone-else@example.com" }, new Date(Date.UTC(2026, 11, 17, 3)), s.cf.fetch)).toMatchObject({ signInList: "owner-mismatch", retention: "ran" });
+    expect(s.db.rows("SELECT * FROM counters")).toEqual([]);
+  });
+
+  it("the portal reads the application's policies, warns about any but \"UnderGit members\", and refuses approvals while one is there", async () => {
+    const s = await setup();
+    s.cf.otherPolicies = [{ id: "cccccccc-1111-2222-3333-444444444444", name: "Everyone with a code" }];
+    let v = await s.people();
+    expect(v.warnings).toContain("other_policies");
+    expect(v.accessApp).toEqual({ readAt: new Date(NOW).toISOString(), otherPolicies: ["Everyone with a code"] });
+    let r = await s.add(A);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "other_policies" });
+    activeGrant(s, B);
+    expect((await s.remove(B)).status).toBe(200); // removal is never blocked
+    s.cf.failing.add("policies");
+    v = await s.people();
+    expect(v.warnings).toContain("policies_unreadable");
+    expect(v.accessApp).toEqual({ readAt: null, otherPolicies: null });
+    expect((await s.add(A)).status).toBe(503);
+    s.cf.failing.delete("policies");
+    s.cf.otherPolicies = [];
+    v = await s.people();
+    expect(v.warnings.filter((w) => w === "other_policies" || w === "policies_unreadable")).toEqual([]);
+    expect(v.accessApp.otherPolicies).toEqual([]);
+    r = await s.add(A);
+    expect(r.status).toBe(200);
+    expect(s.cf.refused).toEqual([]); // read only: no other policy or application is written
   });
 });
 
@@ -485,6 +547,7 @@ describe("the sign-in list rewrite", () => {
     const r = await s.add(A);
     expect(await r.json()).toMatchObject({ signInList: { state: "out-of-step", writes: 4 } });
     s.cf.afterWrite = null;
+    await s.people(); // the owner's portal: D1 knows the owner, so the hourly Worker may write (audit P6-11)
     expect(await hourly(s.env, new Date(NOW), s.cf.fetch)).toEqual({ signInList: "in-step", writes: 1, retention: "not-this-hour" });
     expect(s.cf.list).toEqual([A, OWNER]);
   });
@@ -507,6 +570,7 @@ describe("the sign-in list rewrite", () => {
 
   it("the hourly rewrite runs with nothing changed, and retention still runs when Cloudflare fails", async () => {
     const s = await setup();
+    await s.people(); // the owner has opened the portal, so D1 knows who the owner is (audit P6-11)
     const before = s.cf.writes.length;
     expect(await hourly(s.env, new Date(NOW), s.cf.fetch)).toEqual({ signInList: "in-step", writes: 1, retention: "not-this-hour" });
     expect(s.cf.writes.length).toBe(before + 1);

@@ -3,11 +3,11 @@
 // initialisation gets nothing and the app rebuilds the frame; a frame that never opens is rebuilt twice, then the
 // retry message; wrong, foreign and second hellos and forged copies are refused; the viewer can't reach the app's
 // storage or the network; hostile repository text and hostile snapshots stay inert. Built and served as
-// test/viewer.test.ts serves it. Skipped where Playwright and its Chromium can't be found.
+// test/viewer.test.ts serves it. Fails without Chromium unless UNDERGIT_SKIP_BROWSER=1 (helpers/chromium.ts).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SITE } from "./helpers/static-site.ts";
 import { hostileSnapshot, readSnapshot } from "./helpers/hostile-snapshot.ts";
-import { ViewerBrowser, chromium, waitFor, type Host } from "./helpers/viewer-browser.ts";
+import { ViewerBrowser, chromium, skipBrowser, waitFor, type Host } from "./helpers/viewer-browser.ts";
 
 const s02 = () => readSnapshot("fixture-02-vite-supabase/commit/snapshot.json");
 const report = (snapshot: unknown = s02()) => ({ kind: "report" as const, snapshot, previous: null, tab: null });
@@ -22,7 +22,7 @@ async function until(ok: () => boolean): Promise<void> {
 /** The challenge in the current frame's address. */
 const challengeOf = async (h: Host) => (await h.page.getAttribute("iframe.viewer-frame", "src")).split("#c=")[1] as string;
 
-describe.skipIf(!chromium)("the viewer's isolation in Chromium", () => {
+describe.skipIf(skipBrowser("the viewer's isolation"))("the viewer's isolation in Chromium", () => {
   const b = new ViewerBrowser();
   beforeAll(() => b.start(), 120_000);
   afterAll(() => b.stop());

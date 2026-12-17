@@ -1,6 +1,7 @@
 // UnderGit's own endpoints, as the app calls them (docs/architecture.md §9): `GET /api/me` ({ email, owner }) and
 // `POST /api/usage` (closed values only, usage.ts). Same origin, the Access cookie sent by the browser, nothing cached.
 // A `403 {"error":"not_approved"}` from either means the person's access was removed: the app stops (NotApproved).
+import { canonicalEmail } from "../../../server/email.ts";
 import { usageBody, type Usage } from "../usage.ts";
 
 export class NotApproved extends Error {
@@ -37,7 +38,7 @@ export async function getMe(): Promise<Me> {
   if (!res.ok || body === null || typeof body !== "object") throw new Error("me");
   const { email, owner } = body as { email?: unknown; owner?: unknown };
   if (typeof email !== "string" || !email.includes("@") || email.length > 320) throw new Error("me");
-  return { email: email.trim().toLowerCase(), owner: owner === true };
+  return { email: canonicalEmail(email), owner: owner === true };
 }
 
 /** Sends a usage report. Throws NotApproved; any other failure is ignored (the counts are for insight only). */

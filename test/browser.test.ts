@@ -1,7 +1,6 @@
 // The pages in a real browser (audit P4-11): loaded from file://, they make no request, log nothing, break no CSP rule,
-// and the theme switch works. Skipped where Playwright and its Chromium can't be found (the tool itself never needs them).
+// and the theme switch works. Fails without Chromium unless UNDERGIT_SKIP_BROWSER=1 (helpers/chromium.ts; the tool itself never needs it).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,23 +9,17 @@ import { compareSnapshots } from "../src/compare/compare.ts";
 import { renderReport } from "../src/report/report.ts";
 import { renderCompare } from "../src/report/compare-page.ts";
 import { FIXTURES, makeRepo, readTree, tempDir } from "./helpers/repo.ts";
+import { chromium, skipBrowser, type Browser } from "./helpers/chromium.ts";
 
 // Code passed to page.evaluate runs in the browser; the project is typed for Node, without the DOM library.
 declare const document: any;
-type Browser = { newContext(o: object): Promise<any>; close(): Promise<void> };
-let chromium: { launch(): Promise<Browser> } | undefined;
-try {
-  chromium = createRequire(import.meta.url)("playwright").chromium;
-} catch {
-  chromium = undefined;
-}
 
-describe.skipIf(!chromium)("the pages in Chromium", () => {
+describe.skipIf(skipBrowser("the offline report pages"))("the pages in Chromium", () => {
   let browser: Browser;
   const pages: string[] = [];
 
   beforeAll(async () => {
-    browser = await chromium!.launch();
+    browser = await chromium.launch();
     const repo = makeRepo(readTree(join(FIXTURES, "03-next-boundaries")));
     const a = scan({ dir: repo.dir, commit: repo.commit("one") });
     repo.write({ "src/extra.ts": "export const x = 1;\n" });

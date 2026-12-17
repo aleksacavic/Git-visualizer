@@ -3,6 +3,7 @@
 // when the page loads, with the time they were read; add, remove, rewrite now), usage, and Cloudflare's numbers. Every
 // stored value and every value from Cloudflare is set as text only (`el` and `textContent`), never as HTML. Writes go to
 // `/api/admin/*` as JSON with the portal's own header; a refusal is said in words and the page reloads its data.
+import { canonicalEmail, validEmail } from "../../server/email.ts";
 import type { PeopleView, Person, Warning } from "../../server/membership.ts";
 import type { PagesDay, Period, SignInDay, SignInEntry, WorkerDay } from "../../server/cloudflare.ts";
 import type { RequestRow, UsageDay, UsagePerson } from "../../server/store.ts";
@@ -21,6 +22,7 @@ const REFUSED: Record<string, string> = {
   seats_unknown: "Can't check seats right now; try after the next rewrite.",
   not_configured: "The server isn't configured for this yet.",
   invalid: "That isn't one email address.",
+  other_policies: "Approvals are refused while the UnderGit application has a policy besides \"UnderGit members\". Remove it in Cloudflare's dashboard.",
   origin: "The request was refused (it must come from this page).",
   unavailable: "UnderGit's database couldn't be reached. Try again.",
 };
@@ -42,6 +44,8 @@ const WARN: Record<Warning, string> = {
   removed_holding_seats: "Some removed people still hold a seat. Only removing them in Cloudflare's dashboard frees it.",
   list_unreadable: "The sign-in list couldn't be read just now.",
   seats_unreadable: "The account's seats couldn't be read just now.",
+  other_policies: "The UnderGit application in Cloudflare Access has a policy besides \"UnderGit members\", which could let people sign in without being on the list. Approvals are refused until it is removed in Cloudflare's dashboard.",
+  policies_unreadable: "The UnderGit application's policies couldn't be read just now, so approvals are refused.",
 };
 
 let people: PeopleView | null = null;
@@ -128,7 +132,8 @@ function renderPeople(v: PeopleView): void {
     tile("Could still take a seat", s.mayTake === null ? "unknown" : n(s.mayTake), "approved or listed, without a seat yet"),
     tile("Sign-in list", v.signInList.inStep === null ? "unknown" : v.signInList.inStep ? "in step" : "out of step", v.signInList.readAt ? `read ${when(v.signInList.readAt)}` : "couldn't be read"),
   ));
-  for (const w of v.warnings) box.append(el("div", { class: "banner banner-amber" }, el("p", {}, WARN[w])));
+  const named = (w: Warning) => (w === "other_policies" && v.accessApp.otherPolicies?.length ? ` Found: ${v.accessApp.otherPolicies.join(", ")}.` : "");
+  for (const w of v.warnings) box.append(el("div", { class: "banner banner-amber" }, el("p", {}, WARN[w] + named(w))));
   if (v.signInList.extra.length) box.append(el("p", { class: "note" }, `On the sign-in list but not members: ${v.signInList.extra.join(", ")}.`));
   if (v.seats.removedHolding.length) box.append(el("p", { class: "note" }, `Removed, still holding a seat: ${v.seats.removedHolding.join(", ")}. To free a seat: Cloudflare dashboard → Zero Trust → Settings → Users → the user → Remove (this affects all of the account's applications).`));
   box.append(table(["Email", "State", "Sign-in list", "Seat", "Since", ""], v.people.map((p) => [
@@ -214,8 +219,9 @@ for (const b of document.querySelectorAll<HTMLElement>(".top-bar [data-theme-cho
 markTheme();
 
 $("add").addEventListener("click", () => {
-  const email = $<HTMLInputElement>("add-email").value.trim().toLowerCase();
+  const email = canonicalEmail($<HTMLInputElement>("add-email").value);
   if (!email) return say($("message"), "Give an email address.");
+  if (!validEmail(email)) return say($("message"), REFUSED.invalid!);
   void act(() => write("/api/admin/people/add", { email, version: versionOf(email) }), `Approved ${email}.`).then(() => {
     $<HTMLInputElement>("add-email").value = "";
   });

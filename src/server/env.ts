@@ -53,9 +53,6 @@ export function seatSetting(value: string | undefined): number | null {
   return Number(v);
 }
 
-/** Emails in one canonical form everywhere (§9): trimmed and lower-cased. */
-export const canonicalEmail = (email: string): string => email.trim().toLowerCase();
-
 /** The allowed hosts, lower-cased; none when the secret is missing (then every host is refused). */
 export function allowedHosts(env: Env): string[] {
   return (env.ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);

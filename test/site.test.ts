@@ -11,9 +11,11 @@ import { buildSite } from "../src/web/build/build.ts";
 import { ROUTES } from "../src/web/build/site.ts";
 import { RETENTION } from "../src/server/store.ts";
 import { LIMITS } from "../src/server/api.ts";
+import * as serverPages from "../src/server/pages.ts";
+import { headersFor, parseHeaders } from "../src/server/headers.ts";
 import { StaticSite, SITE } from "./helpers/static-site.ts";
 import { tempDir } from "./helpers/repo.ts";
-import { chromium, type Browser } from "./helpers/viewer-browser.ts";
+import { chromium, skipBrowser, type Browser } from "./helpers/viewer-browser.ts";
 
 declare const document: any, getComputedStyle: any;
 
@@ -67,12 +69,50 @@ describe("the public site's files", () => {
   });
 });
 
-describe.skipIf(!chromium)("the public site in Chromium, under its production headers", () => {
+describe("the third-party notices and the source link (audit P6-7, P6-12)", () => {
+  const root = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  const LINKS = '<a href="https://github.com/aleksacavic/Git-visualizer">Source code</a> (AGPL-3.0) · <a href="/third-party-notices.txt">Third-party notices</a>';
+  const OFL = ["OFL-BricolageGrotesque.txt", "OFL-Figtree.txt", "OFL-JetBrainsMono.txt"];
+
+  it("serves the notices of everything the bundles carry, in full, at a fixed address", () => {
+    const notices = read("third-party-notices.txt");
+    expect(notices).toBe(root("THIRD-PARTY-NOTICES.txt"));
+    const tsVersion = /\bversion = "(\d+\.\d+\.\d+)"/.exec(root("node_modules/@ts-morph/common/dist/typescript.js"))![1];
+    const pkg = (name: string) => JSON.parse(root(`node_modules/${name}/package.json`)).version as string;
+    for (const named of [`TypeScript ${tsVersion}`, `@ts-morph/common ${pkg("@ts-morph/common")}`, `zod ${pkg("zod")}`]) expect(notices).toContain(named);
+    expect(notices).toContain("Apache License");
+    expect(notices).toContain("Version 2.0");
+    expect(notices).toContain("TypeScript ThirdPartyNotices"); // TypeScript's own NOTICE
+    for (const f of ["node_modules/zod/LICENSE", "node_modules/@ts-morph/common/LICENSE", ...OFL.map((o) => `design-system/fonts/${o}`)]) expect(notices, f).toContain(root(f).trimEnd());
+    const rules = parseHeaders(read("_headers"));
+    expect(headersFor(rules, "/third-party-notices.txt")).toMatchObject({ "x-content-type-options": "nosniff", "cache-control": "no-cache" });
+  });
+
+  it("ships the fonts' licence beside the fonts, and keeps the bundled code's licence comments", () => {
+    for (const dir of ["app/fonts", "admin/fonts", "site/fonts"]) for (const o of OFL) expect(read(`${dir}/${o}`), `${dir}/${o}`).toBe(root(`design-system/fonts/${o}`));
+    expect(read("app/worker.js")).toContain("Licensed under the Apache License, Version 2.0");
+  });
+
+  it("links the source and the notices from every page: the site's, the server's own, the app's and the portal's", () => {
+    for (const p of PAGES) expect(read(p), p).toContain(LINKS);
+    for (const [name, html] of Object.entries(serverPages)) if (typeof html === "string" && html.startsWith("<!DOCTYPE")) expect(html, name).toContain(LINKS);
+    for (const p of ["app/index.html", "admin/index.html"]) expect(read(p), p).toContain(LINKS);
+    expect(read("admin/index.html").match(/<footer\b/g)).toHaveLength(1);
+  });
+
+  it("says in the privacy notice that approved emails go into Cloudflare Access's sign-in list, and that requests keep a status", () => {
+    const html = read("privacy/index.html");
+    expect(html).toContain("Cloudflare Access's sign-in list for UnderGit");
+    expect(html).toMatch(/its status \(waiting, approved or declined\)/);
+  });
+});
+
+describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, under its production headers", () => {
   let browser: Browser;
   let site: StaticSite;
   beforeAll(async () => {
     site = new StaticSite(dist);
-    browser = await chromium!.launch();
+    browser = await chromium.launch();
   }, 60_000);
   afterAll(() => browser?.close());
 

@@ -133,7 +133,8 @@ Rules:
 - **The report renderers stay in `src/report/`, not `src/core/report/`.** The unchanged design-token tests read the
   renderer's source there (every class the stylesheet styles must be drawn by it; the map's tokens must be read in
   `src/report/map.ts`), and old callers call `renderReport(snapshot)` with no assets. So the platform-free renderers
-  are `src/report/draw-report.ts`, `draw-compare.ts`, `draw-map.ts`, `shell.ts` (the page), `html.ts`, `labels.ts`
+  are `src/report/draw-report.ts`, `draw-compare.ts`, `draw-map.ts` (since the phase 6 audit, P6-13: `draw-map-model.ts`
+  and `draw-map-svg.ts`, re-exported by `draw-map.ts`), `shell.ts` (the page), `html.ts`, `labels.ts`
   and `parts.ts`, part of the core; `report.ts`, `compare-page.ts`, `map.ts` and `page.ts` there are the command
   line's, with the assets read from disk (`src/node/render.ts`, `src/node/assets.ts`). The map's geometry is read from
   the tokens by `mapGeometry` in `src/report/map.ts` and passed to the renderer. `report.css` and `page.js` stay there.
@@ -476,9 +477,11 @@ CSP (§9). One public repository (UnderGit's own), no token.
   `fonts/`) and adds the app's rules to `dist/_headers`.
 - **The policies.** `/app/`: `default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'
   https://api.github.com; img-src 'self' data:; font-src 'self'; worker-src 'self'; frame-src
-  https://undergit.pages.dev/viewer/ https://undergit.dev/viewer/; object-src 'none'; base-uri 'none'; form-action
-  'none'; frame-ancestors 'none'`. Both origins' viewer are named because a static `_headers` file can't vary by host;
-  the app always frames the viewer on its own origin. `/app/worker.js`: `default-src 'none'; connect-src
+  https://undergit.pages.dev/viewer/; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
+  Only owned origins are named (audit P6-8): `undergit.dev` isn't bought yet, and whoever registered it could frame
+  the viewer and show it their content. `OWNED_HOSTS` in `src/web/build/viewer.ts` is the one setting that adds it once
+  bought; then both origins' viewer are named, because a static `_headers` file can't vary by host, and the app
+  always frames the viewer on its own origin. `/app/worker.js`: `default-src 'none'; connect-src
   https://api.github.com`. Every `/app/*` response: `nosniff`, the referrer policy, HSTS, `noindex`,
   `Cache-Control: private, no-store`, and a Permissions-Policy that allows `clipboard-write` for the page itself only
   (for "Copy as a prompt") and refuses `clipboard-read`. No rule sets a header twice for one address. The page has no
@@ -506,8 +509,11 @@ CSP (§9). One public repository (UnderGit's own), no token.
   GitHub id). A scan of the same repository, commit, scope and settings replaces the older one instead of adding a copy.
   At 50, the question covers the window (also over a report) and lists every saved scan with "Delete this one", or
   "Don't save the new scan". IndexedDB holds two stores (`meta`, `snapshots`), so the list doesn't read every snapshot.
-  "Since the last scan" is the newest other saved scan of the same repository (GitHub's id, else `repoId`) at another
-  commit. A comparison can be started from two ticked commits, two ticked saved scans, or "Compare with" a saved scan of
+  "Since the last scan" (`src/web/app/previous.ts`, audit P6-9) is, of the other saved scans of the same repository
+  (GitHub's id, else `repoId`) at another commit, the newest one from *before* the shown one: by the commit's committer
+  date (kept with each GitHub scan since the audit), else by when it was scanned (a loaded file, or a scan saved
+  earlier); two commits of the same second go by scan time. None when every other scan is from later, so an older
+  scan opened from the list is never compared backwards from a newer commit. A comparison can be started from two ticked commits, two ticked saved scans, or "Compare with" a saved scan of
   the same repository while a report is shown.
 - **The theme** is handed over both ways: the app sends `{ kind: "theme" }` once a frame has its data and whenever the
   app's switch changes; the viewer's own switch sends it back, and the app applies and remembers it (the sandboxed
@@ -610,7 +616,8 @@ CSP (§9). One public repository (UnderGit's own), no token.
   - The fragment only ever holds the tab's name, never a path or a repository name.
 - Collapsible sections with counts; long tables start closed.
 - **The large-file slider** recomputes `LARGE-FILE` from the snapshot's line counts with the core's own rule function,
-  with no new scan. In a comparison, both sides use the same value.
+  with no new scan. In a comparison, both sides use the same value once the slider has moved (as built: §7 "As built",
+  audit P6-1 and P6-10).
 - **The map:** the core's layout, plus click to open a box, pan and zoom, and hover to light up its lines. Dragging
   comes later, with "tidy up".
 - **Search** across files, tables, functions and findings.
@@ -639,8 +646,9 @@ direction-control characters) move to `src/core/report`. They are used by both t
   and `renderCompare` put in order), `renderMap(m, g, indexed)` (boxes and arrows marked with numbers only), each map
   box's `files`, `findingCard`'s `after`, and `RULE_FIX` ("what to do") in `labels.ts`.
 - **The hello's address.** Chromium and Safari tell a frame its parent's origin (`location.ancestorOrigins`); the
-  viewer says hello only there, and only if it is one of the built-in origins (`https://undergit.pages.dev`,
-  `https://undergit.dev`). Where the browser doesn't tell (Firefox), it sends one hello per built-in origin, each with
+  viewer says hello only there, and only if it is one of the built-in origins (`https://undergit.pages.dev` alone until
+  `undergit.dev` is bought and added to `OWNED_HOSTS`, audit P6-8). Where the browser doesn't tell (Firefox), it sends
+  one hello per built-in origin, each with
   its own channel; the browser delivers only the one addressed to the parent, and the viewer uses the first channel
   the app answers on.
 - **The challenge** is 32 random bytes in base64url (43 characters). The viewer takes it out of its address
@@ -660,12 +668,15 @@ direction-control characters) move to `src/core/report`. They are used by both t
   script's click after it has expired is refused), and the app writes only while its own page has it (in Chromium a
   click in the frame activates the page that holds it). Writing the clipboard is the app's, in step D; the test page
   records the text. The prompt fences the repository's text between two marked lines, as data, not instructions.
+  Repository text can't close the fence (audit P6-2): every value from the snapshot (title, evidence, unknowns, an
+  unknown rule id) goes in as one JSON-quoted line, with control and format characters and U+2028/U+2029 also written
+  as `\uXXXX`, and both fence lines carry a marker of 16 random bytes, new for each prompt, which the instructions name.
 - **Zod runs without its compiled fast path** (`src/web/jitless.ts`, imported before any schema is made): it uses
   `new Function`, which the CSPs refuse and report.
 - **The policy.** The response carries `sandbox allow-scripts; default-src 'none'; script-src` (theme.js and the
   bundle, by hash) `; style-src` (the stylesheet, by hash) `; img-src data:; font-src data:; connect-src 'none';
-  base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors https://undergit.pages.dev
-  https://undergit.dev`. The page repeats it in a `<meta>`, without the sandbox and `frame-ancestors`, which a `<meta>`
+  base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors https://undergit.pages.dev` (the owned
+  origins only, audit P6-8). The page repeats it in a `<meta>`, without the sandbox and `frame-ancestors`, which a `<meta>`
   can't carry. `dist/_headers` sets it for `/viewer/*`, with `nosniff`, the referrer policy, a Permissions-Policy, HSTS,
   `noindex` and `no-cache`. Whether Pages applies `/viewer/*` to `/viewer/` itself is checked on the deployed site
   (step E); the middleware sets the same header in any case.
@@ -675,9 +686,11 @@ direction-control characters) move to `src/core/report`. They are used by both t
   `frame-ancestors` are production's. The tests are in `npm test`: `test/viewer.test.ts`, `test/viewer-isolation.test.ts`
   (Chromium), `test/viewer-guard.test.ts` and `test/viewer-protocol.test.ts` (Node).
 - **The interface, as built:** the tabs (a comparison has Overview, Changes and Files); every section folds under its
-  heading, which shows its count; tables over 10 rows start closed; the slider (10 to 2,000 lines, starting from the
-  threshold the snapshot was made with, read from its LARGE-FILE titles, else 400) recomputes both sides of a
-  comparison alike; the map's zoom (wheel and buttons), pan (drag), hover or focus lighting a box's arrows, and a click
+  heading, which shows its count; tables over 10 rows start closed; the slider (10 to 2,000 lines) starts at the shown
+  snapshot's own threshold (a comparison's: the later side's), read from its LARGE-FILE titles, else 400, and until it
+  is moved each snapshot shows the findings it was made with, unchanged (audit P6-1: before, a report took the
+  previous scan's threshold and recomputed); once moved, it recomputes LARGE-FILE at its value on the report, the
+  previous scan and both sides of a comparison alike; the map's zoom (wheel and buttons), pan (drag), hover or focus lighting a box's arrows, and a click
   or Enter opening the box; search in the report; each finding's why, what to do, evidence and "Copy as a prompt";
   Overview first, with the plain-words summary and, when the app passes the previous scan, "Since the last scan";
   pages for a file, a table, an edge function and a box of the map; the limits as the report states them. The viewer
@@ -689,7 +702,16 @@ direction-control characters) move to `src/core/report`. They are used by both t
   `frame-src` the viewer only): the snapshot is not made at build time but is fixture 02's, which the command line
   recorded in `test/golden/` (step A1), put into the page's script by the build. The landing page links to it rather than
   framing it, so the landing page runs no script but `theme.js`.
-- **Not yet, and why:** search and pages in the comparison view (later in phase 6, with the app); a page per API route
+- **A difference from the command line's `compare` (audit P6-10), recorded as a deviation from the spec's LARGE-FILE
+  row:** `undergit compare` keeps each snapshot file's own threshold. The viewer does the same until the slider moves;
+  from then on both sides are recomputed at the slider's one value, so two snapshots made at different thresholds can
+  show different new and resolved LARGE-FILE findings in the browser than in `undergit compare`. That is the point of
+  the slider (one rule applied to both), and it is shown only after the visitor moves it.
+- **The source and the notices (audit P6-12):** under the footer, the viewer says as text where its source code and
+  the third-party notices are (`viewer-source`). A sandboxed frame can't open a link (no popups, no top navigation)
+  and the viewer builds no address, so it is not a link; the app's and the site's own footers carry the links.
+- **Not yet, and why:** search and pages in the comparison view (not built in phase 6: the comparison has no search
+  box or pages; they come after it); a page per API route
   (the snapshot has no route facts) and which secrets an edge function reads (not in the snapshot): both need new
   rules; dragging boxes and "tidy up" (as planned); the app's clipboard writing, its address mirroring the tab and its
   theme passed to the viewer (built in step D, §6 "As built"); the landing page's sample (step E).
@@ -704,7 +726,7 @@ direction-control characters) move to `src/core/report`. They are used by both t
 | Someone not approved reaches `/app`, `/admin`, `/api` | Cloudflare Access signs everyone in; the middleware (§9) admits only known hosts, a fully verified Access JWT, and an `active` grant in D1 or the owner. Pages fails closed and routes every path through it |
 | A preview or another deployment gets production powers | No preview deployments; unknown hosts refused (§9, deployment matrix) |
 | A removed person keeps an old session | Their grant is checked in D1 on every request, so removal takes effect on their next one (§9) |
-| Another site makes the owner's browser call owner APIs | Owner APIs answer 404 to everyone but `OWNER_EMAIL`. Writes need the same `Origin`, JSON and `X-Owner-Panel: 1` |
+| Another site makes the owner's browser call owner APIs | Owner APIs answer 404 to everyone but `OWNER_EMAIL`. Writes need the same `Origin`, JSON and `X-UnderGit-Portal: 1` |
 | Private details leak into the usage log | Closed lists and bounded numbers only, the email taken from Access, never from the body (§9) |
 | Access-request spam | Size cap, honeypot field, one pending request per email (a unique index), 5 per IP address and 30 in all per day (atomic counters). IP addresses kept only as a keyed hash |
 | A poisoned dependency | Exact pins, each release at least two weeks old, lockfile, `npm ci`. Few dependencies: zod, ts-morph or typescript, Vite, Wrangler |
@@ -735,7 +757,7 @@ Every response gets these headers:
   - Every response from `/app`, `/admin` and `/api` carries `Cache-Control: private, no-store`, so nothing
     member-specific is served from a shared cache.
 - **Step E is accepted only on the deployed site,** with these checks run against each hostname, and repeated when
-  `undergit.dev` is connected:
+  `undergit.dev` is connected (and added to `OWNED_HOSTS`, the build's only list of trusted origins, audit P6-8):
   - no assertion;
   - an assertion from another application, or with the wrong issuer;
   - no email, an expired token, an unknown key;
@@ -955,9 +977,11 @@ The Cloudflare numbers (AR-10):
 | `counters` | day, key, n; updated with one atomic upsert | 2 days |
 | `membership` | id (always 1), revision | permanent, one row; never touched by retention |
 | `grants` | email (canonical, unique), state (`active` or `removed`), version, updated | while the person has access, or until 90 days after removal |
+| `settings` | key, value, updated; one row, `owner_hash`: the SHA-256 of the owner's canonical email (`0002_settings.sql`, audit P6-11) | permanent; never touched by retention |
 
 **Retention and the sign-in list:** a small scheduled Worker (`worker/`), bound to the same D1, runs every hour. It
-rewrites the sign-in list from D1 (above), and once a day deletes expired rows (the retention periods above). It runs
+rewrites the sign-in list from D1 (above), but only when its own `OWNER_EMAIL` hashes to the `owner_hash` the site
+recorded (audit P6-11; "As built in step F"), and once a day deletes expired rows (the retention periods above). It runs
 whether or not anyone uses the site.
 
 **Secrets:**
@@ -1012,7 +1036,8 @@ None are in the repository.
 - **The hourly Worker** (`undergit-hourly`, cron `0 * * * *`, bound to the same D1) runs retention at 03:00 UTC
   (`RETENTION` in `store.ts`; counters keep today and yesterday). **The sign-in list rewrite is step F's:** it needs
   `CF_API_TOKEN`, created and checked in step F. Until then the Worker reports it as skipped, and the "UnderGit members"
-  policy holds the owner alone, written once at its creation.
+  policy holds the owner alone, written once at its creation. *(Superseded by step F: the Worker now runs the rewrite,
+  and since the phase 6 audit only once D1 confirms its owner; see "As built in step F".)*
 - **What was created in Cloudflare** (identifiers only in the gitignored `.undergit/`): the D1 database `undergit` (read
   replication disabled; `0001_init.sql` applied through D1's query API and recorded in `d1_migrations`); the Pages
   project `undergit` (direct upload, no Git integration, production branch `main`, Functions fail closed for production
@@ -1061,8 +1086,10 @@ written to Cloudflare in step F; deployment waits on the owner.**
   for an approval, the allocation counted again from the rows as they are; then advances the revision only if that
   write happened. A moved revision is evaluated once more from fresh reads, then refused with `busy` ("someone else
   changed the list; try again"). Refusals: `owner` 403, `invalid` 400, `changed` / `busy` / `allocation_full` /
-  `no_account_seats` 409, `seats_unknown` / `not_configured` 503.
-- **Seats.** `free = ACCOUNT_SEATS − (Access users with access_seat)`. The account's limit can't be read with the
+  `no_account_seats` / `other_policies` 409, `seats_unknown` / `not_configured` 503.
+- **Seats.** `free = ACCOUNT_SEATS − (Access users with access_seat or gateway_seat)`: a user holds a seat through
+  Access or through Gateway / WARP, counted once (audit P6-3; Cloudflare's seat documentation; untested against
+  Cloudflare, where step E saw no Gateway seat). The account's limit can't be read with the
   planned permissions, so it is a setting, `ACCOUNT_SEATS` (50 on the Free plan; not a secret). Missing, the seat data or
   the sign-in list unreadable, or a list holding a rule that isn't one email (it could admit anyone): `seats_unknown`.
   The approval of a request and its `approved` status are one batch.
@@ -1072,6 +1099,28 @@ written to Cloudflare in step F; deployment waits on the owner.**
   token, account, application, policy or owner: nothing is written). The policy is addressed only by
   `ACCESS_POLICY_ID` under `ACCESS_APP_ID` in `CF_ACCOUNT_ID` (hex and hyphens only, so no other path can be named).
   The hourly Worker runs it every hour, then retention at 03:00 UTC whatever the rewrite did.
+- **The hourly Worker checks whose list it writes (audit P6-11).** When the owner's portal loads its people, the site
+  (signed in through Access) records the SHA-256 of the canonical `OWNER_EMAIL` in D1's `settings` (written only when
+  it differs; never the email itself). The Worker rewrites only when its own `OWNER_EMAIL` hashes to that value:
+  before the owner's first portal visit it answers `owner-unconfirmed`, with another email `owner-mismatch`, and
+  writes nothing either way (retention still runs). So a Worker whose secret differs from the site's can't write a
+  list without the real owner every hour. Approvals and removals in the portal rewrite the list as before.
+- **Other policies on the application (audit P6-11).** The portal and every approval also read the UnderGit Access
+  application's list of policies (`GET …/access/apps/{app}/policies`, read only, with the token's existing "Access
+  apps and policies" permission). Any policy other than the configured "UnderGit members" could let people sign in,
+  and take seats, outside the list: the portal warns and names it (`other_policies`), and approvals are refused with
+  `other_policies` (409) until it is removed in the dashboard; if the list can't be read, `policies_unreadable` and
+  approvals are refused as `seats_unknown`. Removals are never blocked.
+- **One owner per rule (audit P6-5).** The email rule (`canonicalEmail`, `validEmail`) is `src/server/email.ts`, used
+  by the request form, the portal's server and page, and the app; GitHub's owner and repository names are
+  `src/web/app/github/names.ts`; every `_headers` rule is built from the middleware's `BASE_HEADERS` (`headerRule` in
+  `src/server/headers.ts`); the viewer's slider orders findings with the core's `byId` (`withLargeFileThreshold` in
+  `rules.ts`), and the GitHub source checks a scope with the core's `scopeFound`.
+- **The notices (audit P6-7).** `THIRD-PARTY-NOTICES.txt` (TypeScript 6.0.2 with its Apache-2.0 licence and its own
+  third-party notices; @ts-morph/common and zod, MIT; the three fonts, SIL OFL 1.1) is served at
+  `/third-party-notices.txt` and linked beside the source link in every footer (`src/server/links.ts`). The fonts'
+  licences sit beside the fonts in each `fonts/` folder, and the bundles keep their licence comments (Vite's
+  `comments.legal`). The build stops if Vite reports a bundled package the notices don't name at its version.
 - **The portal's view (AR-26).** `GET people` reads D1, the policy and the Access users when the page loads and gives
   each person "on the sign-in list" / "not on it" / "unknown" and "holds a seat" / "no seat yet" / "unknown", with the
   time each was read; warnings for a list out of step, non-members listed, members not listed, rules that aren't
@@ -1222,6 +1271,13 @@ G is done**: the licence, the audit and the privacy notice come before anyone el
 | **F. The owner portal** | §9's admin APIs, the grant states and `/admin/`; the Cloudflare permissions and datasets checked first | §10's deployed removal test with a second identity; usage shown; Cloudflare numbers shown or marked unavailable |
 | **G. Audit, licence, open** | The phase 6 audit and fixes; `LICENSE` (AGPL-3.0) and the notices; README; `undergit.dev` connected once bought | Audit fixed; then the owner invites the first people |
 
+**Step G as built (2026-12-17):** the licence (`LICENSE`, AGPL-3.0-only as written, with a source link in every
+footer) and the third-party notices (`THIRD-PARTY-NOTICES.txt`, served at `/third-party-notices.txt`, §9 "As built in
+step F", P6-7) are done; the phase 6 audit is done (`docs/audits/phase-6.md`) and its thirteen findings are fixed, each
+with a test that failed first (the "Fixes" at the end of that file). Waiting on the owner: whether "only" (rather
+than "or later") is intended and who the copyright holder is (`docs/DISCUSSION.md`), buying `undergit.dev` (then
+`OWNED_HOSTS`), the deployment and the first invitations.
+
 ## 13. Response to Codex review 2
 
 | Point | Taken? | How |
@@ -1248,7 +1304,9 @@ G is done**: the licence, the audit and the privacy notice come before anyone el
   secure form).
 - Verifying their email address in Cloudflare, for request notifications.
 - A second email address of theirs, approved as a test identity for the removal test in step F.
-- Buying `undergit.dev` (D-17).
+- Buying `undergit.dev` (D-17), then adding it to `OWNED_HOSTS` (`src/web/build/viewer.ts`, audit P6-8).
+- The licence's two open questions: "AGPL-3.0-only" or "or later", and the copyright holder's name
+  (`docs/DISCUSSION.md`).
 - Inviting the first people, and any "merge" (D-6).
 
 ## 15. Response to Codex review 3, round 1

@@ -15,6 +15,7 @@ export type Shown = {
   fullName: string;
   githubRepoId: number | null;
   commitSha: string | null;
+  commitDate?: string | null;
   repoIdReason: "history-too-long" | null;
   id?: number;
 };

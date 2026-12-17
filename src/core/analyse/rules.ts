@@ -3,6 +3,11 @@ import type { Finding, FileEntry, Relationship } from "../schema.ts";
 
 export const DEFAULT_LARGE_FILE_LINES = 400;
 
+/** The snapshot's order for facts, relationships and findings: by id, compared as UTF-16 code units. */
+export function byId<T extends { id: string }>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
 /**
  * One finding per group of files caught in import loops. Its id is the sorted member list, so it is stable. Only the
  * eager imports between members are the loop's evidence: a lazy import() between them is not part of it.
@@ -41,4 +46,9 @@ export function largeFileFindings(inventory: FileEntry[], threshold: number): Fi
       evidence: [{ file: f.path }],
       unknowns: [],
     }));
+}
+
+/** A snapshot's findings with LARGE-FILE made again at `threshold` from its inventory, in the snapshot's order. */
+export function withLargeFileThreshold(findings: readonly Finding[], inventory: FileEntry[], threshold: number): Finding[] {
+  return byId([...findings.filter((f) => f.ruleId !== "LARGE-FILE"), ...largeFileFindings(inventory, threshold)]);
 }

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { scan } from "../src/node/scan.ts";
 import { snapshotText } from "../src/web/app/snapshot-file.ts";
-import { AppSite, EMAIL, chromium, connect, stored, viewerFrame } from "./helpers/app-site.ts";
+import { AppSite, EMAIL, chromium, skipBrowser, connect, stored, viewerFrame } from "./helpers/app-site.ts";
 import { FIXTURES, makeRepo, readTree, type Repo } from "./helpers/repo.ts";
 
 const TOKEN = "github_pat_memory_only_0123456789";
@@ -17,7 +17,7 @@ const KEPT = "github_pat_remembered_0123456789";
 // Code passed to evaluate runs in the browser; the project is typed for Node, without the DOM library.
 declare const document: any, location: any, navigator: any, localStorage: any;
 
-describe.skipIf(!chromium)("what the app keeps in the browser", () => {
+describe.skipIf(skipBrowser("what the app keeps in the browser"))("what the app keeps in the browser", () => {
   const app = new AppSite();
   let repo: Repo;
   let v1: string;

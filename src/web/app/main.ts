@@ -13,7 +13,8 @@ import { getMe, NotApproved, postUsage } from "./ui/api.ts";
 import { $, el, say, short, show, when } from "./ui/dom.ts";
 import { ReportScreen, type Shown } from "./ui/report.ts";
 import { askWhichToDelete, renderSaved } from "./ui/saved-view.ts";
-import { previousOf, SAVED_MAX, SavedScans, type NewScan, type SavedMeta } from "./ui/saved.ts";
+import { previousOf } from "./previous.ts";
+import { SAVED_MAX, SavedScans, type NewScan, type SavedMeta } from "./ui/saved.ts";
 import { ScanRunner } from "./ui/scan-runner.ts";
 import { TokenKeeper } from "./ui/token.ts";
 
@@ -139,7 +140,7 @@ async function scan(): Promise<void> {
       say($("progress"), `${sides > 1 ? `Commit ${side + 1} of ${sides}. ` : ""}${PHASE[p.phase] ?? "Working"}${count}`);
     });
     report({ kind: results.length > 1 ? "compare" : "scan", errorKind: null, files: sum(results.map((r) => r.snapshot.inventory.length)), bytes: sum(results.map((r) => r.meta.bytes)), ms: performance.now() - started });
-    const scans: NewScan[] = results.map((r) => ({ snapshot: r.snapshot, fullName: info.fullName, githubRepoId: r.meta.githubRepoId, commitSha: r.meta.commitSha, repoIdReason: r.meta.repoIdReason, from: "github" }));
+    const scans: NewScan[] = results.map((r) => ({ snapshot: r.snapshot, fullName: info.fullName, githubRepoId: r.meta.githubRepoId, commitSha: r.meta.commitSha, commitDate: r.meta.commitDate, repoIdReason: r.meta.repoIdReason, from: "github" }));
     show($("scanning"), false);
     show($("pick"), true);
     if (scans.length === 1) await showReport(scans[0]!);
@@ -161,7 +162,7 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 async function showReport(s: Shown): Promise<void> {
   const list = (await saved?.list()) ?? [];
-  const meta = { id: s.id, githubRepoId: s.githubRepoId, repoId: s.snapshot.source.repoId, commitSha: s.commitSha };
+  const meta = { id: s.id, githubRepoId: s.githubRepoId, repoId: s.snapshot.source.repoId, commitSha: s.commitSha, commitDate: s.commitDate ?? null, scannedAt: s.snapshot.source.scannedAt };
   const prev = previousOf(list, meta);
   const previous = prev ? ((await saved?.snapshot(prev.id)) ?? null) : null;
   show($("home"), false);
@@ -232,7 +233,7 @@ async function load(input: HTMLInputElement): Promise<void> {
   const r = await loadSnapshotFile(file);
   if (!r.ok) return say($("saved-message"), r.message);
   say($("saved-message"), "");
-  const s: NewScan = { snapshot: r.snapshot, fullName: r.snapshot.source.repoName || "repository", githubRepoId: null, commitSha: r.snapshot.source.commitSha, repoIdReason: null, from: "file" };
+  const s: NewScan = { snapshot: r.snapshot, fullName: r.snapshot.source.repoName || "repository", githubRepoId: null, commitSha: r.snapshot.source.commitSha, commitDate: null, repoIdReason: null, from: "file" };
   await showReport(s);
   await save(s);
 }

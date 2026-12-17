@@ -1,6 +1,8 @@
 // The few pages the server writes itself (docs/architecture.md §9): "not approved yet" for a signed-in person without
 // an active grant, and the answer to the access-request form. Fixed text only: nothing from a request is ever put
-// into them. Styled by the public site's stylesheet (/site/site.css), under the site's CSP.
+// into them. Styled by the public site's stylesheet (/site/site.css), under the site's CSP, with the site's footer
+// (the source code and the third-party notices, audit P6-12).
+import { SITE_FOOTER } from "./links.ts";
 
 function page(title: string, body: string): string {
   return `<!DOCTYPE html>
@@ -20,6 +22,7 @@ function page(title: string, body: string): string {
 ${body}
 </section>
 </main>
+${SITE_FOOTER}
 </body>
 </html>
 `;

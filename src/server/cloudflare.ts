@@ -1,9 +1,11 @@
 // The Cloudflare API, as the server uses it (docs/architecture.md §9): the "UnderGit members" policy (read and written
-// whole, addressed only by the identifiers in configuration), the account's Access users (who holds a seat), and the
+// whole, addressed only by the identifiers in configuration), the list of the UnderGit application's policies (read
+// only, to warn about any other), the account's Access users (who holds a seat), and the
 // portal's numbers (GraphQL analytics for the Pages Functions and the hourly Worker, Access sign-ins, the Access
 // audit log). Nothing else in Cloudflare is ever read or written. Platform-free: `fetch` is given (the platform's in
 // production, a mock in the tests). Every answer is checked for shape; anything unexpected is an error, never a guess.
-import { canonicalEmail, type Env } from "./env.ts";
+import type { Env } from "./env.ts";
+import { canonicalEmail } from "./email.ts";
 
 export const API = "https://api.cloudflare.com/client/v4";
 
@@ -82,6 +84,29 @@ export async function readSignInList(cfg: CfConfig, f: typeof fetch): Promise<Si
   return { emails: [...emails].sort(), foreign };
 }
 
+const POLICY_PAGES = 10;
+
+/**
+ * The names of the UnderGit application's policies other than "UnderGit members" (the configured one), read only
+ * (audit P6-11). Any such policy could let people sign in, and take seats, outside the sign-in list.
+ */
+export async function readOtherPolicies(cfg: CfConfig, f: typeof fetch): Promise<string[]> {
+  const names: string[] = [];
+  for (let page = 1; ; page++) {
+    const j = await call(cfg, f, "GET", `/accounts/${cfg.account}/access/apps/${cfg.app}/policies?page=${page}&per_page=50`);
+    if (!Array.isArray(j.result)) throw new CfError("policies unreadable");
+    for (const p of j.result) {
+      if (!isObject(p) || typeof p.id !== "string") throw new CfError("policies unreadable");
+      if (p.id !== cfg.policy) names.push(typeof p.name === "string" ? p.name : p.id);
+    }
+    const info = j.result_info;
+    const pages = isObject(info) && typeof info.total_pages === "number" ? info.total_pages : 1;
+    if (page >= pages) break;
+    if (page >= POLICY_PAGES) throw new CfError("too many policies to read");
+  }
+  return names.sort();
+}
+
 /** Writes the policy whole: an allow rule including exactly these emails, nothing excluded or required. */
 export async function writeSignInList(cfg: CfConfig, f: typeof fetch, emails: string[]): Promise<void> {
   await call(cfg, f, "PUT", policyPath(cfg), {
@@ -93,7 +118,10 @@ export async function writeSignInList(cfg: CfConfig, f: typeof fetch, emails: st
   });
 }
 
-/** Who holds one of the account's Zero Trust seats now, from the account's Access users (canonical, sorted). */
+/**
+ * Who holds one of the account's Zero Trust seats now, from the account's Access users (canonical, sorted). A user
+ * holds a seat through Access or through Gateway / WARP, counted once (audit P6-3).
+ */
 export type Seats = { holding: string[] };
 
 const SEAT_PAGES = 50;
@@ -105,7 +133,8 @@ export async function readSeats(cfg: CfConfig, f: typeof fetch): Promise<Seats> 
     if (!Array.isArray(j.result)) throw new CfError("users unreadable");
     for (const u of j.result) {
       if (!isObject(u) || typeof u.email !== "string" || typeof u.access_seat !== "boolean") throw new CfError("users unreadable");
-      if (u.access_seat) holding.add(canonicalEmail(u.email));
+      if (u.gateway_seat !== undefined && typeof u.gateway_seat !== "boolean") throw new CfError("users unreadable");
+      if (u.access_seat || u.gateway_seat === true) holding.add(canonicalEmail(u.email));
     }
     const info = j.result_info;
     const pages = isObject(info) && typeof info.total_pages === "number" ? info.total_pages : 1;

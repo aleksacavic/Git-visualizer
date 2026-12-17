@@ -3,15 +3,16 @@
 // the design system's three layers, the report's stylesheet and the app's own) with the fonts beside it, and
 // theme.js. No inline script or style, so the page's CSP allows 'self' only. Also the app's rules for dist/_headers:
 // the page's CSP (frame-src naming only the viewer on the site's own origins) and the worker's own CSP.
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { build } from "vite";
 import { readAsset } from "../../node/assets.ts";
 import { SITE_ORIGINS, VIEWER_PATH } from "./viewer.ts";
+import { clipboardPermissions, headerRule } from "../../server/headers.ts";
+import { bundledCode, copyFonts, KEEP_LEGAL } from "./legal.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const APP = join(ROOT, "src", "web", "app");
-const FONTS = ["BricolageGrotesque-Bold.woff2", "Figtree-Regular.woff2", "Figtree-SemiBold.woff2", "JetBrainsMono-Medium.woff2"];
 
 /** The app page's policy (§8, §9): its own scripts and styles only, GitHub's API, and the viewer as the only frame. */
 export const APP_CSP = [
@@ -42,6 +43,7 @@ async function bundle(entry: string, name: string, alias: Record<string, string>
     logLevel: "error",
     resolve: { alias },
     build: {
+      ...KEEP_LEGAL,
       write: false,
       minify: true,
       target: "es2022",
@@ -49,33 +51,19 @@ async function bundle(entry: string, name: string, alias: Record<string, string>
       lib: { entry, formats: ["es"], fileName: () => name },
     },
   });
-  const outputs = (Array.isArray(result) ? result : [result]) as { output: { type: string; code?: string }[] }[];
-  const chunks = outputs.flatMap((o) => o.output).filter((o) => o.type === "chunk");
-  if (chunks.length !== 1) throw new Error(`${name} bundled into ${chunks.length} scripts, not one.`);
-  return chunks[0]!.code!;
+  return bundledCode(result, name);
 }
 
 /** The headers of every app response, and the two policies, as Pages' _headers rules (no rule sets a header twice). */
 export function appHeaders(): string {
   return `# Made by src/web/build/app.ts: the app's response headers (docs/architecture.md §6, §8, §9).
-/app/*
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=(self)
-  Strict-Transport-Security: max-age=31536000
-  X-Robots-Tag: noindex
-  Cache-Control: private, no-store
-/app/
-  Content-Security-Policy: ${APP_CSP}
-/app/worker.js
-  Content-Security-Policy: ${WORKER_CSP}
-`;
+${headerRule("/app/*", { "permissions-policy": clipboardPermissions(), "x-robots-tag": "noindex", "cache-control": "private, no-store" })}${headerRule("/app/", { "content-security-policy": APP_CSP }, false)}${headerRule("/app/worker.js", { "content-security-policy": WORKER_CSP }, false)}`;
 }
 
 /** Builds the app into `outDir`/app and returns the files written and its _headers rules. */
 export async function buildApp(outDir: string): Promise<AppBuild> {
   const dir = join(outDir, "app");
-  mkdirSync(join(dir, "fonts"), { recursive: true });
+  mkdirSync(dir, { recursive: true });
   const app = await bundle(join(APP, "main.ts"), "app.js");
   // The worker takes TypeScript straight from the file ts-morph bundles (ts-browser.js): 4.7 MB instead of 8.1 MB.
   const worker = await bundle(join(APP, "worker.ts"), "worker.js", { "ts-morph": join(import.meta.dirname, "ts-browser.js") });
@@ -90,6 +78,6 @@ export async function buildApp(outDir: string): Promise<AppBuild> {
     ["theme.js", readAsset("theme.js")],
   ];
   for (const [name, body] of files) writeFileSync(join(dir, name), body);
-  for (const f of FONTS) copyFileSync(join(ROOT, "design-system", "fonts", f), join(dir, "fonts", f));
-  return { files: [...files.map(([n]) => `app/${n}`), ...FONTS.map((f) => `app/fonts/${f}`)], headers: appHeaders(), workerBytes: Buffer.byteLength(worker) };
+  const fonts = copyFonts(join(dir, "fonts"));
+  return { files: [...files.map(([n]) => `app/${n}`), ...fonts.map((f) => `app/fonts/${f}`)], headers: appHeaders(), workerBytes: Buffer.byteLength(worker) };
 }

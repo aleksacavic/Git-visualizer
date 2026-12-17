@@ -4,7 +4,8 @@
 import { ERROR_KINDS } from "../web/app/github/errors.ts";
 import { USAGE_KINDS, USAGE_MAX } from "../web/app/usage.ts";
 import { readCapped } from "./body.ts";
-import { canonicalEmail, type Env } from "./env.ts";
+import type { Env } from "./env.ts";
+import { canonicalEmail, validEmail } from "./email.ts";
 import { REQUEST_INVALID_PAGE, REQUEST_LIMIT_PAGE, REQUEST_RECORDED_PAGE, UNAVAILABLE_PAGE } from "./pages.ts";
 import { addRequest, count, logUsage, type UsageRow } from "./store.ts";
 
@@ -63,7 +64,6 @@ export async function usage(request: Request, env: Env, email: string, now: Date
   return json(200, { ok: true });
 }
 
-const EMAIL = /^[^\s@<>"'`,;:\\()[\]]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})+$/;
 
 /** HMAC-SHA-256 of the address under IP_SALT, hex: the address itself is never stored. */
 async function ipHash(ip: string, salt: string): Promise<string> {
@@ -90,7 +90,7 @@ export async function requestAccess(request: Request, env: Env, now: Date): Prom
   if ((form.get("website") ?? "") !== "") return htmlPage(200, REQUEST_RECORDED_PAGE);
   const email = canonicalEmail(form.get("email") ?? "");
   const note = (form.get("note") ?? "").trim();
-  if (email.length > 254 || !EMAIL.test(email) || [...note].length > LIMITS.requestNote) return htmlPage(400, REQUEST_INVALID_PAGE);
+  if (!validEmail(email) || [...note].length > LIMITS.requestNote) return htmlPage(400, REQUEST_INVALID_PAGE);
   const hash = await ipHash(request.headers.get("cf-connecting-ip") ?? "unknown", env.IP_SALT);
   // The address's own count first, so one address past its limit doesn't use up the day's places for everyone.
   if ((await count(env.DB, now, `request-ip:${hash}`)) > LIMITS.requestsPerIp) return htmlPage(429, REQUEST_LIMIT_PAGE);

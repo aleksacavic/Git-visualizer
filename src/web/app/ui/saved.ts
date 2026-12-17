@@ -14,6 +14,8 @@ export type SavedMeta = {
   fullName: string;
   githubRepoId: number | null;
   commitSha: string | null;
+  /** The commit's date, for a GitHub scan; absent from scans saved before it was kept, null for a loaded file. */
+  commitDate?: string | null;
   scannedAt: string;
   repoIdReason: "history-too-long" | null;
   from: "github" | "file";
@@ -72,7 +74,7 @@ export class SavedScans {
     const t = this.#db.transaction(["meta", "snapshots"], "readwrite");
     const src = s.snapshot.source;
     const meta: Omit<SavedMeta, "id"> = {
-      savedAt: new Date().toISOString(), fullName: s.fullName, githubRepoId: s.githubRepoId, commitSha: s.commitSha, scannedAt: src.scannedAt,
+      savedAt: new Date().toISOString(), fullName: s.fullName, githubRepoId: s.githubRepoId, commitSha: s.commitSha, commitDate: s.commitDate ?? null, scannedAt: src.scannedAt,
       repoIdReason: s.repoIdReason, from: s.from, repoId: src.repoId, configHash: src.configHash, scope: src.scope,
     };
     if (replaces !== undefined) {
@@ -91,13 +93,4 @@ export class SavedScans {
     t.objectStore("snapshots").delete(id);
     await done(t);
   }
-}
-
-/**
- * The scan to show as "since the last scan": the newest other saved scan of the same repository (by GitHub's id, or
- * else by the snapshot's repoId) at a different commit.
- */
-export function previousOf(list: SavedMeta[], m: { id?: number; githubRepoId: number | null; repoId: string | null; commitSha: string | null }): SavedMeta | null {
-  return list.find((x) => x.id !== m.id && x.commitSha !== m.commitSha &&
-    ((m.githubRepoId !== null && x.githubRepoId === m.githubRepoId) || (m.repoId !== null && x.repoId === m.repoId))) ?? null;
 }

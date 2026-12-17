@@ -44,6 +44,19 @@ export const BASE_HEADERS: Readonly<Record<string, string>> = {
   "strict-transport-security": "max-age=31536000",
 };
 
+/** The base set's Permissions-Policy with clipboard writing allowed to the page itself ("Copy as a prompt"). */
+export const clipboardPermissions = (): string => BASE_HEADERS["permissions-policy"]!.replace("clipboard-write=()", "clipboard-write=(self)");
+
+/**
+ * One rule of a `_headers` file. With `base`, the rule starts from BASE_HEADERS, which `headers` may replace, so the
+ * file and the middleware share one base set (audit P6-5).
+ */
+export function headerRule(path: string, headers: Record<string, string>, base = true): string {
+  const h: Record<string, string> = base ? { ...BASE_HEADERS } : {};
+  for (const [k, v] of Object.entries(headers)) h[k.toLowerCase()] = v;
+  return `${path}\n${Object.entries(h).map(([k, v]) => `  ${k}: ${v}`).join("\n")}\n`;
+}
+
 /** The public pages' policy (landing, privacy, terms, sample, the 404 page and the server's own small pages). */
 export const SITE_CSP = [
   "default-src 'none'",

@@ -10,6 +10,7 @@ import { scanGitHub, type GitHubError } from "../src/web/app/github.ts";
 import { parseRepoLink } from "../src/web/app/link.ts";
 import { loadSnapshotFile, snapshotFileName, snapshotText, SNAPSHOT_FILE_MAX } from "../src/web/app/snapshot-file.ts";
 import { usageBody, USAGE_MAX } from "../src/web/app/usage.ts";
+import { previousOf, type SavedLike } from "../src/web/app/previous.ts";
 import { appHeaders, APP_CSP, WORKER_CSP } from "../src/web/build/app.ts";
 import { FromViewer, ToViewer } from "../src/web/viewer/protocol.ts";
 import { FakeGitHub } from "./helpers/fake-github.ts";
@@ -131,8 +132,39 @@ describe("the app's response headers", () => {
       const names = forPath(p);
       expect(new Set(names).size, p).toBe(names.length);
     }
-    expect(rules.find((r) => r.pattern.test("/app/") && r.headers.some(([k]) => k === "Content-Security-Policy"))!.headers).toEqual([["Content-Security-Policy", APP_CSP]]);
+    expect(rules.find((r) => r.pattern.test("/app/") && r.headers.some(([k]) => k.toLowerCase() === "content-security-policy"))!.headers).toEqual([["content-security-policy", APP_CSP]]);
     expect(WORKER_CSP).toBe("default-src 'none'; connect-src https://api.github.com");
     expect(APP_CSP.split("; ")).toEqual(expect.arrayContaining(["script-src 'self'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'"]));
+  });
+});
+
+describe("since the last scan (audit P6-9)", () => {
+  const scan = (id: number, commitSha: string, scannedAt: string, commitDate: string | null, from: "github" | "file" = "github"): SavedLike => ({
+    id, githubRepoId: from === "github" ? 7 : null, commitSha, scannedAt, repoId: "r00t", commitDate,
+  });
+  // Newest saved first, as the list is kept.
+  const c3 = scan(3, "c3", "2026-12-03T00:00:00.000Z", "2026-11-03T00:00:00.000Z");
+  const c2 = scan(2, "c2", "2026-12-02T00:00:00.000Z", "2026-11-02T00:00:00.000Z");
+  const c1 = scan(1, "c1", "2026-12-01T00:00:00.000Z", "2026-11-01T00:00:00.000Z");
+
+  it("is the newest saved scan of the same repository from before the shown one, never a later one", () => {
+    const list = [c3, c2, c1];
+    expect(previousOf(list, c3)?.id).toBe(2);
+    expect(previousOf(list, c2)?.id).toBe(1);
+    expect(previousOf(list, c1)).toBeNull(); // the oldest has nothing before it: no "fixed later" shown as new
+  });
+
+  it("goes by the commit's date when it is known, else by when the scan was made", () => {
+    const old = scan(4, "c0", "2026-12-04T00:00:00.000Z", "2026-10-01T00:00:00.000Z"); // scanned last, but the oldest commit
+    expect(previousOf([old, c3, c2, c1], c1)?.id).toBe(4);
+    expect(previousOf([old, c3, c2, c1], old)).toBeNull();
+    const file = scan(5, "c5", "2026-11-02T12:00:00.000Z", null, "file"); // a loaded snapshot: its scan time
+    expect(previousOf([file, c3, c2, c1], c3)?.id).toBe(5);
+    expect(previousOf([file, c3, c2, c1], file)?.id).toBe(2);
+    const legacy = (x: SavedLike) => ({ ...x, commitDate: undefined }); // saved before commit dates were kept
+    expect(previousOf([legacy(c3), legacy(c2), legacy(c1)], legacy(c3))?.id).toBe(2);
+    expect(previousOf([legacy(c3), legacy(c2), legacy(c1)], legacy(c1))).toBeNull();
+    const sameSecond = (x: SavedLike) => ({ ...x, commitDate: "2026-11-01T00:00:00.000Z" }); // commits made in one second
+    expect(previousOf([sameSecond(c3), sameSecond(c2), sameSecond(c1)], sameSecond(c2))?.id).toBe(1);
   });
 });

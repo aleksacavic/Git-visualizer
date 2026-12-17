@@ -58,6 +58,24 @@ export async function retention(db: D1Database, now: Date): Promise<void> {
   ]);
 }
 
+// The owner, as the site knows it (audit P6-11): the hash of the email Access signed in to the portal with. Written
+// only when it differs, so a portal visit costs a write once.
+
+/** Records the owner's email hash; true when it changed. */
+export async function recordOwner(db: D1Database, hash: string, now: Date): Promise<boolean> {
+  const r = await db
+    .prepare("INSERT INTO settings (key, value, updated) VALUES ('owner_hash', ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated = excluded.updated WHERE settings.value <> excluded.value")
+    .bind(hash, now.toISOString())
+    .run();
+  return (r.meta?.changes ?? 0) > 0;
+}
+
+/** The owner's email hash as the site recorded it, or null before the owner's first portal visit. */
+export async function ownerHash(db: D1Database): Promise<string | null> {
+  const row = await db.prepare("SELECT value FROM settings WHERE key = 'owner_hash'").first<{ value: string }>();
+  return row?.value ?? null;
+}
+
 // Membership (§9 "Seats are budgeted, not promised", AR-27): the grants, the one revision row, and the two
 // conditional batches. Each batch writes the grant first, guarded by the revision read at the start, the person's
 // version as the portal showed it, and (for an approval) the allocation re-checked against the rows as they are now;

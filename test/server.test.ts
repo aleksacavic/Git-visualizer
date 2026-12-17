@@ -21,7 +21,7 @@ const SITE = `https://${HOST}`;
 const OWNER = "owner@example.com";
 const MEMBER = "member@example.com";
 const STRANGER = "stranger@example.com";
-const VIEWER_CSP = "sandbox allow-scripts; default-src 'none'; frame-ancestors https://undergit.pages.dev https://undergit.dev";
+const VIEWER_CSP = "sandbox allow-scripts; default-src 'none'; frame-ancestors https://undergit.pages.dev";
 const RULES = parseHeaders(headersFile(VIEWER_CSP) + appHeaders() + siteHeaders());
 /** A fixed clock: 2026-12-17 12:00 UTC. */
 const NOW = Date.UTC(2026, 11, 17, 12, 0, 0);

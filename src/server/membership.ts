@@ -3,8 +3,9 @@
 // conditional D1 batch serialized by the revision row (AR-27), and the sign-in list rewrite: the owner plus every
 // `active` grant, written whole from D1, read back, rewritten up to three more times when it differs from D1's
 // current state, and left to the hourly Worker past that. The order is always D1 first, then the rewrite.
-import { cfConfig, readSeats, readSignInList, writeSignInList, type CfConfig, type Seats, type SignInList } from "./cloudflare.ts";
-import { canonicalEmail, seatSetting, type Env } from "./env.ts";
+import { cfConfig, readOtherPolicies, readSeats, readSignInList, writeSignInList, type CfConfig, type Seats, type SignInList } from "./cloudflare.ts";
+import { seatSetting, type Env } from "./env.ts";
+import { canonicalEmail, validEmail } from "./email.ts";
 import { activeEmails, commitApproval, commitRemoval, readMembership, type Grant } from "./store.ts";
 
 /** Rewrites after the first, when the read-back differs from D1 (§9: "up to three times"). */
@@ -51,20 +52,17 @@ export async function rewriteSignInList(env: Env, f: typeof fetch): Promise<Rewr
   }
 }
 
-export type Refusal = "invalid" | "owner" | "changed" | "busy" | "allocation_full" | "seats_unknown" | "no_account_seats" | "not_configured";
+export type Refusal = "invalid" | "owner" | "changed" | "busy" | "allocation_full" | "seats_unknown" | "no_account_seats" | "other_policies" | "not_configured";
 export type Change = { ok: true; revision: number; signInList: Rewrite } | { ok: false; error: Refusal };
 
-const EMAIL = /^[^\s@<>"'`,;:\\()[\]]{1,64}@[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/;
-export const validEmail = (email: string): boolean => email.length <= 254 && EMAIL.test(email);
-
-/** The outside reads an approval needs, observed just before the batch. Null when either can't be read. */
-async function outside(cfg: CfConfig | null, f: typeof fetch): Promise<{ seats: Seats; list: SignInList } | null> {
+/** The outside reads an approval needs, observed just before the batch. Null when any can't be read. */
+async function outside(cfg: CfConfig | null, f: typeof fetch): Promise<{ seats: Seats; list: SignInList; others: string[] } | null> {
   if (!cfg) return null;
   try {
-    const [seats, list] = await Promise.all([readSeats(cfg, f), readSignInList(cfg, f)]);
+    const [seats, list, others] = await Promise.all([readSeats(cfg, f), readSignInList(cfg, f), readOtherPolicies(cfg, f)]);
     // A rule that isn't one email could admit anyone: the people who could take a seat can't be counted.
     if (list.foreign > 0) return null;
-    return { seats, list };
+    return { seats, list, others };
   } catch {
     return null;
   }
@@ -95,6 +93,8 @@ export async function approve(env: Env, f: typeof fetch, input: ApproveInput, no
     if (proposed.length > allocation) return { ok: false, error: "allocation_full" };
     const o = await outside(cfg, f);
     if (!o || limit === null) return { ok: false, error: "seats_unknown" };
+    // Another policy on the application could admit people outside the list: no approval until it is gone (P6-11).
+    if (o.others.length > 0) return { ok: false, error: "other_policies" };
     const free = limit - o.seats.holding.length;
     if (free < mayTake(proposed, o.list.emails, o.seats.holding).length) return { ok: false, error: "no_account_seats" };
     const written = await commitApproval(env.DB, { email, version: input.version, revision: m.revision, owner, allocation, now, ...(input.requestId === undefined ? {} : { requestId: input.requestId }) });
@@ -125,7 +125,7 @@ const active = (grants: Grant[]) => grants.filter((g) => g.state === "active").m
 export type ListMark = "on" | "off" | "unknown";
 export type SeatMark = "holds" | "none" | "unknown";
 export type Person = { email: string; state: "owner" | "active" | "removed"; version: number; updated: string | null; list: ListMark; seat: SeatMark };
-export type Warning = "list_out_of_step" | "list_has_non_members" | "list_missing_members" | "list_foreign_rules" | "account_seats_short" | "allocation_over" | "removed_holding_seats" | "list_unreadable" | "seats_unreadable";
+export type Warning = "list_out_of_step" | "list_has_non_members" | "list_missing_members" | "list_foreign_rules" | "account_seats_short" | "allocation_over" | "removed_holding_seats" | "list_unreadable" | "seats_unreadable" | "other_policies" | "policies_unreadable";
 
 export type PeopleView = {
   revision: number;
@@ -135,6 +135,8 @@ export type PeopleView = {
   people: Person[];
   signInList: { readAt: string | null; emails: string[] | null; extra: string[]; missing: string[]; foreign: number; inStep: boolean | null };
   seats: { readAt: string | null; limit: number | null; used: number | null; free: number | null; mayTake: number | null; removedHolding: string[] };
+  /** The application's policies other than "UnderGit members", as read now; null when they couldn't be read. */
+  accessApp: { readAt: string | null; otherPolicies: string[] | null };
   warnings: Warning[];
 };
 
@@ -157,7 +159,7 @@ export async function peopleView(env: Env, f: typeof fetch, now: () => Date): Pr
       return null;
     }
   };
-  const [list, seats] = await Promise.all([read((c) => readSignInList(c, f)), read((c) => readSeats(c, f))]);
+  const [list, seats, others] = await Promise.all([read((c) => readSignInList(c, f)), read((c) => readSeats(c, f)), read((c) => readOtherPolicies(c, f))]);
   const listed = list ? new Set(list.value.emails) : null;
   const held = seats ? new Set(seats.value.holding) : null;
   const mark = (e: string): [ListMark, SeatMark] => [listed ? (listed.has(e) ? "on" : "off") : "unknown", held ? (held.has(e) ? "holds" : "none") : "unknown"];
@@ -183,6 +185,8 @@ export async function peopleView(env: Env, f: typeof fetch, now: () => Date): Pr
   if (free !== null && take !== null && free < take) warnings.push("account_seats_short");
   if (allocation !== null && members.length > allocation) warnings.push("allocation_over");
   if (removedHolding.length) warnings.push("removed_holding_seats");
+  if (!others) warnings.push("policies_unreadable");
+  else if (others.value.length) warnings.push("other_policies");
   return {
     revision: m.revision,
     owner,
@@ -191,6 +195,7 @@ export async function peopleView(env: Env, f: typeof fetch, now: () => Date): Pr
     people,
     signInList: { readAt: list?.at ?? null, emails: list?.value.emails ?? null, extra, missing, foreign: list?.value.foreign ?? 0, inStep },
     seats: { readAt: seats?.at ?? null, limit, used, free, mayTake: take, removedHolding },
+    accessApp: { readAt: others?.at ?? null, otherPolicies: others?.value ?? null },
     warnings,
   };
 }

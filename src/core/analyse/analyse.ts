@@ -15,7 +15,7 @@ import { collectLimitations } from "./limitations.ts";
 import { packageFacts } from "./packages.ts";
 import { parseCodeFiles } from "./parse.ts";
 import { projectFileFacts } from "./project-files.ts";
-import { cycleFindings, DEFAULT_LARGE_FILE_LINES, largeFileFindings } from "./rules.ts";
+import { byId, cycleFindings, DEFAULT_LARGE_FILE_LINES, largeFileFindings } from "./rules.ts";
 import { findWorkspaces } from "./workspaces.ts";
 import { analyseSupabase } from "./supabase.ts";
 import { MIGRATION_PATH, supabaseResult } from "./supabase-facts.ts";
@@ -43,9 +43,14 @@ export type SourceInputs = {
   config: ScanConfig;
 };
 
+/** Whether a scan found anything at all under its scope (a file listed or skipped); the whole repository always counts. */
+export function scopeFound(found: { files: readonly unknown[]; skipped: readonly { path: string }[] }, scope: string): boolean {
+  return scope === "." || found.files.length > 0 || found.skipped.some((s) => s.path.startsWith(scope + "/"));
+}
+
 /** Throws when a scoped scan found nothing at all under its scope: the scope is not a folder of this state. */
 export function checkScope(gathered: Gathered, scope: string, mode: SourceInputs["mode"]): void {
-  if (scope !== "." && gathered.files.length === 0 && !gathered.skipped.some((s) => s.path.startsWith(scope + "/")))
+  if (!scopeFound(gathered, scope))
     throw new Error(`Scope "${scope}" is not a folder of this ${mode === "commit" ? "commit" : "working tree"}.`);
 }
 
@@ -195,10 +200,6 @@ function isAboveScope(path: string, scope: string): boolean {
   if (scope === ".") return false;
   const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".";
   return dir === "." || scope.startsWith(dir + "/");
-}
-
-function byId<T extends { id: string }>(items: T[]): T[] {
-  return [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /** Options that change what a scan sees. Output folders are not among them: they are UnderGit's own files. */

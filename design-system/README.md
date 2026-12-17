@@ -22,7 +22,7 @@ Costing-model's test of the same name):
   (the stacking index `--layer-*` aside).
 - A component token is defined by exactly one meaning token, and the report uses every one: the stylesheet, or for
   the map's geometry (`--map-column-width`, `--map-row-height`…) `mapGeometry` in `src/report/map.ts`, which reads
-  them through `resolveTokens` (`src/node/assets.ts`); the map's renderer (`src/report/draw-map.ts`) lays out the SVG
+  them through `resolveTokens` (`src/node/assets.ts`); the map's renderer (`src/report/draw-map-svg.ts`, through `draw-map.ts`) lays out the SVG
   in those sizes.
 - Every token that is defined is used, and every token that is read is defined; every class the stylesheet styles is
   drawn by the renderer.
@@ -47,10 +47,11 @@ in the same layers (marked `[gv]` in `meaning.css`):
 ## The website's viewer (phase 6, step C)
 
 The viewer (`src/web/viewer/viewer.css`, docs/architecture.md §7) draws its own parts (tabs, search, the large-file
-slider, folding sections, the map's tools and highlight, a page per thing, "Copy as a prompt") on top of
-`src/report/report.css`, under the same rules: tokens only, no primitive, every token it reads defined, layout
-changes at 760 and 1100 only (`test/ui-tokens.test.ts`). It adds no token: it reads meaning and component tokens that
-already exist. Its build inlines the same three layers, `report.css` and `viewer.css`, with the fonts as `data:` URLs.
+slider, folding sections, the map's tools and highlight, a page per thing, "Copy as a prompt", the line naming the
+source and the notices) on top of `src/report/report.css`, under the same rules: tokens only, no primitive, every token
+it reads defined, layout changes at 760 and 1100 only (`test/ui-tokens.test.ts`). It adds no token: it reads meaning and
+component tokens that already exist. Its build inlines the same three layers, `report.css` and `viewer.css`, with the
+fonts as `data:` URLs.
 
 ## The website's app (phase 6, step D)
 
@@ -91,7 +92,9 @@ it reads defined, layout changes only at 760. It adds no token.
 
 `fonts/`: Bricolage Grotesque 700 (display), Figtree 400 and 600 (text), JetBrains Mono 500 (code), as Latin-subset
 WOFF2 files, all under the SIL OFL 1.1 (licences beside them). `primitives.css` names them as `url('fonts/…')`, and the
-report inlines them as `data:` URLs (`src/node/assets.ts`). How they were made: `fonts/README.md`.
+report inlines them as `data:` URLs (`src/node/assets.ts`). The website copies each `fonts/` folder with the
+`OFL-*.txt` licences beside the fonts, and its third-party notices (`THIRD-PARTY-NOTICES.txt`) carry them in full
+(`src/web/build/legal.ts`). How they were made: `fonts/README.md`.
 
 ## Keeping in step with Agorium
 
