@@ -1,39 +1,35 @@
 /* The landing page's first screen (D-34): a short headline over the graph of a real scan of the sample app, drawn at
- * build time (src/web/build/landing-graph.ts): five tiers as columns on a wide screen, rows with arcs on a phone. Its
- * ground is quiet (a dot grid, a vignette, a faint wash in the lines' colours); its lines glow softly, one colour
- * per kind. This file draws every part and state of it; site/hero.ts and site/hero-motion.ts only set the states
- * and play the motion (the scan's sweep, the pulses), and only for a reader who hasn't asked for reduced motion.
- * Tokens only, as site.css (test/ui-tokens.test.ts). The only transition is the lighting's quick fade, dropped for
- * reduced motion. */
+ * build time (src/web/build/landing-graph.ts): five tiers as columns on a wide screen, rows with arcs on a phone. It
+ * sits on the page itself, with no card (the D-34 addendum): its backdrop (a dot grid, a faint wash in the lines'
+ * colours) fades into the page at every edge; its lines glow softly, one colour per kind. This file draws every part
+ * and state of it; site/hero.ts and site/hero-motion.ts only set the states and play the motion (the scan's sweep, the
+ * pulses), and only for a reader who hasn't asked for reduced motion. Tokens only, as site.css (test/ui-tokens.test.ts).
+ * The only transitions are the lighting's and the readout's quick fade, dropped for reduced motion. */
 
-/* ---------- The headline ---------- */
-.site-main > #hero { max-width: none; } /* the graph's card takes the window's width less the gutter, as the viewer's map (D-31) */
+/* ---------- The headline: one colour, a short line under it, then the two ways in ---------- */
+.site-main > #hero { max-width: none; } /* the graph takes the window's width less the gutter, as the viewer's map (D-31) */
 .site-main { overflow-x: clip; }
 .site-hero { position: relative; isolation: isolate; padding: var(--space-6) 0 0; }
 .site-hero-copy { max-width: var(--page-max-width); margin: 0 auto; text-align: center; }
-.site-hero-copy .site-eyebrow { margin-bottom: var(--space-3); }
+.site-hero-copy .site-kicker { display: block; margin-bottom: var(--space-3); color: var(--text-quiet); }
+.site-kicker .site-dot { display: inline-block; vertical-align: middle; margin: 0 var(--space-2) var(--space-0-5) 0; }
 .site-hero-copy .site-lede { margin: var(--space-3) auto 0; max-width: none; }
 .site-hero-copy .site-actions { justify-content: center; margin-top: var(--space-6); }
 
-/* ---------- The graph's card ---------- */
-.site-graph { position: relative; max-width: var(--hero-graph-max); margin: var(--space-6) auto 0; padding: var(--space-2); background: var(--panel-background); border-radius: var(--radius-card); box-shadow: var(--hero-map-shadow), var(--elev-flat); }
-.site-graph-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); padding: var(--space-1) var(--space-2) var(--space-2); }
-.site-graph-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; min-width: 0; font: var(--type-small); color: var(--text-quiet); }
-.site-graph-name code { font: var(--type-code); color: var(--text); }
-.site-graph-sub { font: var(--type-caption); }
-.site-map-chip { display: inline-flex; align-items: center; height: var(--badge-height); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--brand-ground); color: var(--brand-you); font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; }
+/* ---------- The graph, on the page itself: no card, no frame; its backdrop fades into the page at every edge ---------- */
+.site-graph { position: relative; max-width: var(--hero-graph-max); margin: var(--space-6) auto 0; }
 
-/* The legend: each kind a switch that shows or hides its lines */
-.site-legend { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
-.site-legend-item { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-compact); padding: 0 var(--space-3); border: var(--chip-border); border-radius: var(--radius-pill); background: var(--group); color: var(--text); font: var(--type-small); cursor: pointer; }
+/* The legend: a slim row above the drawing, each kind a switch that shows or hides its lines */
+.site-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-4); }
+.site-legend-item { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target-min); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-pill); background: none; color: var(--text); font: var(--type-small); cursor: pointer; }
 .site-legend-item b { font: var(--type-small-strong); color: var(--text-quiet); font-variant-numeric: tabular-nums; }
 .site-legend-item:hover { box-shadow: var(--state-layer-hover); }
-.site-legend-item[aria-pressed="false"] { color: var(--text-quiet); background: none; border-style: dashed; }
+.site-legend-item[aria-pressed="false"] { color: var(--text-quiet); text-decoration: line-through; }
 .site-legend-item[aria-pressed="false"] .swatch { background: var(--outline); }
 .site-legend-item:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: var(--focus-offset); }
 
-/* The stage: the ground under the drawing, which draws its own wash, dots and vignette (landing-graph.ts) */
-.site-graph-stage { position: relative; overflow: hidden; border-radius: var(--radius-control); background: var(--hero-graph-ground); box-shadow: var(--elev-flat); }
+/* The stage: the drawing draws its own wash, dots and fade (landing-graph.ts); the readout floats over its foot */
+.site-graph-stage { position: relative; }
 .site-graph-svg { display: block; width: 100%; height: auto; overflow: hidden; }
 .site-graph-wide { max-height: calc(var(--layout-screen) - var(--hero-graph-above)); min-height: var(--hero-graph-min); }
 .site-graph-phone { display: none; }
@@ -45,9 +41,9 @@
 .g-wash-3 { stop-color: var(--data-series-3); }
 .g-dot { fill: var(--hero-graph-dot); }
 .g-fade { stop-color: var(--hero-graph-ground); }
-.g-band { fill: var(--hero-graph-band); }
-.g-tier-n { font: var(--type-code); fill: var(--text-quiet); }
-.g-tier-name { font: var(--hero-graph-tier-type); letter-spacing: var(--track-heading); fill: var(--text); }
+.g-band { fill: none; } /* bands only show while the scan's beam passes */
+.g-tier-n { font: var(--type-caption); fill: var(--text-quiet); }
+.g-tier-name { font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; fill: var(--text-quiet); }
 .g-tier-note { font: var(--type-caption); fill: var(--text-quiet); }
 
 /* Lines: one colour per kind, a soft glow under each, an arrow head where it arrives; a wide, unseen band to point at */
@@ -98,32 +94,40 @@
 .is-tracing .g-edge.is-lit .g-line { stroke-width: var(--line-width-strong); }
 .site-hide-imports .g-k-imports, .site-hide-data .g-k-data, .site-hide-invokes .g-k-invokes { display: none; }
 
-/* ---------- Under the drawing: what is lit, what the sample is, the same lines as a table ---------- */
-.site-graph-readout { display: flex; align-items: center; min-height: calc(var(--control-compact) + var(--space-2)); margin: 0; padding: var(--space-1) var(--space-2) 0; font: var(--type-small); color: var(--text); overflow-wrap: anywhere; }
-.site-graph-hint { color: var(--text-quiet); }
+/* ---------- What is lit, said over the drawing's foot; then one quiet line, and the same lines as a table ---------- */
+.site-graph-readout { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; margin: 0; padding: var(--space-2); font: var(--type-small); color: var(--text); text-align: center; overflow-wrap: anywhere; opacity: 0; pointer-events: none; transition: opacity var(--motion-quick); }
+.site-graph.is-reading .site-graph-readout { opacity: 1; }
 .site-graph-readout-phone { display: none; }
-.site-graph-caption { padding: 0 var(--space-2); font: var(--type-caption); color: var(--text-quiet); }
+.site-graph-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: var(--space-1) var(--space-4); margin-top: var(--space-2); }
+.site-graph-caption { font: var(--type-caption); color: var(--text-quiet); }
 .site-graph-caption code, .site-graph-rows code { font: var(--type-code); }
-.site-graph-table { margin: var(--space-2) var(--space-2) var(--space-1); }
-.site-graph-rows { width: 100%; border-collapse: collapse; font: var(--type-cell); }
+.site-graph-table summary { font: var(--type-caption); color: var(--text-quiet); cursor: pointer; }
+.site-graph-table summary:hover { color: var(--link); }
+.site-graph-table[open] { flex-basis: 100%; }
+.site-graph-rows { width: 100%; margin-top: var(--space-2); border-collapse: collapse; font: var(--type-cell); }
 .site-graph-rows caption { text-align: left; font: var(--type-caption); color: var(--text-quiet); padding-bottom: var(--space-2); }
 .site-graph-rows th { text-align: left; font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); }
 .site-graph-rows th, .site-graph-rows td { padding: var(--space-1-5) var(--cell-pad-x); border-bottom: var(--border-hairline); }
 .site-graph-rows small { color: var(--text-quiet); }
 
-/* ---------- A phone: the rows and arcs drawing, its readout kept in sight while the drawing is ---------- */
+/* ---------- A phone: shorter words above, the rows and arcs drawing, its readout kept in sight while it says something ---------- */
 @media (max-width: 760px) {
-  .site-hero { padding-top: var(--space-6); }
-  .site-graph { margin-top: var(--space-6); padding: var(--space-1-5); }
-  .site-graph-bar { padding-inline: var(--space-1); }
-  .site-graph-sub { display: none; } /* the caption under the graph says it too */
+  .site-hero { padding-top: var(--space-4); }
+  .site-kicker-more, .site-lede-more { display: none; } /* shorter words, so the graph starts higher */
+  .site-hero-copy .site-kicker { margin-bottom: var(--space-2); }
+  .site-hero-copy .site-lede { margin-top: var(--space-2); }
+  .site-hero-copy .site-actions { margin-top: var(--space-4); gap: var(--space-1) var(--space-2); }
+  .site-hero-actions .site-button-large { min-height: var(--target-min); }
+  .site-graph { margin-top: var(--space-4); }
+  .site-legend { gap: 0 var(--space-2); }
+  .site-legend-item { gap: var(--space-1-5); padding: 0 var(--space-1); font: var(--type-caption); }
+  .site-legend-item b { font: var(--type-caption); }
   .site-graph-wide { display: none; }
   .site-graph-phone { display: block; }
   .site-graph-readout { display: none; }
-  .site-graph-readout-phone { display: flex; }
-  .site-graph.is-reading .site-graph-readout-phone { position: sticky; bottom: 0; z-index: var(--z-top-bar); margin: 0 calc(var(--space-1-5) * -1); padding: var(--space-2) var(--space-3); background: var(--panel-background); border-top: var(--border-hairline); border-radius: 0 0 var(--radius-card) var(--radius-card); }
+  .site-graph.is-reading .site-graph-readout-phone { position: sticky; bottom: 0; z-index: var(--z-top-bar); display: flex; margin: 0; padding: var(--space-2) var(--space-3); background: var(--panel-background); border-top: var(--border-hairline); font: var(--type-small); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .g-edge, .g-halo, .g-node { transition: none; }
+  .g-edge, .g-halo, .g-node, .site-graph-readout { transition: none; }
 }

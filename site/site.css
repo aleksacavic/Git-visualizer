@@ -1,5 +1,5 @@
-/* The public site's own parts (docs/architecture.md §3, §9, docs/06-public-site-plan.md §2): the top bar's menu and
- * theme switch, the landing page, privacy, terms, the sample and the server's small pages, on top of the report's
+/* The public site's own parts (docs/architecture.md §3, §9, docs/06-public-site-plan.md §2): the top bar's links and
+ * theme button, the landing page, privacy, terms, the sample and the server's small pages, on top of the report's
  * stylesheet (src/report/report.css), whose top bar, sections, cards, badges, chips and notes they reuse. Tokens only,
  * as in report.css (design-system/README.md): no raw colour, size, timing or font, and no primitive.
  * test/ui-tokens.test.ts checks it. Layout changes at 760 and 1100 only. Nothing here moves: the landing page's
@@ -10,23 +10,16 @@
 /* ---------- The top bar: as wide as the window, the mark at its left edge, Sign in at its right (D-33) ---------- */
 .site-top .top-bar-inner { max-width: none; }
 
-/* The site's links, the theme switch, and Sign in with its menu (top right) */
+/* The site's links, the theme button (src/web/controls.css), Sign in as a text link and Request access, the one solid
+ * button (D-34, round 2) */
 .site-home { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); text-decoration: none; min-width: 0; }
 .site-nav { margin-left: auto; display: flex; align-items: center; gap: var(--space-4); font: var(--type-small-strong); }
 .site-nav a { color: var(--text-quiet); text-decoration: none; }
 .site-nav a:hover { color: var(--link); }
-.site-theme[hidden] { display: none; }
-.site-menu { position: relative; flex: none; }
-.site-menu summary { list-style: none; }
-.site-menu summary::-webkit-details-marker { display: none; }
-.site-caret { display: inline-block; margin-left: var(--space-1-5); border-left: var(--space-1) solid transparent; border-right: var(--space-1) solid transparent; border-top: var(--space-1) solid currentColor; }
-.site-menu[open] .site-caret { transform: rotate(180deg); }
-.site-menu-panel { position: absolute; right: 0; top: calc(100% + var(--space-2)); z-index: var(--z-top-bar); width: calc(var(--layout-column-min) + var(--space-6)); display: flex; flex-direction: column; gap: var(--space-0-5); padding: var(--space-1-5); background: var(--panel-background); border: var(--border-hairline); border-radius: var(--radius-control); box-shadow: 0 var(--space-4) var(--space-8) var(--shadow-strong); }
-.site-menu-item { display: flex; flex-direction: column; gap: var(--space-0-5); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control-small); color: var(--text); text-decoration: none; }
-.site-menu-item b { font: var(--type-small-strong); }
-.site-menu-item small { font: var(--type-caption); color: var(--text-quiet); }
-.site-menu-item:hover { box-shadow: var(--state-layer-hover); }
-.site-menu-item:focus-visible, .site-button:focus-visible, .site-tabs button:focus-visible, .site-dialog-close:focus-visible, .site-panel:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: var(--focus-offset); }
+.site-signin { font: var(--type-small-strong); color: var(--text); text-decoration: none; white-space: nowrap; }
+.site-signin:hover { color: var(--link); }
+.site-signin:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: var(--focus-offset); border-radius: var(--radius-inner); }
+.site-button:focus-visible, .site-tabs button:focus-visible, .site-dialog-close:focus-visible, .site-panel:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: var(--focus-offset); }
 
 /* ---------- Shared parts of the site's pages ---------- */
 .site-main .section:first-child { margin-top: var(--space-8); }
@@ -55,8 +48,7 @@
 .site-eyebrow { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--accent-text); }
 .site-dot { position: relative; flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--success); }
 .site-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--success); }
-.site-display { margin: 0; font: var(--type-display); font-size: calc(var(--space-12) + var(--space-2)); letter-spacing: var(--track-display); }
-.site-hl { color: var(--accent-text); text-decoration-line: underline; text-decoration-color: var(--brand-you); text-decoration-thickness: var(--space-1); text-underline-offset: var(--space-1-5); text-decoration-skip-ink: none; }
+.site-display { margin: 0; font: var(--type-display); letter-spacing: var(--track-display); }
 .site-lede { margin: var(--space-4) 0 0; font: var(--type-lead); color: var(--text-quiet); max-width: var(--reading-width); }
 .site-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); margin: var(--space-8) 0 var(--space-6); max-width: var(--reading-width); }
 .site-stats div { display: flex; flex-direction: column; }
@@ -168,9 +160,9 @@
 @media (max-width: 760px) {
   .site-title { font: var(--type-title); letter-spacing: var(--track-title); }
   .site-nav { display: none; }
-  .site-theme { display: none; } /* a phone follows the device's own setting: the bar has room for the name and Sign in only */
-  .site-menu { margin-left: auto; }
-  .site-display { font: var(--type-display); }
+  .site-top .theme-cycle { display: none; } /* a phone follows the device's own setting: the bar keeps the name, Sign in and Request access */
+  .site-signin { margin-left: auto; }
+  .site-display { font: var(--type-title); letter-spacing: var(--track-title); }
   .site-lede { font: var(--type-body); }
   .site-stats { gap: var(--space-4); }
   .site-section { margin-top: var(--space-12); }

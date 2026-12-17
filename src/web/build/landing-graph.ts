@@ -109,12 +109,12 @@ ${[1, 2, 3].map((n) => html`<radialGradient id="${id}-wash-${n}"><stop class="g-
 function ground(laid: Laid, id: string, wide: boolean): Html {
   const { width: w, height: h } = laid;
   const washes: [number, number, number, number][] = wide ? [[0.12, 0.4, 0.45, 0.7], [0.9, 0.65, 0.4, 0.65], [0.55, 1, 0.35, 0.45]] : [[0.85, 0.08, 0.9, 0.12], [0.15, 0.5, 0.9, 0.15], [0.75, 0.92, 0.9, 0.12]];
-  // The ground reaches past the drawing's own box, to the edges of the stage it is centred in, and fades out on the
-  // way: an ellipse of the drawing's proportions, clear in the middle, the stage's own colour at its rim.
-  const r = Math.max(w, h) * 0.62, k = w >= h ? `1 ${r1((h / w) * 1.4)}` : `${r1((w / h) * 1.6)} 1`;
+  // The ground fades into the page at every edge: an ellipse touching the drawing's four sides, clear in the middle,
+  // the page's own colour at its rim and past it, so nothing frames the graph.
+  const r = Math.max(w, h) / 2, k = w >= h ? `1 ${r1(h / w)}` : `${r1(w / h)} 1`;
   const all = html`x="${r1(-w)}" y="${r1(-h)}" width="${r1(3 * w)}" height="${r1(3 * h)}"`;
   return html`<g class="g-ground" aria-hidden="true">
-<radialGradient id="${id}-fade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${r1(r)}" gradientTransform="translate(${r1(w / 2)} ${r1(h / 2)}) scale(${k})"><stop class="g-fade" offset="0.5" stop-opacity="0"/><stop class="g-fade" offset="1"/></radialGradient>
+<radialGradient id="${id}-fade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${r1(r)}" gradientTransform="translate(${r1(w / 2)} ${r1(h / 2)}) scale(${k})"><stop class="g-fade" offset="0.55" stop-opacity="0"/><stop class="g-fade" offset="0.98"/></radialGradient>
 <g class="g-wash">${washes.map(([x, y, rx, ry], n) => html`<ellipse cx="${r1(x * w)}" cy="${r1(y * h)}" rx="${r1(rx * w)}" ry="${r1(ry * h)}" fill="url(#${id}-wash-${n + 1})"/>`)}</g>
 <rect ${all} fill="url(#${id}-dots)"/>
 <rect ${all} fill="url(#${id}-fade)"/>
@@ -141,7 +141,7 @@ function drawing(s: Showcase, laid: Laid, z: Sizes, id: string, wide: boolean): 
   const beam = wide
     ? html`<rect class="g-beam-glow" x="${-z.wide.gapX}" y="0" width="${z.wide.gapX}" height="${r1(laid.height)}" fill="url(#${id}-beam)"/><path class="g-beam-edge" d="M0 0V${r1(laid.height)}"/>`
     : html`<rect class="g-beam-glow" x="0" y="${-z.wide.gapX}" width="${r1(laid.width)}" height="${z.wide.gapX}" fill="url(#${id}-beam)"/><path class="g-beam-edge" d="M0 0H${r1(laid.width)}"/>`;
-  return html`<svg class="site-graph-svg site-graph-${wide ? "wide" : "phone"}" id="${id}" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 ${r1(laid.width)} ${r1(laid.height)}" role="group" aria-label="The sample's graph, from its screens to its database: ${num(s.nodes.length)} boxes in ${num(TIERS.length)} tiers and ${plural(s.edges.length, "line")}. Each box is a button that traces its lines; the same lines are in the table under it." data-length="${r1(wide ? laid.width : laid.height)}">
+  return html`<svg class="site-graph-svg site-graph-${wide ? "wide" : "phone"}" id="${id}" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 ${r1(laid.width)} ${r1(laid.height)}" role="group" aria-label="The graph of ${SAMPLE_NAME}, a made-up app, from its screens to its database: ${num(s.nodes.length)} boxes in ${num(TIERS.length)} tiers and ${plural(s.edges.length, "line")}. Each box is a button that traces its lines; the same lines are in the table under it." data-length="${r1(wide ? laid.width : laid.height)}">
 ${defs(id, z, !wide)}
 ${ground(laid, id, wide)}
 <g class="g-bands">${bands}</g>
@@ -159,7 +159,8 @@ function table(s: Showcase): Html {
     const a = s.nodes[e.from]!, b = s.nodes[e.to]!;
     return html`<tr><td><code>${a.label}</code> <small>${TIERS[a.tier]!.name}</small></td><td><code>${b.label}</code> <small>${TIERS[b.tier]!.name}</small></td><td>${KIND_WORDS[e.kind]}</td><td>${num(e.count)}</td></tr>`;
   };
-  return html`<table class="site-graph-rows"><caption>Every line of the sample's graph: from, to, kind, links</caption>
+  const left = s.left.length ? html` Folders whose lines all stay inside their own tier (${joinHtml(s.left.map((l) => html`<code>${l}</code>`), ", ")}) are left out.` : "";
+  return html`<table class="site-graph-rows"><caption>Every line of the graph of <code>${SAMPLE_NAME}</code>, a small invoicing app written for this page and read by the same analysis your scans use: from, to, kind, links.${left}</caption>
 <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Kind</th><th scope="col">Links</th></tr></thead>
 <tbody>${s.edges.map(row)}</tbody></table>`;
 }
@@ -172,20 +173,18 @@ export function heroGraph(s: Showcase, z: Sizes = graphSizes()): HeroGraph {
   const phone = arcs(s.nodes, s.edges, s.finding?.node ?? null, wide.order, z.phone);
   const legend = KINDS.map((k) =>
     html`<button type="button" class="site-legend-item" data-kind="${k}" aria-pressed="true" title="Show or hide the ${KIND_WORDS[k]}"><span class="swatch swatch-${k}" aria-hidden="true"></span>${KIND_WORDS[k]}<b>${num(kindCount(s.edges, k))}</b></button>`);
-  const left = s.left.length ? html` Folders whose lines all stay inside their own tier (${joinHtml(s.left.map((l) => html`<code>${l}</code>`), ", ")}) are left out.` : "";
   const figure = html`<figure class="site-graph" id="hero-map" aria-labelledby="hero-graph-caption">
-<div class="site-graph-bar">
-<p class="site-graph-name"><span class="site-map-chip">Sample</span><code>${SAMPLE_NAME}</code><span class="site-graph-sub">a small made-up app, scanned by UnderGit when this page was built</span></p>
 <div class="site-legend" role="group" aria-label="Kinds of line: press one to show or hide it">${legend}</div>
-</div>
 <div class="site-graph-stage">
 ${drawing(s, wide, z, "hg", true)}
 ${drawing(s, phone, z, "hp", false)}
+<p class="site-graph-readout" id="hg-readout" aria-live="polite"></p>
 </div>
-<p class="site-graph-readout" id="hg-readout" aria-live="polite"><span class="site-graph-hint">Hover or focus a box to trace its lines. Press a kind to show or hide it.</span></p>
-<p class="site-graph-readout site-graph-readout-phone" id="hp-readout" aria-live="polite"><span class="site-graph-hint">Tap a box to trace its lines.</span></p>
-<figcaption class="site-graph-caption" id="hero-graph-caption">A sample, not anyone's code: <code>${SAMPLE_NAME}</code>, a small invoicing app written for this page, read by the same analysis your scans use. Every box, line and finding is the scan's.${left} The full sample report, of another small app, is one click away: <a href="/sample/">open it</a>.</figcaption>
-<details class="more site-graph-table"><summary>The graph as a table</summary><div class="more-body">${table(s)}</div></details>
+<p class="site-graph-readout site-graph-readout-phone" id="hp-readout" aria-live="polite"></p>
+<div class="site-graph-foot">
+<figcaption class="site-graph-caption" id="hero-graph-caption"><code>${SAMPLE_NAME}</code>, a made-up app, as UnderGit reads it</figcaption>
+<details class="site-graph-table"><summary>as a table</summary>${table(s)}</details>
+</div>
 </figure>`;
   return { figure, wide, phone };
 }

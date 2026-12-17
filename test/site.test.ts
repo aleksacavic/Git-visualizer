@@ -113,15 +113,6 @@ const words = (fragment: string) =>
   fragment.replace(/<[^>]+>/g, " ").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("the landing page as the owner asked for it (2026-12-17)", () => {
-  it("puts Sign in and Request access in the top bar of every page, as PreCon has them", () => {
-    for (const p of PAGES) {
-      const bar = /<header class="top-bar[^"]*">[\s\S]*?<\/header>/.exec(read(p))?.[0] ?? "";
-      expect(bar, p).toMatch(/<details class="site-menu"/);
-      expect(bar, p).toMatch(/<a class="site-menu-item" href="\/app\/">[\s\S]*?Sign in/);
-      expect(bar, p).toMatch(/<a class="site-menu-item" href="\/#request" data-rq>[\s\S]*?Request access/);
-    }
-  });
-
   it("has no dead link: every address on every page is a built file, a fragment on its page, or the source code", () => {
     const pages = [...PAGES, "app/index.html", "admin/index.html"];
     const exists = (path: string) => {
@@ -335,51 +326,6 @@ describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, un
     return { context, page, console, refused: () => site.refused.slice(from) };
   }
 
-  it("opens the Sign in menu from the top bar, and its Request access opens the request form over the page", async () => {
-    const { context, page, console, refused } = await open("/");
-    expect(await page.isVisible(".top-bar .site-menu-panel")).toBe(false);
-    await page.click(".top-bar .site-menu summary");
-    expect(await page.isVisible('.top-bar .site-menu-item[href="/app/"]')).toBe(true);
-    await page.click('.top-bar .site-menu-item[href="/#request"]');
-    await page.waitForSelector("dialog#request-dialog[open]");
-    expect(await page.isVisible('dialog#request-dialog form.site-form input[name="email"]')).toBe(true);
-    expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("email");
-    expect(await page.isVisible(".top-bar .site-menu-panel")).toBe(false);
-    expect(page.url()).toBe(`${SITE}/`);
-    await page.keyboard.press("Escape");
-    await page.waitForSelector("dialog#request-dialog", { state: "hidden" });
-    // The form is back in its section, where /#request (the server's pages link there) finds it.
-    expect(await page.isVisible('#request form.site-form input[name="email"]')).toBe(true);
-    expect(console).toEqual([]);
-    expect(refused()).toEqual([]);
-    await context.close();
-  });
-
-  it("closes the menu with Escape or a click elsewhere", async () => {
-    const { context, page } = await open("/privacy/");
-    await page.click(".top-bar .site-menu summary");
-    expect(await page.isVisible(".top-bar .site-menu-panel")).toBe(true);
-    await page.keyboard.press("Escape");
-    expect(await page.isVisible(".top-bar .site-menu-panel")).toBe(false);
-    await page.click(".top-bar .site-menu summary");
-    await page.click("h1");
-    expect(await page.isVisible(".top-bar .site-menu-panel")).toBe(false);
-    // On another page, Request access goes to the form on the home page.
-    expect(await page.getAttribute('.top-bar .site-menu-item[data-rq]', "href")).toBe("/#request");
-    await context.close();
-  });
-
-  it("switches the theme from the top bar", async () => {
-    const { context, page, console } = await open("/");
-    await page.click('.top-bar [data-theme-choice="dark"]');
-    expect(await page.getAttribute("html", "data-scheme")).toBe("dark");
-    expect(await page.getAttribute('.top-bar [data-theme-choice="dark"]', "aria-pressed")).toBe("true");
-    await page.click('.top-bar [data-theme-choice="light"]');
-    expect(await page.getAttribute("html", "data-scheme")).toBe("light");
-    expect(console).toEqual([]);
-    await context.close();
-  });
-
   it("shows the report tour one tab at a time, by click or arrow key", async () => {
     const { context, page } = await open("/");
     await page.click("#tour-tab-supabase");
@@ -392,14 +338,10 @@ describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, un
     await context.close();
   });
 
-  it("fits a phone: no sideways scrolling, and the Sign in menu inside the screen", async () => {
+  it("fits a phone: no sideways scrolling", async () => {
     const { context, page, console, refused } = await openWith("/", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await page.click(".top-bar .site-menu summary");
-    const box = await page.locator(".top-bar .site-menu-panel").boundingBox();
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
     expect(console).toEqual([]);
     expect(refused()).toEqual([]);
     await context.close();

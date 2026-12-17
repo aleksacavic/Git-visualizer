@@ -10,6 +10,7 @@ import { readAsset } from "../../node/assets.ts";
 import { headerRule } from "../../server/headers.ts";
 import { bundledCode, copyFonts, KEEP_LEGAL } from "./legal.ts";
 import { webStylesheet } from "./styles.ts";
+import { withThemeButton } from "./theme-button.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const ADMIN = join(ROOT, "src", "web", "admin");
@@ -47,7 +48,7 @@ async function bundle(entry: string): Promise<string> {
 export async function buildAdmin(outDir: string): Promise<{ files: string[]; headers: string }> {
   const dir = join(outDir, "admin");
   mkdirSync(dir, { recursive: true });
-  const html = readFileSync(join(ADMIN, "index.html"), "utf8");
+  const html = withThemeButton(readFileSync(join(ADMIN, "index.html"), "utf8"));
   if (/<script>|<style|\sstyle=|\son[a-z]+=/i.test(html)) throw new Error("The portal's page holds an inline script or style, which its CSP refuses.");
   const css = webStylesheet([join(ROOT, "src", "web", "app", "app.css"), join(ADMIN, "admin.css")], "admin.css");
   const files: [string, string][] = [["index.html", html], ["admin.js", await bundle(join(ADMIN, "main.ts"))], ["admin.css", css], ["theme.js", readAsset("theme.js")]];

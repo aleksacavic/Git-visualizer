@@ -2,7 +2,7 @@
 // The graph is in the page, finished, drawn at build time from a real scan of the sample app
 // (src/web/build/landing-graph.ts); this script makes it answer:
 // - hovering or focusing a box traces its lines and the boxes at their other ends, and steps the rest back; a line
-//   traces itself; the readout under the graph says what is traced, in the scan's words;
+//   traces itself; the readout over the graph's foot says what is traced, in the scan's words;
 // - pressing a box (a click, a tap, Enter or Space) keeps it traced; pressing it again, or Escape, lets it go;
 // - each kind in the legend shows or hides that kind of line, in both drawings;
 // - unless the reader asked for reduced motion, the scan sweeps across and the pulses run (hero-motion.ts).
@@ -22,11 +22,10 @@ function wire(figure: HTMLElement, svg: SVGSVGElement, readout: HTMLElement, dat
   const edges = [...svg.querySelectorAll<SVGGElement>("g.g-edge")];
   const halos = [...svg.querySelectorAll<SVGPathElement>(".g-halo")];
   const callout = svg.querySelector<SVGGElement>(".g-callout");
-  const hint = [...readout.childNodes];
   const num = (el: Element, name: string) => Number(el.getAttribute(name));
   let pinned: number | null = null;
 
-  /** Lights a box (`node`) or a line (`line`), or nothing; says what it is under the graph. */
+  /** Lights a box (`node`) or a line (`line`), or nothing; says what it is over the graph's foot. */
   const trace = (node: number | null, line: number | null = null) => {
     const on = node !== null || line !== null;
     const lit = new Set<number>(), ends = new Set<number>();
@@ -48,8 +47,7 @@ function wire(figure: HTMLElement, svg: SVGSVGElement, readout: HTMLElement, dat
     svg.classList.toggle("is-tracing", on);
     figure.classList.toggle("is-reading", on);
     const said = node !== null ? data.nodes[node] : line !== null ? data.lines[line] : null;
-    if (said) readout.textContent = said;
-    else readout.replaceChildren(...hint);
+    readout.textContent = said ?? "";
   };
   const rest = () => trace(pinned);
   const press = (n: SVGGElement) => {

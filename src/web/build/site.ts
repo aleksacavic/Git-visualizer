@@ -2,8 +2,8 @@
 // (/), privacy (/privacy/), terms (/terms/), the sample (/sample/, the viewer fed a snapshot the command line made of
 // fixture 02), the 404 page (Pages serves dist/404.html for any unknown address, so it never falls back to the landing
 // page), the stylesheet (/site/site.css: the design system's three layers, the report's stylesheet, the website's
-// layer and the site's own) with the fonts and theme.js beside it, the site's one script (/site/site.js: the Sign in menu, the theme
-// switch, and on the landing page its request dialog and motion), the landing page's map script (/site/hero.js, on
+// layer and the site's own) with the fonts and theme.js beside it, the site's one script (/site/site.js: the theme
+// button, and on the landing page its request dialog and motion), the landing page's map script (/site/hero.js, on
 // that page only: the map's motion, lighting, panel and legend, D-33), and dist/_routes.json sending every path through
 // the middleware (§9, fail closed). Also the site's rules for dist/_headers. The pages hold no inline script or style.
 // The landing page's map, its pictures and its lists of frameworks and findings are written from the code that owns
@@ -22,6 +22,7 @@ import { RULE_TEXT } from "../../report/labels.ts";
 import { escapeText } from "../../report/html.ts";
 import { sampleSnapshot, showcase, type Showcase } from "./landing-sample.ts";
 import { heroGraph } from "./landing-graph.ts";
+import { THEME_BUTTON } from "./theme-button.ts";
 import { kindSwatches, rlsChips, sampleThumb, tourArt } from "./landing-art.ts";
 import { MARK, faviconStyle } from "../../report/mark.ts";
 import { SITE_ORIGINS, VIEWER_PATH } from "./viewer.ts";
@@ -52,19 +53,16 @@ export const SOCIAL_TAGS = `<meta property="og:image" content="${SITE_ORIGINS[0]
 <meta name="twitter:card" content="summary_large_image">`;
 
 /**
- * The top bar of every public page: the site's links, the theme switch (shown once the script runs) and, top right as
- * in the owner's PreCon Intelligence, "Sign in" opening a small menu: Sign in (/app/) and Request access (the form on
- * the home page). A <details>, so the menu opens without the script too.
+ * The top bar of every public page (D-34, round 2): the site's two links, the theme button (Auto, Light, Dark), then
+ * "Sign in" as a text link to the app and "Request access" as the one solid button (the form on the home page; a
+ * dialog over the page where the script runs).
  */
 export const TOP_BAR = `<header class="top-bar site-top"><div class="top-bar-inner">
 <a class="site-home" href="/" aria-label="UnderGit, home">${MARK}<span class="top-title">UnderGit</span></a>
-<nav class="site-nav" aria-label="Site"><a href="/#tour">What it shows</a><a href="/#coverage">Coverage</a><a href="/sample/">Sample</a></nav>
-<div class="segmented site-theme" role="group" aria-label="Theme" hidden><button type="button" data-theme-choice="system">Auto</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button></div>
-<details class="site-menu"><summary class="site-button site-button-primary">Sign in<span class="site-caret" aria-hidden="true"></span></summary>
-<div class="site-menu-panel">
-<a class="site-menu-item" href="/app/"><b>Sign in</b><small>Approved people get a one-time code by email</small></a>
-<a class="site-menu-item" href="/#request" data-rq><b>Request access</b><small>Not approved yet? Ask the owner</small></a>
-</div></details>
+<nav class="site-nav" aria-label="Site"><a href="/#tour">What it shows</a><a href="/#coverage">Coverage</a></nav>
+${THEME_BUTTON}
+<a class="site-signin" href="/app/">Sign in</a>
+<a class="site-button site-button-primary" href="/#request" data-rq>Request access</a>
 </div></header>`;
 
 /**

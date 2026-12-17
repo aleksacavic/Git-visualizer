@@ -11,6 +11,14 @@ import { APP_CSP, WORKER_CSP } from "../src/web/build/app.ts";
 import { AppSite, EMAIL, SITE, chromium, skipBrowser, connect, startScan, viewerFrame } from "./helpers/app-site.ts";
 import { FIXTURES, makeRepo, readTree, type Repo } from "./helpers/repo.ts";
 
+/** The app's theme button cycles Auto, Light, Dark: press it until the chosen theme is set. */
+async function pickTheme(page: any, theme: string): Promise<void> {
+  for (let i = 0; i < 3 && (await page.evaluate(() => document.documentElement.getAttribute("data-theme"))) !== theme; i++) {
+    await page.click(".top-bar .theme-cycle");
+  }
+  expect(await page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBe(theme);
+}
+
 const HOSTILE = `<img src=x onerror="globalThis.pwned=1"> first version`;
 
 // Code passed to evaluate runs in the browser; the project is typed for Node, without the DOM library.
@@ -104,11 +112,11 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     expect(await frame.isVisible('.viewer-bar [data-theme-choice="light"]')).toBe(false);
     expect(await frame.isVisible("#tab-map")).toBe(true);
     expect(await frame.isVisible(".search-input")).toBe(true);
-    await page.click('.top-bar [data-theme-choice="dark"]');
+    await pickTheme(page, "dark");
     await frame.waitForFunction(() => document.documentElement.getAttribute("data-scheme") === "dark");
     await frame.evaluate(() => document.querySelector('[data-theme-choice="light"]').click());
     await page.waitForFunction(() => document.documentElement.getAttribute("data-theme") === "light");
-    expect(await page.getAttribute('.top-bar [data-theme-choice="light"]', "aria-pressed")).toBe("true");
+    expect(await page.getAttribute(".top-bar .theme-cycle", "aria-label")).toBe("Theme: Light. Change to Dark");
     // "Copy as a prompt": the viewer asks, the app writes the clipboard after the click.
     await frame.click("#tab-overview");
     const copy = await frame.waitForSelector(".copy-prompt", { state: "attached" });
@@ -307,7 +315,7 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     await connect(page);
     await page.waitForSelector("#commits li");
     for (const theme of ["light", "dark"]) {
-      await page.click(`.top-bar [data-theme-choice="${theme}"]`);
+      await pickTheme(page, theme);
       expect(await page.evaluate(() => document.documentElement.getAttribute("data-scheme"))).toBe(theme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }

@@ -2,7 +2,7 @@
 // with no box, line or finding the scan didn't make, escaped, the same on every build; then in Chromium at the
 // production origin, under the site's own headers: the graph whole on the first screen at 1440 and 1920, its labels
 // clear of each other and of the lines, its own drawing on a phone, the trace on hover and focus, the legend's
-// switches, the scan's sweep and pulses (none under reduced motion, paused off screen), and every part of the page
+// switches, the graph on the page with no card and one short caption, the headline in one colour, the scan's sweep and pulses (none under reduced motion, paused off screen), and every part of the page
 // shown without scrolling to it (the blank gaps of D-33's reveals). No console message, no request outside the page.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync, rmSync } from "node:fs";
@@ -48,9 +48,14 @@ describe("the landing page's graph, as built (D-34)", () => {
     expect(hero.indexOf("<h1")).toBeLessThan(hero.indexOf('<figure class="site-graph" id="hero-map"'));
     expect(hero).toContain('<svg class="site-graph-svg site-graph-wide" id="hg"');
     expect(hero).toContain('<svg class="site-graph-svg site-graph-phone" id="hp"');
-    expect(hero).toMatch(/<span class="site-map-chip">Sample<\/span><code>acme-billing<\/code>/);
-    expect(hero).toContain("A sample, not anyone's code");
-    expect(hero).toContain("The graph as a table");
+    // One short caption, the app's name in the code's type; no "Sample" pill. The folders left out are named in the
+    // text alternative (the table's caption), not under the graph.
+    const caption = /<figcaption[^>]*id="hero-graph-caption"[^>]*>([\s\S]*?)<\/figcaption>/.exec(hero)?.[1] ?? "";
+    expect(caption).toMatch(/^<code>acme-billing<\/code>, a made-up app, as UnderGit reads it/);
+    expect(caption).not.toContain("apps/web/src");
+    expect(hero).not.toMatch(/site-map-chip|>Sample</);
+    expect(/<table[\s\S]*?<\/table>/.exec(hero)?.[0]).toContain("<code>apps/web/src</code>");
+    expect(hero).toContain("as a table");
     expect((hero.match(/<tr><td>/g) ?? []).length).toBe(g.edges.length);
     expect(html.indexOf('id="hero-map"')).toBeLessThan(html.indexOf('id="covered"'));
   });
@@ -134,6 +139,38 @@ describe.skipIf(skipBrowser("the landing page's graph"))("the landing page's gra
       expect(refused()).toEqual([]);
       await context.close();
     });
+
+  it("sits on the page itself: no card, no framed panel, and one short caption line under it", async () => {
+    const { context, page, console } = await open({ reducedMotion: "reduce" });
+    const framed = await page.evaluate(() => [...document.querySelectorAll("#hero-map, #hero-map *:not(svg *)")].filter((el: any) => {
+      const s = getComputedStyle(el);
+      return s.backgroundColor !== "rgba(0, 0, 0, 0)" && !el.matches("button, button *, .swatch, code, .site-graph-readout") || s.boxShadow !== "none" || (parseFloat(s.borderTopWidth) > 0 && !el.matches("button, details *"));
+    }).map((el: any) => el.className || el.tagName));
+    expect(framed).toEqual([]);
+    const card = await page.locator("#hero-map").boundingBox();
+    expect(card.width).toBeGreaterThan(1440 * 0.9);
+    const caption = await page.evaluate(() => {
+      const c = document.querySelector("#hero-graph-caption");
+      return { text: c.textContent.trim(), height: c.getBoundingClientRect().height, line: parseFloat(getComputedStyle(c).lineHeight) };
+    });
+    expect(caption.text).toMatch(/^acme-billing, a made-up app, as UnderGit reads it/);
+    expect(caption.height).toBeLessThan(caption.line * 1.5); // one line
+    expect(console).toEqual([]);
+    await context.close();
+  });
+
+  it("sets the headline in one colour, without an underline, a step under the display size it had", async () => {
+    const { context, page } = await open({ reducedMotion: "reduce" });
+    const h = await page.evaluate(() => {
+      const h1 = document.querySelector("#hero-title");
+      const all = [h1, ...h1.querySelectorAll("*")];
+      return { colours: [...new Set(all.map((e: any) => getComputedStyle(e).color))], lines: [...new Set(all.map((e: any) => getComputedStyle(e).textDecorationLine))], size: parseFloat(getComputedStyle(h1).fontSize) };
+    });
+    expect(h.colours).toHaveLength(1);
+    expect(h.lines).toEqual(["none"]);
+    expect(h.size).toBeLessThan(56);
+    await context.close();
+  });
 
   it("keeps every label clear of the others and of the lines, and inside its box", async () => {
     const { context, page, console } = await open({ reducedMotion: "reduce" });

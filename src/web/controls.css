@@ -46,3 +46,11 @@ details[open] > summary.quiet-action::after { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) {
   .line-label, .line-input, .line-icon { transition: none; }
 }
+
+/* The theme button (D-34, round 2): one icon, the choice in force (src/web/build/theme-button.ts), drawn from the page's
+   own data-theme so it is right before any script runs; a press moves it on, Auto → Light → Dark (theme-cycle.ts) */
+.theme-cycle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--theme-button-size); height: var(--theme-button-size); margin: 0; padding: 0; color: var(--theme-button-label); background: none; border: 0; border-radius: var(--radius-pill); cursor: pointer; }
+.theme-cycle:hover { color: var(--text); box-shadow: var(--state-layer-hover); }
+.theme-cycle:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: 0; }
+.theme-icon { display: none; width: var(--theme-button-icon); height: var(--theme-button-icon); }
+:root:not([data-theme="light"]):not([data-theme="dark"]) .theme-icon[data-icon="system"], :root[data-theme="light"] .theme-icon[data-icon="light"], :root[data-theme="dark"] .theme-icon[data-icon="dark"] { display: block; }

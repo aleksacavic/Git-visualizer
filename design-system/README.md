@@ -149,7 +149,7 @@ With them, and the existing `--top-bar-height`, `--gutter` and `--cell-note-widt
 
 The app page (`src/web/app/app.css`, docs/architecture.md §6) is served with `primitives.css`, `meaning.css`,
 `component.css`, `report.css` and the website's layer (`web.css`, `src/web/controls.css`; below) before it, as one file
-(`/app/app.css`); it reuses the report's top bar, theme switch, sections, cards, banners and folded detail, and the
+(`/app/app.css`); it reuses the report's top bar (with the theme button, below), sections, cards, banners and folded detail, and the
 website's line fields and quiet text actions, and draws its own parts on top: a page up to `--page-wide-max` (the
 `app-page` body), the scan form in two columns (the fields; the token's note and help; one column at 1100 and below),
 one filled primary button a step on `--accent-text` (as tall as a line field), the commit and saved-scan lists (calm
@@ -299,6 +299,32 @@ and dark pairs, `--web-opacity-12`, `-16`, `-35` and `-45`; the meaning tokens `
 kept there; with reduced motion the graph is shown finished and still. `.site-hidden` is gone: no part of the page
 waits to be scrolled to (D-33's reveals left blank gaps in a page read without scrolling).
 
+The D-34 addendum (2026-12-17) takes the graph out of its card and simplifies the top bar:
+
+- **no card**: `.site-graph` has no ground, shadow, padding or radius, and its stage no frame; the drawing's fade
+  (`.g-fade`) is the page's colour (`--hero-graph-ground` is now `--page`), stretched to every edge, so the wash and
+  dots fade into the page. The bands are unfilled but while the beam passes (`--hero-graph-band-lit`). Removed:
+  `--hero-graph-band`, `--hero-graph-tier-type`, `--graph-ground`, `--graph-band`, `--type-graph-tier` and the
+  `--web-graph-ground*` and `--web-graph-band` primitives;
+- **the legend** a slim row of borderless switches above the drawing (a hidden kind in `--text-quiet`, struck
+  through); the tier names in `--type-label-small` capitals in `--text-quiet`; the readout laid over the stage's foot,
+  seen only while something is traced; under it one line in `--type-caption`, `--text-quiet` (the app's name in
+  `--type-code`) and the folded table's summary in the same;
+- **the headline** in `--type-display`, one colour, no underline (`.site-hl` is gone); the line over it in
+  `--text-quiet`, its dot inline;
+- **the top bar**: "What it shows", "Coverage", the theme button, "Sign in" as a plain `--type-small-strong` link
+  (`.site-signin`), and "Request access", the one solid `.site-button-primary`. The Sign in menu (`.site-menu*`) and
+  the segmented theme switch in the bar (`.site-theme`) are gone.
+
+**The theme button** (`.theme-cycle`, `src/web/controls.css`; markup `src/web/build/theme-button.ts`, behaviour
+`src/web/app/ui/theme-cycle.ts`), in the site's, the app's and the portal's top bars: a `--theme-button-size` square
+pill, its icon (`--theme-button-icon`) in `--theme-button-label`, the hover state layer and the focus ring of the other
+controls. It holds three icons (a half-filled circle for Auto, a sun, a moon) and shows the one for the current choice
+from `data-theme` on `<html>`. Each press steps Auto → Light → Dark, kept as `gv-theme`; its name and tooltip say the
+choice and the next ("Theme: Light. Change to Dark"). New component tokens: `--theme-button-size`
+(`--control-square`), `--theme-button-icon` (`--icon-small`), `--theme-button-label` (`--text-quiet`). The report and
+the viewer keep their segmented switch.
+
 Inside the app or the sample, which hand their theme to the viewer, the viewer hides its own logo and theme switch
 (`[data-embedded]` in `viewer.css`): the page's bar already shows them.
 
@@ -306,7 +332,7 @@ Inside the app or the sample, which hand their theme to the viewer, the viewer h
 
 The portal (`/admin/`, `src/web/admin/admin.css`, docs/architecture.md §9) is served with `primitives.css`,
 `meaning.css`, `component.css`, `report.css`, the website's layer and the app's `app.css` before it, as one file (`/admin/admin.css`), with the
-fonts beside it (`/admin/fonts/`) and `theme.js`. It reuses the report's top bar, navigation, theme switch, sections,
+fonts beside it (`/admin/fonts/`) and `theme.js`. It reuses the report's top bar (with the theme button), navigation, sections,
 tiles, tables, badges, banners and folded detail, the website's line field and quiet text actions (Decline, Remove,
 "Rewrite the sign-in list now"), and the app's primary button and message line; its own stylesheet only
 spaces them (the message line, the tiles, the tables, the add form, the list of what removal does) and hides its

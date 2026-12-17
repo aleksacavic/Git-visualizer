@@ -144,17 +144,19 @@ export function layered(nodes: LayoutNode[], edges: LayoutEdge[], callout: numbe
   const gapOf = (a: Item, b: Item) => (a.size + b.size) / 2 + (a.node !== null && b.node !== null ? g.gapY : g.lane);
   const centre = (it: Item) => it.pos - extra(it.node ?? -1) / 2; // a box's own middle, above its callout
   for (const r of ranks) place(r.map(() => 0), r.slice(1).map((b, i) => gapOf(r[i]!, b))).forEach((p, i) => (r[i]!.pos = p));
-  // The middle of the tallest tier: every box leans a little towards it, so a short tier sits mid-height, not adrift.
+  // The top of the tallest tier: each tier's boxes lean a little towards a stack from that top, so a short tier sits
+  // near its title, not adrift halfway down (D-34, 2026-12-17).
   const span = (r: Item[]) => r[r.length - 1]!.pos + r[r.length - 1]!.size / 2 - (r[0]!.pos - r[0]!.size / 2);
   const tall = ranks.reduce((a, b) => (span(b) > span(a) ? b : a));
-  const middle = (tall[0]!.pos - tall[0]!.size / 2 + tall[tall.length - 1]!.pos + tall[tall.length - 1]!.size / 2) / 2;
+  const tallTop = tall[0]!.pos - tall[0]!.size / 2;
   for (let s = 0; s < SETTLE; s++) {
     const pass = Math.floor(s / TIERS);
     const r = ranks[pass % 2 === 0 ? s % TIERS : TIERS - 1 - (s % TIERS)]!;
-    const targets = r.map((it) => {
+    const stack = r.reduce((acc, it, i) => [...acc, i === 0 ? tallTop + it.size / 2 : acc[i - 1]! + gapOf(r[i - 1]!, it)], [] as number[]);
+    const targets = r.map((it, i) => {
       const ns = links.get(it) ?? [];
       const near = ns.length ? ns.reduce((a, n) => a + centre(n), 0) / ns.length + extra(it.node ?? -1) / 2 : it.pos;
-      return it.node === null ? near : near + (middle + extra(it.node) / 2 - near) * LEAN;
+      return it.node === null ? near : near + (stack[i]! - near) * LEAN;
     });
     place(targets, r.slice(1).map((b, i) => gapOf(r[i]!, b))).forEach((p, i) => (r[i]!.pos = p));
   }

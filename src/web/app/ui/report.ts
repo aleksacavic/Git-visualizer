@@ -3,6 +3,7 @@
 // after a user action), mirroring the viewer's tab in the app's address (which holds the tab's name only, never a
 // path or a repository name), and handing over the theme both ways. The bar above the frame names what is shown
 // (as text), offers "compare with" another saved scan of the same repository, and downloads the snapshot.
+import { markThemeButtons, themeButtons } from "./theme-cycle.ts";
 import { Tab, type ShowData, type Theme } from "../../viewer/protocol.ts";
 import type { Snapshot } from "../../../core/schema.ts";
 import { leftOutShown } from "../../../core/analyse/limitations.ts";
@@ -48,10 +49,9 @@ export function currentTheme(): Theme {
   return t === "light" || t === "dark" ? t : "system";
 }
 
-/** The app's own theme switch, kept in step with the viewer's. */
+/** The app's own theme button, kept in step with the viewer's switch. */
 export function markTheme(): void {
-  const t = currentTheme();
-  for (const b of document.querySelectorAll(".top-bar [data-theme-choice]")) b.setAttribute("aria-pressed", String(b.getAttribute("data-theme-choice") === t));
+  markThemeButtons();
 }
 
 /** The tab named by the app's address, if any. */
@@ -75,8 +75,7 @@ export class ReportScreen {
       const pick = this.choices[Number($<HTMLSelectElement>("compare-with").value)];
       if (this.shown && pick) this.onCompareWith(this.shown, pick);
     });
-    for (const b of document.querySelectorAll<HTMLElement>(".top-bar [data-theme-choice]"))
-      b.addEventListener("click", () => this.setTheme((b.getAttribute("data-theme-choice") ?? "system") as Theme));
+    themeButtons((t) => this.frame?.setTheme(t));
     window.addEventListener("hashchange", () => {
       const tab = addressTab();
       if (tab && this.frame) this.frame.setTab(tab);

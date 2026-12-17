@@ -3,6 +3,7 @@
 // when the page loads, with the time they were read; add, remove, rewrite now), usage, and Cloudflare's numbers. Every
 // stored value and every value from Cloudflare is set as text only (`el` and `textContent`), never as HTML. Writes go to
 // `/api/admin/*` as JSON with the portal's own header; a refusal is said in words and the page reloads its data.
+import { themeButtons } from "../app/ui/theme-cycle.ts";
 import { canonicalEmail, validEmail } from "../../server/email.ts";
 import type { PeopleView, Person, Warning } from "../../server/membership.ts";
 import type { PagesDay, Period, SignInDay, SignInEntry, WorkerDay } from "../../server/cloudflare.ts";
@@ -206,17 +207,7 @@ async function load(): Promise<void> {
   ]);
 }
 
-function markTheme(): void {
-  const t = document.documentElement.getAttribute("data-theme") ?? "system";
-  for (const b of document.querySelectorAll(".top-bar [data-theme-choice]")) b.setAttribute("aria-pressed", String(b.getAttribute("data-theme-choice") === t));
-}
-
-for (const b of document.querySelectorAll<HTMLElement>(".top-bar [data-theme-choice]"))
-  b.addEventListener("click", () => {
-    (window as Window & { gvTheme?: { set(c: string): void } }).gvTheme?.set(b.getAttribute("data-theme-choice") ?? "system");
-    markTheme();
-  });
-markTheme();
+themeButtons();
 
 $("add").addEventListener("click", () => {
   const email = canonicalEmail($<HTMLInputElement>("add-email").value);

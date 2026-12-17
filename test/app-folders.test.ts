@@ -103,10 +103,18 @@ describe.skipIf(skipBrowser("the folder screen"))("the folder screen and the liv
     const look = await page.evaluate(() => {
       const css = (e: any) => getComputedStyle(e);
       const on = css(document.querySelector("#time-limit label:has(input:checked)")), off = css(document.querySelector("#time-limit label:has(input:not(:checked))"));
-      const pressed = css(document.querySelector('.segmented button[aria-pressed="true"]')), group = css(document.querySelector(".segmented"));
-      return { on: on.backgroundColor, off: off.backgroundColor, pressed: pressed.backgroundColor, group: css(document.getElementById("time-limit")).backgroundColor, switchGroup: group.backgroundColor, radio: css(document.querySelector("#time-limit input")).opacity };
+      // The segmented control's own tokens, as the report's theme switch draws them (the app's top bar has a button now).
+      const probe = (token: string) => {
+        const p = document.createElement("span");
+        p.style.backgroundColor = `var(${token})`;
+        document.body.append(p);
+        const c = css(p).backgroundColor;
+        p.remove();
+        return c;
+      };
+      return { on: on.backgroundColor, off: off.backgroundColor, pressed: probe("--segmented-thumb"), group: css(document.getElementById("time-limit")).backgroundColor, switchGroup: probe("--segmented-background"), radio: css(document.querySelector("#time-limit input")).opacity };
     });
-    expect(look.on).toBe(look.pressed); // the chosen one is the theme switch's thumb
+    expect(look.on).toBe(look.pressed); // the chosen one is the segmented control's thumb
     expect(look.group).toBe(look.switchGroup);
     expect(look.on).not.toBe(look.off);
     expect(look.radio).toBe("0"); // the native circle is hidden; the label is the control

@@ -27,12 +27,8 @@
      paper with a cool wash and quiet glows by day, a deep night with brighter glows by night */
   --web-size-40: 40px; --web-size-52: 52px; --web-size-64: 64px; --web-size-84: 84px; --web-size-104: 104px;
   --web-size-188: 188px; --web-size-212: 212px; --web-size-420: 420px; --web-size-1600: 1600px;
-  --web-graph-ground-light: #FCFBF8; --web-graph-ground-dark: #0A141A;
-  --web-graph-ground: var(--web-graph-ground-light);
   --web-graph-dot-light: rgba(23,23,23,.10); --web-graph-dot-dark: rgba(238,232,222,.08);
   --web-graph-dot: var(--web-graph-dot-light);
-  --web-graph-band-light: rgba(23,23,23,.028); --web-graph-band-dark: rgba(238,232,222,.032);
-  --web-graph-band: var(--web-graph-band-light);
   --web-graph-band-lit-light: rgba(42,79,134,.07); --web-graph-band-lit-dark: rgba(158,189,235,.09);
   --web-graph-band-lit: var(--web-graph-band-lit-light);
   --web-graph-node-light: #FFFFFF; --web-graph-node-dark: #13212B;
@@ -46,9 +42,7 @@
 
 :root[data-scheme="dark"] {
   --web-focus-soft: var(--web-focus-soft-dark);
-  --web-graph-ground: var(--web-graph-ground-dark);
   --web-graph-dot: var(--web-graph-dot-dark);
-  --web-graph-band: var(--web-graph-band-dark);
   --web-graph-node: var(--web-graph-node-dark);
   --web-graph-pulse: var(--web-graph-pulse-dark);
   --web-graph-band-lit: var(--web-graph-band-lit-dark);
@@ -80,13 +74,12 @@
   --layout-phone-lane: var(--size-10); --layout-phone-arc-pad: var(--size-12); --layout-phone-port: var(--size-6);
   --layout-phone-radius: var(--size-8);
   /* Its ground, its tiers' bands, its boxes, and how strongly its lines glow and its wash shows, per scheme */
-  --graph-ground: var(--web-graph-ground); --graph-dot: var(--web-graph-dot); --graph-band: var(--web-graph-band);
+  --graph-dot: var(--web-graph-dot);
   --graph-node: var(--web-graph-node); --opacity-halo: var(--web-graph-halo); --opacity-wash: var(--web-graph-wash);
   --graph-pulse: var(--web-graph-pulse);             /* the bright head of a pulse along a line */
   --graph-band-lit: var(--web-graph-band-lit);       /* a tier's band while the scan's beam passes it */
   --line-width-halo: var(--size-6);                  /* the soft glow under a line */
   --layout-hero-above: var(--web-size-420);          /* the first screen above and below the graph: the bar, the headline, the card's edges, the readout */
-  --type-graph-tier: var(--weight-600) var(--size-14) var(--font-display); /* a tier's name over its column */
 }
 
 :root {
@@ -136,6 +129,11 @@
   --step-number-label: var(--brand-you);
   --step-number-type: var(--type-step);
 
+  /* The theme button of the website's top bars (D-34, round 2): one icon that cycles Auto, Light and Dark */
+  --theme-button-size: var(--control-square);
+  --theme-button-icon: var(--icon-small);
+  --theme-button-label: var(--text-quiet);
+
   /* The landing page's graph (D-33, D-34): what steps back while a box or a line is traced, and its card's shadow */
   --hero-map-dim: var(--opacity-dim);
   --hero-map-shadow: var(--elev-float);
@@ -169,9 +167,8 @@
   --hero-phone-radius: var(--layout-phone-radius);
   /* Its colours and states, drawn by site/site-hero.css */
   --hero-graph-max: var(--layout-hero-max);
-  --hero-graph-ground: var(--graph-ground);
+  --hero-graph-ground: var(--page);              /* the page itself: the drawing's backdrop fades into it at every edge */
   --hero-graph-dot: var(--graph-dot);
-  --hero-graph-band: var(--graph-band);
   --hero-graph-box: var(--graph-node);
   --hero-graph-halo: var(--opacity-halo);
   --hero-graph-wash: var(--opacity-wash);
@@ -180,5 +177,4 @@
   --hero-graph-halo-width: var(--line-width-halo);
   --hero-graph-above: var(--layout-hero-above);
   --hero-graph-min: var(--layout-map-fill-min);
-  --hero-graph-tier-type: var(--type-graph-tier);
 }

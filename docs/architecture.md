@@ -1562,6 +1562,35 @@ from "As built for D-33" above, this replaces it.**
   five tiers, ends on the finding, the pulses run and pause off screen; every section shown without scrolling (the
   blank-gap bug, which failed first); no console message, no request beyond the page's own.
 
+**D-34 addendum (2026-12-17): the graph on the page itself, and a simpler top bar.** Where it differs from the above:
+
+- **Where it sits.** `figure#hero-map` has no card and no frame: the legend's row (`.site-legend`, borderless
+  switches), the stage with both drawings and the wide readout laid over the stage's foot (seen only while something
+  is traced, `.is-reading`), the phone's readout, then one line (`figcaption#hero-graph-caption`: "`acme-billing`, a
+  made-up app, as UnderGit reads it") beside the folded table ("as a table"). The wide figure is at most
+  `--hero-graph-max` and nearly the window's width. The drawing's fade (`.g-fade`) is the page's colour
+  (`--hero-graph-ground` is `--page`), stretched to touch every edge, so the wash and the dots fade into the page; the
+  bands are drawn only while the beam passes. The tier names are `--type-label-small` in `--text-quiet`. The layout
+  leans each tier towards a stack from the top of the tallest tier, not its middle, so a short column sits under its
+  title; still 4 crossings.
+- **The headline** is `--type-display` in one colour, the line over it `--text-quiet` with its dot inline. Under 760
+  px the line over it and the lede lose their second clause, and the actions and legend are compact.
+- **The theme button.** `src/web/build/theme-button.ts` writes one `<button class="theme-cycle">` with three icons;
+  `src/web/controls.css` shows the one for the current choice (from `data-theme` on `<html>`). `src/web/app/ui/
+  theme-cycle.ts` steps it Auto → Light → Dark through `window.gvTheme.set` (stored as `gv-theme`, as before) and sets
+  its `aria-label` and `title` ("Theme: Light. Change to Dark"). The site's top bar (`src/web/build/site.ts`), the
+  app's and the portal's (their `index.html` carry a `<!--theme-button-->` marker, filled at build) all use it; the
+  app also tells its embedded viewer. The report and the viewer keep the segmented switch of §5; the server's error
+  pages (`src/server/pages.ts`) have no theme control and are unchanged.
+- **The site's top bar**: the home link, "What it shows" and "Coverage", the theme button (hidden under 760 px),
+  "Sign in" as a plain link to `/app/`, and "Request access", the one solid button, which opens the request dialog.
+  The "Sample" link and the "Sign in" menu are gone (the footer still links the sample report).
+- **Tests.** `test/site-topbar.test.ts`: the same bar on every site page, one solid button, the theme button in the
+  app and the portal; in Chromium the button's cycle, its name, title and icon, the kept choice after a reload, the
+  keyboard, the request dialog from the bar, a phone's bar. `test/site-hero.test.ts`: no card or framed panel (no
+  background, shadow or border inside the figure but its controls), one short caption line, the headline in one
+  colour without an underline, the caption's words all from the scan.
+
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**
 

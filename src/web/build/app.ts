@@ -11,6 +11,7 @@ import { SITE_ORIGINS, VIEWER_PATH } from "./viewer.ts";
 import { clipboardPermissions, headerRule } from "../../server/headers.ts";
 import { bundledCode, copyFonts, KEEP_LEGAL } from "./legal.ts";
 import { webStylesheet } from "./styles.ts";
+import { withThemeButton } from "./theme-button.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const APP = join(ROOT, "src", "web", "app");
@@ -71,7 +72,7 @@ export async function buildApp(outDir: string): Promise<AppBuild> {
   if (/ts-morph|createSourceFile/.test(app)) throw new Error("The page's script carries the parser: it belongs in the worker only.");
   const css = webStylesheet([join(APP, "app.css")], "app.css");
   const files: [string, string | Buffer][] = [
-    ["index.html", readFileSync(join(APP, "index.html"), "utf8")],
+    ["index.html", withThemeButton(readFileSync(join(APP, "index.html"), "utf8"))],
     ["app.js", app],
     ["worker.js", worker],
     ["app.css", css],

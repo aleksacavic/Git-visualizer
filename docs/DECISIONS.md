@@ -604,3 +604,34 @@ Consequences (`docs/architecture.md` §9 "As built for D-34", `design-system/REA
   graph, the folded table keeps every line), the dead code of the old example scan, and the D-33 tokens only the old
   map used.
 - Still no new dependency, no inline script or style, no CSP change, no request from the page beyond its own files.
+
+**D-34 addendum (2026-12-17): the graph on the page itself, a quieter headline, and a simpler top bar.** Seeing the
+rebuilt page, the owner typed:
+
+> "Some, something like that, or ignore five layers. But do you agree with that to dump this container out and make it like a bit more embedded in the page or something like that?"
+
+Shown the changes below as a proposal, the owner typed:
+
+> "Yes, do that."
+
+Consequences (`docs/architecture.md` §9 "As built for D-34", its addendum; `design-system/README.md` "The public site"
+and "The theme button"):
+- **No container.** The card and its framed stage are gone: the graph sits on the page, nearly the window's width,
+  and its backdrop (the wash, the dot grid) fades into the page's own colour at every edge, inside the SVG. The tier
+  bands show only while the scan's beam passes.
+- **One quiet line under it**, no "Sample" label and no long note: "`acme-billing`, a made-up app, as UnderGit reads
+  it", then "as a table". The folders left out are named only in the table's caption, which a screen reader reads.
+- **A quieter headline**: one colour, no underline, a step smaller; the line over it smaller and muted, its dot in
+  line with the text when it wraps.
+- **The legend** is a slim, borderless row just above the graph, still the switches that show or hide each kind.
+- **The column titles** are smaller and muted, all five kept; a short column now leans towards the top, under its
+  title, instead of the middle.
+- **The top bar.** The three-way Light/Dark/Auto switch becomes one small button that steps through Auto, Light and
+  Dark, one icon each, its name and tooltip saying the current choice and the next; the choice is kept as before
+  (`gv-theme`). The same button replaces the switch in the app's and the portal's top bars. The "Sample" link and the
+  "Sign in" menu are gone: "Sign in" is a plain link to the app, "Request access" the one solid button. The hero has
+  the same two, and "See a sample report →". The report and the viewer keep their switch (§5 of the spec); the
+  server's error pages have no theme control.
+- **A phone** reaches the graph sooner: the line over the headline and the lede are shorter, the actions and legend
+  more compact. On a phone the site's top bar keeps only the logo, Sign in and Request access, and follows the device's
+  theme, as before.

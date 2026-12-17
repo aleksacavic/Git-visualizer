@@ -1,6 +1,5 @@
 // The public site's one script (docs/architecture.md §9, "The public site"), on every page from /site/site.js:
-// - the theme switch in the top bar (theme.js keeps the choice, under the same key as the app);
-// - the Sign in menu (a <details>, which opens without this script): closed by Escape or a click elsewhere;
+// - the theme button in the top bar (src/web/app/ui/theme-cycle.ts; theme.js keeps the choice, under the app's key);
 // - on the landing page: "Request access" opens the request form in a dialog (the same form, moved, still a plain
 //   POST to /request-access), the report tour's tabs and the counters. Every part of the page is shown as it is
 //   written: nothing waits to be scrolled to (D-34; D-33's reveals left blank gaps in a page read without scrolling).
@@ -8,7 +7,7 @@
 // site's motion is here (the Web Animations API): the design system has no timing token, and its stylesheets carry
 // none. A reader who asks for reduced motion sees every part at once, finished, with nothing moving.
 
-type ThemeApi = { set(choice: string): void };
+import { themeButtons } from "../src/web/app/ui/theme-cycle.ts";
 
 const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
@@ -24,47 +23,6 @@ function play(el: Element, frames: Keyframe[], duration: number, more: KeyframeA
   return el.animate(frames, { duration, easing: EASE, ...more });
 }
 
-// ---------- The theme switch ----------
-
-function themeSwitch(): void {
-  const group = document.querySelector<HTMLElement>(".top-bar .site-theme");
-  const api = (window as Window & { gvTheme?: ThemeApi }).gvTheme;
-  if (!group || !api) return;
-  const buttons = [...group.querySelectorAll<HTMLButtonElement>("[data-theme-choice]")];
-  const mark = () => {
-    const t = document.documentElement.getAttribute("data-theme") ?? "system";
-    for (const b of buttons) b.setAttribute("aria-pressed", String(b.getAttribute("data-theme-choice") === t));
-  };
-  for (const b of buttons)
-    b.addEventListener("click", () => {
-      api.set(b.getAttribute("data-theme-choice") ?? "system");
-      mark();
-    });
-  mark();
-  group.hidden = false;
-}
-
-// ---------- The Sign in menu ----------
-
-function signInMenu(): void {
-  const menu = document.querySelector<HTMLDetailsElement>(".top-bar .site-menu");
-  if (!menu) return;
-  const summary = menu.querySelector("summary")!;
-  const panel = menu.querySelector(".site-menu-panel");
-  menu.addEventListener("toggle", () => {
-    if (menu.open && panel) play(panel, [{ opacity: 0, transform: "translateY(-4px) scale(0.98)" }, { opacity: 1, transform: "none" }], MS.quick);
-  });
-  document.addEventListener("click", (e) => {
-    if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && menu.open) {
-      menu.open = false;
-      summary.focus();
-    }
-  });
-}
-
 // ---------- Request access: the form in a dialog ----------
 
 function requestDialog(): void {
@@ -76,8 +34,6 @@ function requestDialog(): void {
   let opener: HTMLElement | null = null;
   const open = (from: HTMLElement) => {
     opener = from;
-    const menu = document.querySelector<HTMLDetailsElement>(".top-bar .site-menu");
-    if (menu) menu.open = false;
     slot.append(form);
     dialog.showModal();
     play(dialog, [{ opacity: 0, transform: "translateY(-4px) scale(0.98)" }, { opacity: 1, transform: "none" }], MS.medium);
@@ -86,7 +42,7 @@ function requestDialog(): void {
   dialog.addEventListener("close", () => {
     home.append(form);
     if (opener?.isConnected && opener.offsetParent !== null) opener.focus();
-    else document.querySelector<HTMLElement>(".top-bar .site-menu summary")?.focus();
+    else document.querySelector<HTMLElement>(".top-bar a[data-rq]")?.focus();
   });
   dialog.querySelector("[data-close]")?.addEventListener("click", () => dialog.close());
   // A click on the backdrop (the dialog itself, outside its content) closes it.
@@ -163,8 +119,7 @@ function counters(): void {
   }
 }
 
-themeSwitch();
-signInMenu();
+themeButtons();
 requestDialog();
 tour();
 counters();
