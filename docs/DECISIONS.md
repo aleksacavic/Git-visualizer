@@ -461,3 +461,14 @@ line's links in a side panel that keeps the map on screen. The owner, in the ses
 
 Consequence: the side panel as proposed; each kind of line in the legend (imports, Supabase calls and the rest) is
 clickable and isolates that kind on the map; every box, line, count and legend entry does something when clicked.
+
+## D-30 · Keep the $2 Workers spending limit (2026-12-17)
+
+S0 (`docs/architecture.md` §24.4.1) found from Cloudflare's docs that at the spending limit Cloudflare rejects new
+invocations of every Worker on the account until the next billing period. Asked whether to keep the $2 limit or switch
+to usage alerts, the owner, in the session chat:
+
+> "No, keep it because I don't have much project, and this is still a big bandwidth that I'm getting for $5."
+
+Consequence: the limit stays. Server mode's CPU budget (§24.4) stays well below it, so that UnderGit's own use doesn't
+reach it.
