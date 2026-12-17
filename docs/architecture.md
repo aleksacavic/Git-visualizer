@@ -1558,8 +1558,8 @@ address and the Access application stay the same.
 
 ## 24. Server scan mode (proposed, for Codex review)
 
-Status: **proposed, not built; round 5.** Codex review 5, rounds 1 to 4 (`docs/reviews/codex-5/review-1.md` to
-`review-4.md`: SR-1 to SR-25) are answered here and in `answers-1.md` to `answers-4.md` beside them. Nothing above changes until this is approved; §24.13 lists what each
+Status: **proposed, not built; round 6.** Codex review 5, rounds 1 to 5 (`docs/reviews/codex-5/review-1.md` to
+`review-5.md`: SR-1 to SR-26) are answered here and in `answers-1.md` to `answers-5.md` beside them. Nothing above changes until this is approved; §24.13 lists what each
 built step must then update. The owner's answers to round 1's open questions are D-25.
 
 **Why.** The owner (2026-12-17): "So now can you work on this splitting the code in this server side versus the other
@@ -1628,20 +1628,26 @@ verified. Hiding the option in the app is not the control; the middleware is.
    One commit per request. A comparison is two requests, one after the other, oldest commit first, the same `leftOut`
    and scope on both.
 
-   **The request's size (SR-24).** One shared constant, `MAX_SCAN_REQUEST` = 16 KB (16,384 bytes of UTF-8), beside the
-   request schema in `src/web/app/scan-stream.ts`, used by the page and the middleware. Before sending, the page builds
-   the exact body it will send (`JSON.stringify`, the token included) and measures its UTF-8 bytes. Over the limit, it
-   doesn't send: it says so and offers a smaller selection (untick a parent folder) or the browser mode (§24.8). It
-   never drops an exclusion or widens the scan to make the request fit. An ordinary request is well under 1 KB; the
-   limit is reached only by long nested paths, multi-byte names or characters JSON must escape. The middleware enforces
-   the same limit on its own, whatever the page did. The browser mode has no such limit: its options never leave the
-   page.
+   **The request's limits (SR-24).** One shared request schema and one shared constant, `MAX_SCAN_REQUEST` = 16 KB
+   (16,384 bytes of UTF-8), both in `src/web/app/scan-stream.ts`, used by the page and the middleware. The schema owns
+   every field limit, the 1,024 UTF-8 bytes of `scope` and of each `leftOut` entry included (the core accepts longer
+   paths, so a valid browser selection can break them). **Before sending, the page checks the whole proposed request
+   the way the middleware will:** it validates it with the shared schema, then builds the exact body it will send
+   (`JSON.stringify`, the token included) and measures its UTF-8 bytes. If either check fails (one field over its
+   limit, or the whole body over `MAX_SCAN_REQUEST`), it doesn't send: it says which (§24.8) and offers a smaller
+   selection (untick a parent folder, or a shorter scope) or the browser mode with **exactly the same scope and
+   exclusions**. It never drops an exclusion, shortens a path or widens the scan to make the request pass. An ordinary
+   request is well under 1 KB; the limits are reached only by long nested paths, multi-byte names or characters JSON
+   must escape. The middleware applies the same schema and limit on its own, whatever the page did. The browser mode
+   has neither: its options never leave the page.
 2. **The middleware** (`src/server/middleware.ts`) answers `/api/scan` at step 6, after the host, path, JWT and D1
    grant checks, exactly like `/api/usage`. Then, in order, each refusal before anything is spent:
    1. `SERVER_SCAN`: `off`, or `owner` for anyone but the owner: 404 `{"error":"not_found"}`, as for an unknown address;
    2. `POST` only; `Origin` equal to the request's own; `Content-Type: application/json`; `X-UnderGit-App: 1`;
-   3. the body read with `readCapped` at `MAX_SCAN_REQUEST` (over it: 413 `{"error":"size"}`, as `/api/usage`
-      answers), and the strict schema (unknown fields refused);
+   3. the body read with `readCapped` at `MAX_SCAN_REQUEST`, unchanged (SR-26): a declared `Content-Length` over the
+      cap is refused before reading; without one, or with one that understates the body, the stream is cut off as
+      soon as it passes the cap. Over it: 413 `{"error":"size"}`, as `/api/usage` answers. Then the shared strict
+      schema (unknown fields refused; any failure, a field's byte limit included: 400 `{"error":"invalid"}`);
    4. **one all-or-nothing admission** in D1: the lock, both daily caps and the billing period's CPU budget, all taken
       or none (§24.4, SR-19).
    It then calls the scanner through a **service binding** (`env.SCANNER.fetch`, `redirect: "error"`) with a body it
@@ -2167,8 +2173,9 @@ assets) before the scan.
    and a truncated listing are not known until the scan. In server mode it shows the GitHub requests (about 25) and
    that the whole archive is downloaded whatever is unticked.
 5. The unticked folders become `leftOut` (at most 10, sorted; past 10 the page asks to untick a parent folder instead).
-   In server mode the request must also fit `MAX_SCAN_REQUEST` (§24.1 step 1, SR-24): the page measures the actual
-   request as folders are unticked, and again before Scan, and says so when it doesn't fit.
+   In server mode the request must also pass the shared schema, each folder's and the scope's 1,024 bytes included,
+   and fit `MAX_SCAN_REQUEST` (§24.1 step 1, SR-24): the page checks the actual request as folders are unticked, and
+   again before Scan, and says so when it doesn't pass.
    The tree read here is only for display: the scan reads and checks the tree again (one request), so a list from a
    stale or forged answer can't change what is analysed, only what is asked for.
 
@@ -2325,7 +2332,7 @@ own limit is 6 minutes.
 |---|---|---|
 | `server_busy` (429, with the lock's end) | "A server scan of yours is still running or winding down. You can start another in about N minutes." | Try again then, or "Scan in my browser instead" |
 | `failed` / `server-busy` (the isolate was busy) | "The server is busy. Try again in a moment." | Try again, or "Scan in my browser instead" |
-| The request would be over `MAX_SCAN_REQUEST` (found by the page before sending; 413 `size` if one ever reaches the server) (SR-24) | "These folder choices are too long to send to the server. Untick a parent folder instead, or scan in your browser." | Change the selection, or "Scan in my browser instead" (the same folders left out) |
+| The request wouldn't pass the shared schema's field limits or would be over `MAX_SCAN_REQUEST` (found by the page before sending; 400 `invalid` or 413 `size` if one ever reaches the server) (SR-24) | A left-out folder's path over 1,024 bytes: "The path of a folder you left out is too long to send to the server. Untick a parent folder instead, or scan in your browser." The scope over 1,024 bytes: "This scope's path is too long to send to the server. Choose a parent folder, or scan in your browser." The whole request too large: "These folder choices are too long to send to the server. Untick a parent folder instead, or scan in your browser." | Change the selection, or "Scan in my browser instead", with exactly the same scope and folders left out |
 | `server_cap` (429) | "Today's server scans are used up; they come back at midnight UTC." | "Scan in my browser instead" |
 | `server_budget` (429) | "The server's scans for this billing period are used up." | "Scan in my browser instead" |
 | An answer that isn't UnderGit's (a Cloudflare error, the Worker ended for CPU or memory), a stream that breaks the rules of §24.1.1, or `failed` with a server limit (`limit`: `server-content`, `parsed-code`, `server-time`, `snapshot-size`) | "The server couldn't finish this scan." with the reason when known | "Scan in my browser instead", with the browser estimate |
@@ -2485,8 +2492,13 @@ as `test/helpers/fake-cloudflare.ts` does.
     person with 404, and the binding isn't called; `owner` lets the owner in and refuses others; `approved` lets both
     in; `/api/me`'s `serverScan` follows;
   - every row of the response matrix for `/api/scan`; another `Origin`, no `X-UnderGit-App`, another content type, a
-    body over `MAX_SCAN_REQUEST` or without `Content-Length`, unknown fields, a bad token pattern, a short commit id, 11 `leftOut`
-    entries: refused before the binding is called;
+    body over `MAX_SCAN_REQUEST`, unknown fields, a bad token pattern, a short commit id, 11 `leftOut` entries:
+    refused before the binding is called;
+  - **the body's length (SR-26)**, `readCapped`'s contract unchanged: a valid body **without** `Content-Length` is
+    accepted and reaches admission; an oversized body without `Content-Length` is refused (413) as soon as the
+    streamed bytes pass the cap, with the rest unread; a declared length that understates the real size is still cut
+    off at the cap while reading; a declared length above the cap (or not a number) is refused before any byte is
+    read. In every refusal the binding isn't called and nothing is admitted;
   - **the lock (SR-4):** a second scan refused (with the lock's end); released after a clean end, a successful one and
     a `failed` one alike; **kept** after a broken stream, a cancellation, a binding error and a middleware failure,
     until it expires; an old request finishing after its lock expired and a newer scan took it: the newer lock stays,
@@ -2502,9 +2514,16 @@ as `test/helpers/fake-cloudflare.ts` does.
   - **the request's size (SR-24):** bodies one byte under, exactly at and one byte over `MAX_SCAN_REQUEST`, built
     with ten nested `leftOut` folders, multi-byte names and characters JSON escapes (a quote, a backslash, a control
     character), and the longest token: under and at pass the size check, over gets 413 before the binding is called;
-    a `leftOut` entry or a scope over 1,024 bytes refused by the schema. In the app's tests, the page measuring the
-    same three bodies: it sends the first two, refuses to send the third with the message of §24.8, never removes an
-    exclusion, and the browser mode runs the same selection;
+  - **each field's limit (SR-24)**, with the whole request well under `MAX_SCAN_REQUEST` each time: a `leftOut` entry
+    of 1,023, 1,024 and 1,025 UTF-8 bytes, once in ASCII (a nested path of ordinary folder names) and once with
+    multi-byte names (a name of 3-byte characters landing exactly on each length, and a 4-byte character that would
+    cross 1,024 if counted in string units rather than bytes); a `scope` of 1,023, 1,024 and 1,025 bytes on its own,
+    with no `leftOut`: 1,023 and 1,024 pass, 1,025 gets 400 before the binding is called;
+  - **the page's check (SR-24)**, in the app's tests, with the same bodies as the two bullets above: the page validates
+    each against the shared schema and measures it; it sends those that pass and refuses to send the others, each with
+    its own message of §24.8 (a left-out folder, the scope, the whole request); it never removes an exclusion or
+    shortens a path; "Scan in my browser instead" starts a browser scan with exactly the same scope and `leftOut`,
+    which runs (the browser has no such limit);
   - the caps: 10 a day each (a comparison counting 2) and 200 in all, including two requests at once for the last
     place;
   - **retention and the budget (SR-23)** (`test/retention.test.ts`: the fake D1, the real `retention()` and the real
@@ -2594,9 +2613,9 @@ before then, but the middleware refuses every direct request (SR-14, SR-17).
 | **S2. Browser mode** | The pool, the pacing, the new limits, blobs shared across a comparison, both trees first; `readTree`'s verified `rootFolders`, `folderOrder` and its hash's serialisation (SR-25: the one definition, which S4 reuses); the live feed | §24.10's browser-mode tests and the folder-order tests through the real `readTree`; the owner's repository scanned in the browser by the owner (untested here) |
 | **S3. The tar reader** | `src/core/archive/tar.ts` and its tests | Every tar case of §24.10 |
 | **S4. The archive transport and the scanner's entry point** | The redirect, the stream, the deadlines, the checks against the tree, the blob fallback, the server limits, as a second transport of the shared gatherer (no second copy of the plan); S2's `rootFolders` and `folderOrder`, reused; **the scanner's production entry point** (`scanner/index.ts`, `default.fetch`) with its whole wire contract: the request body as the middleware will build it, the lease and its timers, one scan per isolate, the NDJSON grammar, `MAX_DONE_LINE`, `SERVER_ERROR_KINDS`; the scanner bundle built by `npm run build` | Suite A on all 18 replays and the added cases; suite B on the built bundles (§24.10); the scanner-side grammar, lease and limit tests |
-| **S5. The binding and `/api/scan`** | `scanner/wrangler.toml` (`cpu_ms`, `no_bundle`, no routes, logs off); the middleware route with `SERVER_SCAN`, `waitUntil` passed in, the binding call, the framing reader and held usage line, the lock's release rule; `MAX_SCAN_REQUEST`; `0003_scan_mode.sql`; the all-or-nothing admission (lock, caps, period's budget); the hourly Worker's `retention()` (period rows out of the daily rule, their own rule, expired locks; SR-23); the server's usage rows with `side` | The endpoint's tests; the retention tests; the console and hosts scan |
+| **S5. The binding and `/api/scan`** | `scanner/wrangler.toml` (`cpu_ms`, `no_bundle`, no routes, logs off); the middleware route with `SERVER_SCAN`, `waitUntil` passed in, the binding call, the framing reader and held usage line, the lock's release rule; the shared request schema with its field limits and `MAX_SCAN_REQUEST`, read with `readCapped` unchanged (SR-24, SR-26); `0003_scan_mode.sql`; the all-or-nothing admission (lock, caps, period's budget); the hourly Worker's `retention()` (period rows out of the daily rule, their own rule, expired locks; SR-23); the server's usage rows with `side` | The endpoint's tests; the retention tests; the console and hosts scan |
 | **S5b. Production acceptance (SR-17)** | The built scanner and the real middleware route deployed as a **controlled staging pair** on the owner's account: a staging scanner with no route, bound to a staging front Worker running the same middleware code, reachable only with a one-time secret header held by the live check, with a scratch D1 and none of production's secrets; every resource case of §24.4 "Measured twice" run against it, the middleware's own CPU included, with heavily fragmented answers and cancellations (SR-1); then torn down | Each case's peak memory, CPU-ms and wall time recorded in §24.4; the caps, `cpu_ms` and `MIDDLEWARE_CPU_MS` final, with a third of the memory free; the bundle's SHA-256 recorded. Until this passes, `SERVER_SCAN` is never above `off` |
-| **S6. The app and the words** | The token box's two-mode text, the mode choice, the live feed, the stream's validation, the fallbacks, Stop; every privacy statement of §24.13 in the app, the landing page and the privacy page; `design-system/README.md` for the new parts | The app's tests, the privacy-claims test, light, dark and a phone width |
+| **S6. The app and the words** | The token box's two-mode text, the mode choice, the live feed, the request's check before sending (SR-24), the stream's validation, the fallbacks, Stop; every privacy statement of §24.13 in the app, the landing page and the privacy page; `design-system/README.md` for the new parts | The app's tests, the privacy-claims test, light, dark and a phone width |
 | **S7. The portal** | Usage by mode, server scan requests and comparison sides apart from completed comparisons (SR-18), the budget, the scanner's Cloudflare numbers for information, the cost estimate | The portal's tests; each number shown or marked unavailable |
 | **S8. Deploy, check, then turn on** | In order. **While `off`:** the owner creates the binding and deploys the scanner (or gives the session the permission to); the deployed script's SHA-256 equal to S5b's, and the settings the measured ones; the hourly Worker redeployed from S5 or later and its deployed script's SHA-256 equal to that build's (SR-23); every setting of §24.5 read back on both layers; the `workers.dev` address answers nothing; a direct POST refused. **Then `owner`:** a live server scan of UnderGit's own repository equal to the browser's, and the owner's own scans of their repositories. **Then `approved`** (D-25). Any failed check at any point sets `SERVER_SCAN` back to `off` until it is fixed and the checks from that point are run again | The deployed checks pass and every condition of §24.5 is met; then the phase's independent audit (D-6) |
 
