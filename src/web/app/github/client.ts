@@ -4,13 +4,18 @@
 // stops them before they are kept, tracks GitHub's rate headers, retries within bounds, and classifies failures. It
 // paces requests: at most `perSecond` start in any one second (GitHub's secondary limit, docs/architecture.md §24.7).
 // The pace and GitHub's hourly count are a job's, shared by both commits of a comparison (`Shared`, Codex BR-1, BR-2);
-// every attempt, a retry included, is admitted against the caps just before it starts (BR-3). The time limit counts
+// every attempt, a retry included, is admitted against the caps just before it starts (BR-3), against what GitHub may
+// really have left (`rate.ts`: a lost answer stays counted, and a request waits rather than fails while only answers
+// still out stand in its way; Codex review 6 round 2, BR-3, BR-12). The time limit counts
 // only while the scan is running: a comparison opens both commits first, and each side's clock is paused while the
 // other side works; a request still out when it runs out is aborted, its body too (BR-4). `fetch` and the clock are
 // given, so tests can serve a fake GitHub.
 import { decodeText } from "../../../core/text.ts";
 import { GitHubError, limitError } from "./errors.ts";
 import type { Limits } from "./limits.ts";
+import { admit, answered, begin, end, hasCount, leftOf, newShared, observe, whole, type Rate, type Shared } from "./rate.ts";
+
+export { newShared, type Rate, type Shared };
 
 export const API = "https://api.github.com";
 
@@ -48,16 +53,6 @@ export const REAL_CLOCK: Clock = {
     return () => clearTimeout(t);
   },
 };
-
-/** GitHub's rate headers, as last seen. */
-export type Rate = { limit: number | null; remaining: number | null; resetAt: number | null };
-
-/**
- * What a job's clients share (a comparison has one client per commit): GitHub's rate headers as last seen by any of
- * them, when the requests of the last second started (the pace), and how many requests are out without an answer.
- */
-export type Shared = { rate: Rate; starts: number[]; out: number };
-export const newShared = (): Shared => ({ rate: { limit: null, remaining: null, resetAt: null }, starts: [], out: 0 });
 
 const ERROR_READ = 4096; // at most this much of an error's body is read, to classify it
 const NETWORK_RETRIES = 2;
@@ -130,15 +125,15 @@ export class Client {
    * shared by both commits of a comparison, and without a token GitHub's 60 an hour are shared too.
    */
   ensureAllowance(needed: number, later = 0): void {
-    const rate = this.#shared.rate;
+    const left = leftOf(this.#shared); // the requests that ended without a count still counted (BR-3)
     if (this.anonymous && this.requests + needed + later > this.cap)
       throw new GitHubError("token-needed", `Without a token, GitHub allows only a few requests an hour; this ${later ? "comparison" : "scan"} needs about ${this.requests + needed + later}. Add a token to scan it.`);
     if (!this.anonymous && this.requests + needed > this.cap)
       throw limitError("requests", `This scan would need more than ${this.limits.requests} requests to GitHub. Leave out some folders to fetch fewer files.`);
-    if (rate.remaining !== null && rate.remaining < needed + later)
+    if (left !== null && left < needed + later)
       throw new GitHubError("rate-limit", later
-        ? `GitHub's allowance left this hour (${rate.remaining} requests) doesn't cover the ${needed + later} this comparison needs for both commits. Leave out some folders to fetch fewer files, or try again later.`
-        : `GitHub's allowance left this hour (${rate.remaining} requests) doesn't cover the ${needed} this scan still needs. Leave out some folders to fetch fewer files, or try again later.`, { resetAt: this.resetIso() });
+        ? `GitHub's allowance left this hour (${left} requests) doesn't cover the ${needed + later} this comparison needs for both commits. Leave out some folders to fetch fewer files, or try again later.`
+        : `GitHub's allowance left this hour (${left} requests) doesn't cover the ${needed} this scan still needs. Leave out some folders to fetch fewer files, or try again later.`, { resetAt: this.resetIso() });
   }
 
   /** From now on, every attempt keeps `later` requests in hand for what comes after this scan (a comparison's other commit). */
@@ -148,27 +143,35 @@ export class Client {
 
   /**
    * Starts a request, once the pace allows it and the caps do: at most `perSecond` started in any one second of the
-   * job, this scan's own cap, and what GitHub said is left of the hour less the requests still out and what is kept
-   * in hand. The admission and the count happen together, with no wait between them, so lanes in flight together
-   * (retries included) can't all pass the last free request (BR-3).
+   * job, this scan's own cap, and what GitHub may really have left of the hour (`rate.ts`) less what is kept in hand.
+   * The admission and the count happen together, with no wait between them, so lanes in flight together (retries
+   * included) can't all pass the last free request (BR-3). While only the answers still out stand in the way, it waits
+   * for one and looks again (BR-12). Returns the request's number.
    */
-  private async start(): Promise<void> {
+  private async start(): Promise<number> {
     const s = this.#shared;
     for (;;) {
       this.check();
       const now = this.#clock.now();
       while (s.starts.length && s.starts[0]! <= now - 1000) s.starts.shift();
-      if (s.starts.length < this.limits.perSecond) break;
-      const ms = s.starts[0]! + 1000 - now;
-      if (now + ms > this.#deadline) throw limitError("time", "The scan took longer than its time limit.");
-      await this.#clock.sleep(ms, this.#signal);
+      if (s.starts.length >= this.limits.perSecond) {
+        const ms = s.starts[0]! + 1000 - now;
+        if (now + ms > this.#deadline) throw limitError("time", "The scan took longer than its time limit.");
+        await this.#clock.sleep(ms, this.#signal);
+        continue;
+      }
+      const may = admit(s, this.#later);
+      if (may === "wait") {
+        await answered(s, this.#signal); // Stop, and the time limit's alarm, end the requests out, so this ends too
+        continue;
+      }
+      if (may === "no")
+        throw new GitHubError("rate-limit", `GitHub's allowance left this hour (${leftOf(s)} requests) doesn't cover the requests this ${this.#later ? "comparison" : "scan"} still needs. Leave out some folders to fetch fewer files, or try again later.`, { resetAt: this.resetIso() });
+      this.ensureAllowance(1, this.#later); // the scan's own cap, and without a token the anonymous one
+      s.starts.push(now);
+      this.requests++;
+      return begin(s);
     }
-    if (s.rate.remaining !== null && s.rate.remaining - s.out < 1 + this.#later)
-      throw new GitHubError("rate-limit", `GitHub's allowance left this hour (${s.rate.remaining} requests, ${s.out} still out) doesn't cover the requests this ${this.#later ? "comparison" : "scan"} still needs. Leave out some folders to fetch fewer files, or try again later.`, { resetAt: this.resetIso() });
-    this.ensureAllowance(1, this.#later); // the scan's own cap, and without a token the anonymous one
-    s.starts.push(this.#clock.now());
-    s.out++;
-    this.requests++;
   }
 
   /** An attempt's own signal: aborted by Stop, or by the time limit while the request is out (`late`). */
@@ -216,12 +219,13 @@ export class Client {
     let secondary = 0;
     let ambiguous = 0;
     for (;;) {
-      await this.start();
+      const id = await this.start();
       const at = this.attempt();
-      let answered = false;
-      const settle = () => {
-        if (!answered) this.#shared.out--;
-        answered = true;
+      let ended = false;
+      /** The request is answered, with GitHub's count or without it (then it stays counted, BR-3). */
+      const settle = (counted: boolean) => {
+        if (!ended) end(this.#shared, counted);
+        ended = true;
       };
       let res: Response;
       let message: string;
@@ -229,14 +233,14 @@ export class Client {
         try {
           res = await this.#fetch(url, { method: "GET", headers, redirect: "manual", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: at.signal });
         } catch {
-          settle();
+          settle(false);
           if (at.signal.aborted) throw this.ended(at.late());
           if (network++ >= NETWORK_RETRIES) throw new GitHubError("network", "GitHub couldn't be reached.");
           await this.wait(1000 * network, "network");
           continue;
         }
-        settle();
-        this.readRate(res.headers);
+        settle(hasCount(res.headers));
+        observe(this.#shared, id, res.headers);
         if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
           await res.body?.cancel().catch(() => undefined);
           throw new GitHubError("redirect", "GitHub answered with a redirect (a moved or renamed repository?), which UnderGit doesn't follow. Use the repository's current name.");
@@ -252,7 +256,7 @@ export class Client {
         }
         message = decodeText(await this.read(res, ERROR_READ, true, at)).toLowerCase();
       } finally {
-        settle();
+        settle(false);
         at.end();
       }
       const status = res.status;
@@ -285,18 +289,6 @@ export class Client {
       throw limitError("time", "The scan took longer than its time limit.");
     }
     await this.#clock.sleep(ms, this.#signal);
-  }
-
-  private readRate(h: Headers): void {
-    const limit = whole(h.get("x-ratelimit-limit"));
-    const remaining = whole(h.get("x-ratelimit-remaining"));
-    const reset = whole(h.get("x-ratelimit-reset"));
-    const rate = this.#shared.rate;
-    if (limit !== null) rate.limit = limit;
-    // Answers in flight together can arrive out of order: within one window, the lowest count seen is the truth.
-    const sameWindow = reset !== null && reset === rate.resetAt && rate.remaining !== null;
-    if (remaining !== null) rate.remaining = sameWindow ? Math.min(rate.remaining!, remaining) : remaining;
-    if (reset !== null) rate.resetAt = reset;
   }
 
   private resetIso(): string | null {
@@ -350,11 +342,6 @@ export class Client {
     }
     return out;
   }
-}
-
-function whole(v: string | null): number | null {
-  if (v === null || !/^\d{1,15}$/.test(v.trim())) return null;
-  return Number(v.trim());
 }
 
 /** Retry-After as seconds (GitHub sends seconds; a date is read too). Null when absent or unreadable. */

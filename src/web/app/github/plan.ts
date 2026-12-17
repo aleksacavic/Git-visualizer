@@ -113,3 +113,26 @@ export function ownFetches(plans: readonly ReadonlyMap<string, number>[]): numbe
     return own;
   });
 }
+
+/** A path's top folder ("src/"), or "" for a file at the top level: the live feed's rows (D-28) and the folder list's. */
+export function folderOf(path: string): string {
+  const cut = path.indexOf("/");
+  return cut === -1 ? "" : path.slice(0, cut + 1);
+}
+
+/**
+ * The files a job fetches in each top folder ("" for the top level): each blob once across its commits (oldest first),
+ * under the path it is fetched by, as the live feed names it (D-28). One owner: the folder screen counts from its
+ * listing, and the worker from the trees it read and checked (Codex review 6 round 2, BR-14).
+ */
+export function fetchesByFolder(plans: readonly { fetch: ReadonlyMap<string, number>; names: ReadonlyMap<string, string> }[]): Map<string, number> {
+  const seen = new Set<string>();
+  const totals = new Map<string, number>();
+  for (const plan of plans) for (const oid of plan.fetch.keys()) {
+    if (seen.has(oid)) continue;
+    seen.add(oid);
+    const top = folderOf(plan.names.get(oid) ?? "");
+    totals.set(top, (totals.get(top) ?? 0) + 1);
+  }
+  return totals;
+}

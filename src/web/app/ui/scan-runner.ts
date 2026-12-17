@@ -12,6 +12,8 @@ export const WORKER_URL = "/app/worker.js";
 export type Scanned = { snapshot: Snapshot; meta: GitHubMeta };
 export type OnProgress = (side: number, sides: number, p: Progress) => void;
 export type OnFile = (side: number, f: FileEvent) => void;
+/** The worker's own count of the files to fetch in each top folder, once its commits are opened (BR-14). */
+export type OnPlan = (totals: Map<string, number>) => void;
 
 const decoder = new TextDecoder();
 
@@ -23,7 +25,7 @@ export class ScanRunner {
     return this.#worker !== null;
   }
 
-  run(job: Omit<ScanJob, "kind">, onProgress: OnProgress, onFile: OnFile = () => undefined): Promise<Scanned[]> {
+  run(job: Omit<ScanJob, "kind">, on: { progress: OnProgress; file?: OnFile; plan?: OnPlan }): Promise<Scanned[]> {
     this.stop();
     return new Promise((resolve, reject) => {
       const w = new Worker(WORKER_URL, { type: "module", name: "undergit-scan" });
@@ -41,8 +43,9 @@ export class ScanRunner {
       };
       w.onmessage = (e: MessageEvent<FromWorker>) => {
         const m = e.data;
-        if (m.kind === "progress") return onProgress(m.side, m.sides, m.progress);
-        if (m.kind === "file") return onFile(m.side, m.file);
+        if (m.kind === "progress") return on.progress(m.side, m.sides, m.progress);
+        if (m.kind === "file") return on.file?.(m.side, m.file);
+        if (m.kind === "plan") return on.plan?.(new Map(m.folders));
         settle();
         if (m.kind === "failed") reject(new GitHubError(m.errorKind, m.message, { resetAt: m.resetAt, limit: m.limit }));
         else {

@@ -454,6 +454,15 @@ CSP (§9). One public repository (UnderGit's own), no token.
   token, the anonymous cap with what is kept for later), and GitHub's remaining count less the requests still out
   without an answer and less what is kept in hand for the comparison's other commit. Lanes retrying together can't all
   pass the last free request.
+- **What GitHub may really have left** (`github/rate.ts`, Codex review 6 round 2, BR-3 and BR-12): its latest count
+  (the lowest seen in the window), less the requests that ended **without a count**: a request whose connection broke
+  before any answer, or whose answer had no `x-ratelimit-remaining`, may have been counted, so it stays counted until
+  an answer to a request **started after it ended** brings a newer count, which includes it. `ensureAllowance` and
+  the admission both use that floor. When the floor less the requests still out doesn't cover the next request and
+  what is kept in hand, but the floor alone would, the request **waits for one of the answers still out** and looks
+  again (answers in flight together arrive in any order: the eighth can bring the lowest count while seven are still
+  out); it fails only once the answers in show the allowance can't cover it. The wait keeps the admission and the
+  count together, with no wait between them, and ends with Stop or the time limit (both end the requests out).
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -473,7 +482,9 @@ CSP (§9). One public repository (UnderGit's own), no token.
   reading ends with it, however the stream stalls. It fails as the `time` limit, Stop as `stopped`. The page's job
   limit (each commit's limit plus two minutes) stays, for the analysis and a worker that stops answering.
 - **Progress and the feed:** progress for the files carries the bytes done and planned and how many files are shared
-  with the first commit; a file event (`fetching`, `done`, `skipped`) names a file or a left-out folder (§6).
+  with the first commit; a file event (`fetching`, `done`, `skipped`) names a file or a left-out folder (§6); once
+  every commit is opened, the `plan` message gives the files to fetch in each top folder, from the trees the worker
+  read and checked (`onPlan`, `fetchesByFolder`; Codex review 6 round 2, BR-14).
 - **Tests:** `test/gather-left-out.test.ts` (the rule; left-out folders dropped and counted, `configHash`; no outside
   fetch; the refusals; SR-2's three migration cases; SR-15's existence cases; the comparison reasons below);
   `test/github-source.test.ts` (8 in flight and never 9; at most 12 starts in any second; the first failure stops the
@@ -484,7 +495,11 @@ CSP (§9). One public repository (UnderGit's own), no token.
   most 12 starts a second across both commits; both identity walks before the first file; the estimate equal to the
   worker's need at the boundary; 8 lanes retrying together held to the cap with a token, without one, and to GitHub's
   remaining count; a request that never answers, a body that stalls, and a comparison's stalled file ended at the
-  time limit; Stop still Stop);
+  time limit; Stop still Stop; round 2: 8 requests GitHub counted whose connections broke, or whose answers had no
+  rate header, never asked again against the same allowance (only the 3 GitHub had room for, never a 403); the first
+  seven answers held and the eighth, with the lowest count, delivered first: the scan waits and finishes exactly at
+  the allowance; a count that already shows too little still fails at once; the worker's totals by folder, equal to
+  the folder screen's, also on a cut listing);
   `test/github-parity.test.ts` runs unpaced (the fake answers at once), as the pace has its own test.
 
 ## 6. The app (`/app/`)
@@ -675,12 +690,18 @@ switch.** Replaces D-24's list of the last 50 files and its select.
   a folder the feed meets that the list didn't name is added after them, sorted. Each row is a disclosure button
   (`aria-expanded`, `aria-controls`) with the folder's name, "done of total" and its state: waiting, fetching, done,
   failed (only after a failed scan, for what was unfinished) or left out. The total is what the scan's own read plan
-  fetches in that folder (`folderTotals` in `folders.ts`: `planCommit` with the scan's gather options, each blob once
-  across the commits, under the path the worker names it by), or what the feed has seen when the listing was cut short.
+  fetches in that folder (`fetchesByFolder` in `github/plan.ts`: each blob once across the commits, under the path the
+  worker names it by): first the folder screen's (`folderTotals`, from its listing), then **the worker's own**, sent
+  once every commit is opened (the `plan` message, from the trees it read and checked; Codex review 6 round 2, BR-14),
+  which replace them. Until a total is known (a cut listing, before the worker's), the row says "N so far" and is never
+  done: waiting until a file of it starts, then fetching; failed if the scan fails.
   Rows start closed; opening one shows that folder's files with their state, newest first, at most `FOLDER_LINES` (50),
   then "and N more"; folders inside it are paths. Which rows are open is kept in the model, so it survives every
   drawing; rows are changed in place and never rebuilt, so a focused button keeps the focus. Drawing stays at most once
-  every 250 ms. Paths are set only as text.
+  every 250 ms. **Only what changed is drawn** (Codex review 6 round 2, BR-16): the model keeps which rows changed since
+  the last drawing and sends only those, and the rows' order only when a row was added; each row keeps what it shows
+  and writes only what differs; an open folder keeps only its latest 50 lines, not its whole history. The countdown's
+  once-a-second drawing changes no row. Paths are set only as text.
 - **The progress bar** (`#scan-bar`, a `<progress>` named "Scan progress"): while files are fetched, `value` and `max`
   are the current commit's files done and total, and `aria-valuetext` is "812 of 2,804 files · 12.4 MB of 38.0 MB";
   in the other phases it has no value (indeterminate) and its value text is the phase. Drawn as the report's
@@ -692,7 +713,16 @@ switch.** Replaces D-24's list of the last 50 files and its select.
   a minute (`NEAR_END_MS`) it adds "· under a minute" and takes the warning tone (`--countdown-near-*`), so the colour
   is never alone. It stops when a scan fails.
 - **A failed scan** (not one stopped) leaves the feed on screen under the Pick screen's message, frozen, without Stop;
-  choosing folders again or a new lookup clears it. A stopped scan's feed goes, as before.
+  choosing folders again or a new lookup clears it. A stopped scan's feed goes, as before. The frozen feed says so
+  (Codex review 6 round 2, BR-15): the heading is "Failed while fetching files." (or the phase it was in; "Commit 2 of
+  2. …" in a comparison), the bar stops moving, and a file still out is "interrupted", never "fetching"; done and
+  skipped files keep their state. (The worker doesn't name the file that caused a failure, so no file is "failed".)
+- **One scan at a time** (Codex review 6 round 2, BR-13): while a scan runs, Find commits may still look up another
+  repository, but Scan and Compare don't open its folders: they say "A scan is under way. Stop it, or let it finish,
+  before choosing folders for another." and the running scan keeps its feed and its Stop. Start does nothing while a
+  scan runs, even pressed from a script. Each scan has its own handle on the Scanning section (`Live` in
+  `ui/scan-screen.ts`): its ending (hiding, freezing, the once-a-second drawing) and its result reach the page only
+  while its feed is the one shown.
 - **The time limit** (`ui/time-picker.ts`): four radio buttons (one name, in `role="radiogroup"` labelled "Time
   limit"), each inside a label drawn as an option of the theme switch (`.app-segmented`, `.app-segment`, the
   `--segmented-*` tokens; the radio itself invisible over its label). The browser gives it Tab, the arrow keys and the
@@ -704,18 +734,29 @@ switch.** Replaces D-24's list of the last 50 files and its select.
 - **The folder list in one pass** (Codex review 6, BR-6): `folderList` adds each file to its top folder and its
   sub-folder in one pass, then sorts (it walked every file again for every folder). The page's tree read refuses a
   listing with more entries than the scan's own limit (20,000, `tooManyEntries` in `github/tree.ts`), as the scan
-  would, before building anything.
+  would, before building anything. When the recursive listing is cut short, the top-level answer is held to the same
+  rules (Codex review 6 round 2, BR-6): more entries than the limit is refused the same way, and a top level GitHub
+  cuts short too is refused as the scan refuses it ("GitHub won't list one of this repository's folders in full…"),
+  rather than offering only some of the folders.
 - **Tests:** `test/scan-feed.test.ts` (rows in order with done of total and state; closed by default; opening a row and
   keeping it open across drawings; 50 lines and "N more"; a cut listing; failed; text only; the bar's values; the
   countdown with a fake clock, near the end, a comparison's two clocks (BR-9), stopped on failure; the pace);
   `test/folder-list-scale.test.ts` (10,000 top folders in one pass, by a count of map iterations and a time bound; the
-  tree limit; BR-6); `test/app-folders.test.ts` in Chromium (the switch's choices, the arrow keys and its look against
+  tree limit; BR-6; round 2: a cut listing's top level over the limit, a cut top level, and a whole one still listed);
+  `test/scan-feed.test.ts` round 2 (BR-14: the worker's real order of events with unknown totals, no folder done
+  before it is, failed on failure; the worker's totals taking over; BR-15: the failed heading and "interrupted" lines;
+  BR-16: 2,000 folders, a drawing with only the changed row, none and no order for the countdown's, and an open folder's
+  latest 50 lines of 5,000); `test/app-scan-lifecycle.test.ts` in Chromium (BR-16: no change in the feed's DOM during
+  two countdown drawings, and changes only in `src/`'s row when one of its files finishes, the row open and its button
+  focused; BR-13: the shop's scan held, the fork looked up and its Scan pressed: the shop's feed and Stop stay, the
+  visitor is told why, a scripted Start starts nothing; after Stop, the fork's own scan runs to its report);
+  `test/app-folders.test.ts` in Chromium (the switch's choices, the arrow keys and its look against
   the theme switch; the rows, their order, counts and states; opening `src/` from the keyboard, a hostile name as text,
   the focus kept across drawings, 50 lines and "and N more", closing with Space; the bar's value, max and value text;
   the countdown, and under a minute with Playwright's clock, in the warning badge's colour; and BR-5: a fork sharing
   the commit, where Find commits hides the old folders and their Start button, a scripted click starts nothing, and
-  the fork's own tree is read afresh; then a failed scan's feed, left on screen with a folder failed and no Stop, and
-  cleared by choosing folders again).
+  the fork's own tree is read afresh; then a failed scan's feed, left on screen with a folder failed and no Stop,
+  "Failed while fetching files." and no line still fetching (BR-15), and cleared by choosing folders again).
 - **Untested here:** screen readers themselves (the roles and states are checked, not how a reader speaks them), and
   browsers other than Chromium (the bar's `::-moz-progress-bar` rule is for Firefox).
 

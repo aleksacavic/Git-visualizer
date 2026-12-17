@@ -20,7 +20,7 @@ import { GitHubError, limitError } from "./github/errors.ts";
 import { History, resolveCommit, type HistoryCache } from "./github/history.ts";
 import { blobAnswerCap, LIMITS, type Limits } from "./github/limits.ts";
 import { validRepoName } from "./github/names.ts";
-import { ownFetches, planCommit, withRetries } from "./github/plan.ts";
+import { fetchesByFolder, ownFetches, planCommit, withRetries } from "./github/plan.ts";
 import { isObject, readTree } from "./github/tree.ts";
 
 export { ERROR_KINDS, GitHubError, type ErrorKind } from "./github/errors.ts";
@@ -109,6 +109,8 @@ export type GitHubGathered = {
 export type OpenedCommit = {
   /** The files this scan would fetch, by git blob id, with their sizes: the read plan and the known outside files. */
   planned: ReadonlyMap<string, number>;
+  /** A planned blob's path, as the live feed names it. */
+  names: ReadonlyMap<string, string>;
   /**
    * The identity walk (the first-parent root), once the hour's allowance covers `needed` now and `later` after: a
    * comparison walks both commits before its first file (Codex BR-1). `gather` walks first if this wasn't called.
@@ -136,6 +138,8 @@ export async function scanGitHub(opts: GitHubScanOptions): Promise<{ snapshot: S
  */
 export async function scanGitHubJob(opts: Omit<GitHubScanOptions, "ref" | "reserveRequests" | "blobs" | "onProgress" | "onFile"> & {
   refs: string[];
+  /** Once every commit is opened: the files the job will fetch in each top folder, from the trees it checked (BR-14). */
+  onPlan?: ((totals: Map<string, number>) => void) | undefined;
   onProgress?: ((side: number, p: Progress) => void) | undefined;
   onFile?: ((side: number, f: FileEvent) => void) | undefined;
 }): Promise<{ snapshot: Snapshot; meta: GitHubMeta }[]> {
@@ -149,6 +153,7 @@ export async function scanGitHubJob(opts: Omit<GitHubScanOptions, "ref" | "reser
     onFile: (f) => opts.onFile?.(side, f),
   });
   for (const side of opts.refs.keys()) opened.push(await openGitHub(sideOpts(side)));
+  opts.onPlan?.(fetchesByFolder(opened.map((o) => ({ fetch: o.planned, names: o.names }))));
   // What each side will fetch itself: its plan, less what an earlier side fetches first.
   const own = ownFetches(opened.map((o) => o.planned)).map(withRetries);
   const total = own.reduce((n, k) => n + k, 0);
@@ -378,7 +383,7 @@ export async function openGitHub(opts: GitHubScanOptions): Promise<OpenedCommit>
     await walkNow(needed, later);
     client.pause();
   };
-  return { planned, walk, gather: gatherFiles };
+  return { planned, names, walk, gather: gatherFiles };
 }
 
 function validRef(ref: string): boolean {
