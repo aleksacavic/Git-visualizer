@@ -201,8 +201,8 @@ A `GitHubSource` in `src/web/app/github.ts`, used inside the scan worker.
     - This also covers a name that isn't valid UTF-8: the command line leaves such a path out with a limitation, while
       the browser declines the whole scan. It never analyses a renamed file.
 - **The files:** two transports. Either way, each file is checked against the tree.
-  - **(a) per file**, the default: `GET /repos/{o}/{r}/git/blobs/{sha}` (base64), 6 at a time. These are git's own
-    bytes.
+  - **(a) per file**, the default: `GET /repos/{o}/{r}/git/blobs/{sha}` (base64), 8 at a time in a pool, at most 12
+    started a second (D-24). These are git's own bytes.
   - **(b) the archive**, only as a speed-up, and only if step B shows it works from a browser:
     `GET /repos/{o}/{r}/tarball/{sha}`, unpacked in the worker with `DecompressionStream` and a small tar reader in the
     core.
@@ -270,8 +270,8 @@ received, never against sizes a server declared. Base64 overhead counts.
 | One file's bytes | the command line's per-file cap |
 | Archive: expanded bytes / entries / one entry | 200 MB / 50,000 / the per-file cap |
 | Content kept for analysis | 64 MB (the command line's 512 MiB read budget is too large for a browser) |
-| Requests per scan | 3,000 |
-| Analysis time | 3 minutes, with Stop |
+| Requests per scan | 4,500 (D-24; GitHub allows 5,000 an hour with a token) |
+| Time per scan | 10 minutes, or the visitor's choice of 5, 20 or 30 (D-24), with Stop |
 
 - Over a limit, the scan stops with a message saying which limit it hit.
 - The worker hands the page only the snapshot, never the file contents. Large data moves between the worker and the
@@ -353,9 +353,10 @@ CSP (§9). One public repository (UnderGit's own), no token.
   `GET /repos/{o}/{r}/commits/{ref}` with `Accept: application/vnd.github.sha` (the bare id). The chosen commit's tree
   id comes from the identity walk's first page, so there is no separate commit request.
 - **Request order:** the repository, the ref (if not an id), the first history page, the tree (and its parts if
-  truncated), the rest of the walk, then the files, 6 at a time. GitHub's remaining allowance is checked before the
-  walk, before the files and before each batch of 6, taking the lowest count seen in the current window (answers in
-  flight together arrive out of order).
+  truncated), the rest of the walk, then the files. Since D-24 the files go through a pool of 8: a new request starts
+  as soon as one ends, at most 12 start in any second, and the first failure stops the rest. GitHub's remaining
+  allowance is checked before the walk, before the files and before each file, taking the lowest count seen in the
+  current window (answers in flight together arrive out of order).
 - **The read plan and `configHash` stay the command line's,** 512 MiB read budget included, so parity holds. The
   64 MiB "content kept" limit never shrinks the plan: the scan stops, first on the plan's sizes, then on the bytes
   actually received. Limits are in MiB. Two more: one metadata answer at most 16 MiB; one file's answer at most the
@@ -381,7 +382,9 @@ CSP (§9). One public repository (UnderGit's own), no token.
   second scan) stops the scan with `token-needed`, before any file is fetched.
 - **History in memory:** the caller may pass a `Map` that keeps the walk's pages (commit, tree and parent ids only)
   for a second scan from the same page; each page still counts against the 20.
-- **Time:** the 3 minutes cover fetching, retries' waits and the start of each analysis run. The analysis is one
+- **Time:** the time limit (10 minutes unless the visitor chooses 5, 20 or 30; D-24) covers fetching, retries' waits,
+  the pacing's waits and the start of each analysis run. In a comparison each commit has its own limit: the clock
+  stops while the other commit is fetched. The analysis is one
   synchronous call, so Stop during it means the page ending the worker (step D).
 - **Not built:** the archive and its tar reader (A0: it doesn't work from a browser), so §10's archive cases don't
   apply.
@@ -419,6 +422,49 @@ CSP (§9). One public repository (UnderGit's own), no token.
     need a test repository holding such names (only the fake covers them now);
   - a truncated tree on real GitHub (UnderGit's own repository is too small);
   - browsers other than Chromium.
+
+**As built for D-24 (2026-12-17): leaving folders out, the pool and the time limit.** Follows §24.6 and §24.7.
+
+- **`GatherOptions.leftOut`** (`src/core/analyse/gather.ts`), separate from the scope and `excludePrefixes`: at most
+  10 folders (`LEFT_OUT_MAX`), sorted, each a repository path ending in `/` (`normaliseLeftOut`); anything else is
+  refused as `input` before any request. An empty list changes nothing: the snapshot is still the command line's byte
+  for byte, and `configHash` is unchanged. A non-empty list goes into `configHash`. The command line passes `[]`.
+- **What a left-out file becomes.** Inside the scope: a skipped `excluded` item with its **real path** kept internally
+  and the folder only for display (`shownAs`), so the snapshot's `excluded` limitation counts the files and lists the
+  left-out folders first among its examples, then the other examples sorted. Outside the scope: it stays in
+  `outside.paths`, and `read` gives `null`. Either way its bytes are never fetched or read.
+- **Known to exist, contents withheld (Codex SR-2, SR-15).** `Gathered.withheld` lists every left-out path. The
+  analysis (`analyse.ts`) adds it to the import existence check, the edge-function existence check and the unread
+  migrations, so an import of a left-out file isn't "unresolved", and a left-out migration makes the tables it would
+  change `unknown`, never `undeclared` (also when it enables or disables RLS, or belongs to a separate Supabase
+  project). `contentOf` gives `null` for a withheld path. This replaced an earlier `outside.unread`.
+- **One read plan** (`src/web/app/github/plan.ts`, `planCommit`): the tree's entries, the scope, `leftOut` and the
+  budgets give what is skipped, what is read, the outside files, what is withheld and the distinct blobs to fetch. The
+  scan and the page's estimate both use it (Codex SR-13).
+- **The pool** (`github.ts`): 8 requests in flight (`LIMITS.concurrency`); a new one starts as soon as one ends, and
+  the first failure stops the rest. **The pace** (`client.ts`): at most 12 requests start in any one second
+  (`LIMITS.perSecond`, 80% of GitHub's secondary limit of 900 a minute), every request counted, metadata included. A
+  wait for the pace that won't fit before the time limit is the `time` limit failure.
+- **Requests:** 4,500 a scan with a token (was 3,000); 40 without one, unchanged. `ensureAllowance(needed, later)`
+  checks, before the history walk, before the files and before each file, that the scan's cap and GitHub's lowest
+  remaining count cover what is needed now and what is kept in hand for later.
+- **A comparison** (`scanGitHubJob`): opens every commit first (the repository, the commit, the first history page,
+  the tree, the read plan), then fetches each in turn with one blob store for the job, so a file the second commit
+  shares with the first (the same blob id) is fetched once. Before the first file, GitHub's remaining count must cover
+  each commit's own files (with 2% and 2 for retries); otherwise it stops with "…doesn't cover the N this comparison
+  needs for both commits. Leave out some folders…". Each commit's files to analyse are at most 64 MiB, so the job's
+  union is at most 128 MiB, a shared file kept once.
+- **The time limit:** 10 minutes unless the visitor chooses 5, 20 or 30 (`TIME_CHOICES_MS`; any other value in the
+  start message becomes 10). Each commit of a comparison has its own: the request layer's clock is paused while the
+  other commit is fetched.
+- **Progress and the feed:** progress for the files carries the bytes done and planned and how many files are shared
+  with the first commit; a file event (`fetching`, `done`, `skipped`) names a file or a left-out folder (§6).
+- **Tests:** `test/gather-left-out.test.ts` (the rule; left-out folders dropped and counted, `configHash`; no outside
+  fetch; the refusals; SR-2's three migration cases; SR-15's existence cases; the comparison reasons below);
+  `test/github-source.test.ts` (8 in flight and never 9; at most 12 starts in any second; the first failure stops the
+  pool; a comparison reads both trees before any file, fetches a shared file once, is refused on the union, uses the
+  same `leftOut` on both sides with a folder only one side has, and gives each side its own time limit);
+  `test/github-parity.test.ts` runs unpaced (the fake answers at once), as the pace has its own test.
 
 ## 6. The app (`/app/`)
 
@@ -492,10 +538,9 @@ CSP (§9). One public repository (UnderGit's own), no token.
   snapshot matches the command line's byte for byte (`test/app.test.ts`). The page's script (about 160 KB: zod and the
   snapshot schema) never carries the parser; the build fails if it does.
 - **One worker per job.** A scan or a comparison is one job in a fresh worker, ended when the job is done, on Stop, on
-  "Forget token" (in this tab or another), or past the page's own limit (3 minutes per scan plus one for the analyses).
-  The two scans of a comparison share the identity walk's pages in memory, and the first keeps in hand as many requests
-  as it plans for itself (`reserveRequests` may now be a function of the scan's own plan), so the pair is refused
-  before any file if both wouldn't fit. Snapshots come back as UTF-8 JSON in transferred buffers.
+  "Forget token" (in this tab or another), or past the page's own limit (each commit's time limit, plus two minutes;
+  D-24). Since D-24 a comparison is one call (`scanGitHubJob`): it reads both commits' trees first, then fetches, and
+  is refused before any file if GitHub's allowance wouldn't cover both (below). Snapshots come back as UTF-8 JSON in transferred buffers.
 - **The Pick list** is read by the page itself, not the worker, through the same request layer (`github/client.ts`:
   only api.github.com, no redirects, the token only in `Authorization`): two requests, the repository and the 30 most
   recent commits of the branch or commit typed in (the default branch first). There is no list of branches: a text box
@@ -549,6 +594,49 @@ CSP (§9). One public repository (UnderGit's own), no token.
 - **Untested here:** a real GitHub token and private repository through the app (step B's measurement, still waiting on
   the owner), browsers other than Chromium, a real browser's password manager and clipboard prompts, and the deployed
   site's Access cookie on `/api/*` (step E).
+
+**As built for D-24 (2026-12-17): choosing folders, the time limit and the live feed.**
+
+- **Choose folders** (`#folders`, after Scan or Compare; drawn by `ui/folder-view.ts`): the page reads each chosen
+  commit's tree itself (`src/web/app/folders.ts`, `readListing`), one recursive request per commit through the same
+  request layer; if GitHub cuts the listing short, one more request for the top level, and the folders are shown
+  without counts. This is one request more per commit than the scan alone, as §24.6 has it. The list is the union of
+  both commits for a comparison: the top folders, each with its files, size and a note (`code`, `migrations`,
+  `config`, `not analysed: only counted`), and "Show its N folders" for the folders one level down. Every folder
+  starts ticked. Unticked folders become `leftOut` (`leftOutOf`: a folder under an unticked one is covered by it), the
+  same for both commits. More than 10 asks the visitor to untick a folder that holds several instead, and the start
+  button is off. Unticking a folder that holds migrations, a `package.json` or a tsconfig shows a line saying what the
+  report loses. Choosing the same commits again (after a failed or stopped scan) keeps the folders as they were.
+- **The estimate** (`estimate`), from the scan's own read plan with the command line's budgets, distinct blob ids and,
+  for a comparison, the union of both plans, labelled "about": files and size, requests (the files with 2% and 2 for
+  retries, plus 3 a commit), time at 12 a second, and whether it fits what GitHub said is left this hour (with the
+  reset time when it doesn't). Without a token, a plan over the 40 anonymous requests says to add a token or untick
+  more. None when the listing was cut short.
+- **The time limit:** a select with 5, 10, 20 and 30 minutes, 10 unless changed, kept in the page only. The job's own
+  limit is each commit's limit plus two minutes (`jobTimeMs` in `scan-protocol.ts`). A scan that runs out of time says
+  how long it had and suggests a longer limit or unticking folders (`messages.ts`).
+- **The live feed** (`feed.ts`, drawn by `ui/feed.ts`, in Scanning): the phase ("Commit 2 of 2. Fetching files"), the
+  files done of the total with the size and how many are shared with the first commit, the time against the limit, and
+  the last 50 files, each marked fetching, done or skipped. It is drawn at most once every 250 ms however fast the
+  worker reports. **File paths now go from the worker to the page** (the `file` message); they are the visitor's own
+  repository's names and are set only as text (`el`, `textContent`), never as markup, like every other repository text
+  (AR-11). They aren't stored, logged or reported.
+- **Saved scans** keep the `leftOut` list next to each GitHub scan (`null` for a loaded file). A report says "Folders
+  left out: …", from that list, else from the snapshot's `excluded` examples that end in `/`.
+- **The comparison's reason** for a different `configHash` (`src/core/compare/compare.ts`): "Different scan options
+  (folders left out, size limits or untracked files)." when either side's `excluded` limitation names a left-out
+  folder; otherwise "Different scan options." (Codex SR-6). The goldens changed only in that sentence. The exact lists
+  ("Left out: before X; after Y.") are shown only when the app has both, from its saved scans.
+- **Tests:** `test/folder-picker.test.ts` (the folder list, union and cut listing; `leftOutOf` and the limit of 10;
+  the warnings; the estimate's distinct blobs, union, budgets, allowance and token; the page's tree read in one
+  request, two when cut; the feed's 50 lines, its pace and its lines; `jobTimeMs`; the time-limit message);
+  `test/app-folders.test.ts` in Chromium (the folders listed with one tree request; the estimate following the boxes;
+  the warning; the token note; the time-limit choices; a ticked folder's box beside its own name; the feed while files
+  are held, a hostile file name shown as text and never as an element; at most 50 lines; the left-out folder absent
+  from the inventory and named in the snapshot's `excluded` limitation). The app's other browser tests start their
+  scans from this screen.
+- **Untested here:** real GitHub's pacing and secondary limits at 12 a second, the time estimates on a real
+  connection, a real truncated tree for the folder screen, and browsers other than Chromium.
 
 ## 7. The report: the viewer (`/viewer/`)
 

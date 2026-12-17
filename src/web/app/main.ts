@@ -1,16 +1,23 @@
 // The app page, /app/ (docs/architecture.md §6): plain TypeScript, no framework. Connect (a GitHub link and an optional
-// token), Pick (a branch or commit and the recent commits: one to scan, two to compare), Scanning (progress and Stop),
+// token), Pick (a branch or commit and the recent commits: one to scan, two to compare), Folders (untick folders to
+// leave out, the estimate, the time limit; §24.6, D-24), Scanning (the live feed and Stop),
 // the report or comparison in the sandboxed viewer, and the saved scans (open, compare, download, load, delete). The
 // scan runs in a module worker. Text from GitHub, a repository or a file is set only as text, and never goes into the
 // address, the usage report or a log. `/api/me` names the signed-in person; a `not_approved` answer from `/api/*`
 // stops the app with "Your access was removed".
 import { listCommits, type CommitItem, type RepoInfo } from "./commits.ts";
+import { folderList, leftOutOf, readListing, tooManyLeftOut, type Listing } from "./folders.ts";
 import { GitHubError } from "./github/errors.ts";
+import { timeLimitMs } from "./github/limits.ts";
 import { parseRepoLink } from "./link.ts";
 import { loadSnapshotFile, snapshotFileName, snapshotText } from "./snapshot-file.ts";
 import type { Usage } from "./usage.ts";
 import { getMe, NotApproved, postUsage } from "./ui/api.ts";
 import { $, el, say, short, show, when } from "./ui/dom.ts";
+import { Feed } from "./feed.ts";
+import { describeFailure } from "./messages.ts";
+import { drawFeed } from "./ui/feed.ts";
+import { drawFolders, fillTimeLimits, type Choosing } from "./ui/folder-view.ts";
 import { ReportScreen, type Shown } from "./ui/report.ts";
 import { askWhichToDelete, renderSaved } from "./ui/saved-view.ts";
 import { oldestFirst, previousOf } from "./previous.ts";
@@ -19,7 +26,6 @@ import { ScanRunner } from "./ui/scan-runner.ts";
 import { TokenKeeper } from "./ui/token.ts";
 
 const REMOVED = "Your access was removed.";
-const PHASE: Record<string, string> = { repository: "Reading the repository", tree: "Reading the list of files", history: "Checking the history", files: "Fetching files", analysis: "Analysing" };
 
 const runner = new ScanRunner();
 const screen = new ReportScreen();
@@ -29,6 +35,8 @@ let halted = false;
 let repo: { owner: string; repo: string; info: RepoInfo } | null = null;
 let commits: CommitItem[] = [];
 let picked: string[] = [];
+/** The folder screen's state (ui/folder-view.ts). */
+let choosing: Choosing | null = null;
 /** The Pick screen's GitHub reading under way, if any (Codex CR-3): aborted on forgetting, halting or a newer one. */
 let reading: { stop: AbortController; where: HTMLElement } | null = null;
 
@@ -73,11 +81,7 @@ function report(u: Usage): void {
 }
 
 /** UnderGit's own message for a failure, with when GitHub's allowance comes back if it said. */
-function describe(e: unknown): string {
-  if (!(e instanceof GitHubError)) return "Something went wrong. Try again.";
-  const back = e.resetAt ? ` GitHub's allowance comes back at ${when(e.resetAt)}.` : "";
-  return e.message + back;
-}
+const describe = (e: unknown) => describeFailure(e);
 
 function onForgotten(): void {
   tokenBox.value = "";
@@ -147,27 +151,86 @@ function renderCommits(): void {
   $<HTMLButtonElement>("compare").disabled = picked.length !== 2;
 }
 
-// Scan
+// Folders (docs/architecture.md §24.6, D-24)
 
-async function scan(): Promise<void> {
+/** After Pick: reads each chosen commit's tree (one request each) and shows its folders, all ticked. */
+async function chooseFolders(): Promise<void> {
   if (!repo || halted || !picked.length) return;
-  const { owner, repo: name, info } = repo;
+  const { owner, repo: name } = repo;
   // Oldest first: the list is newest first.
   const refs = [...picked].sort((a, b) => commits.findIndex((c) => c.sha === b) - commits.findIndex((c) => c.sha === a));
   keeper?.set(tokenBox.value, remember.checked);
   say($("pick-message"), "");
+  if (choosing && choosing.refs.join() === refs.join()) {
+    // The same commits again (after a failed or stopped scan): the list and the folders unticked stay as they were.
+    show($("pick"), false);
+    show($("folders"), true);
+    return renderFolders();
+  }
+  stopReading();
+  const mine = { stop: new AbortController(), where: $("folders-message") };
+  reading = mine;
+  choosing = null;
+  $("folder-list").replaceChildren();
+  say($("folders-estimate"), "");
+  $("folders-warnings").replaceChildren();
+  $<HTMLButtonElement>("go").disabled = true;
+  $("go").textContent = refs.length > 1 ? "Start the comparison" : "Start the scan";
+  say($("folders-message"), "Reading the list of files…");
   show($("pick"), false);
+  show($("folders"), true);
+  try {
+    const listings: Listing[] = [];
+    for (const commit of refs) listings.push(await readListing({ owner, repo: name, commit, token: keeper?.token ?? null, fetch: (u, i) => fetch(u, i), signal: mine.stop.signal }));
+    if (reading !== mine || mine.stop.signal.aborted || halted) return;
+    reading = null;
+    choosing = { refs, listings, list: folderList(listings), unticked: new Set() };
+    say($("folders-message"), choosing.list.sizesKnown ? "" : "GitHub sent this commit's list of files in parts, so sizes are unknown until the scan reads it in full.");
+    renderFolders();
+  } catch (e) {
+    if (reading !== mine || mine.stop.signal.aborted || halted) return;
+    reading = null;
+    say($("folders-message"), describe(e));
+  }
+}
+
+function renderFolders(): void {
+  if (choosing) drawFolders(choosing, Boolean(keeper?.token));
+}
+
+function leaveFolders(): void {
+  stopReading();
+  choosing = null;
+  show($("folders"), false);
+  show($("pick"), true);
+}
+
+// Scan
+
+const SECOND = 1000;
+
+async function scan(): Promise<void> {
+  if (!repo || halted || !choosing) return;
+  const { owner, repo: name, info } = repo;
+  const { refs } = choosing;
+  const leftOut = leftOutOf(choosing.unticked);
+  if (tooManyLeftOut(leftOut)) return;
+  const timeMs = timeLimitMs(Number($<HTMLSelectElement>("time-limit").value));
+  keeper?.set(tokenBox.value, remember.checked);
+  say($("pick-message"), "");
+  show($("folders"), false);
   show($("scanning"), true);
-  say($("progress"), "Starting…");
+  const parts = { phase: $("progress"), totals: $("progress-totals"), list: $("feed") };
+  const feed = new Feed({ schedule: (fn, ms) => void setTimeout(fn, ms), now: () => performance.now(), draw: (v) => drawFeed(v, parts), limitMs: timeMs });
+  drawFeed(feed.view(), parts);
+  const tick = setInterval(() => feed.request(), SECOND);
   const started = performance.now();
   try {
-    const results = await runner.run({ owner, repo: name, refs, token: keeper?.token ?? null }, (side, sides, p) => {
-      const count = p.phase === "files" && p.total ? `: ${p.done} of ${p.total}` : "…";
-      say($("progress"), `${sides > 1 ? `Commit ${side + 1} of ${sides}. ` : ""}${PHASE[p.phase] ?? "Working"}${count}`);
-    });
+    const results = await runner.run({ owner, repo: name, refs, token: keeper?.token ?? null, leftOut, timeMs }, (side, sides, p) => feed.progress(side, sides, p), (side, f) => feed.file(side, f));
     report({ kind: results.length > 1 ? "compare" : "scan", errorKind: null, files: sum(results.map((r) => r.snapshot.inventory.length)), bytes: sum(results.map((r) => r.meta.bytes)), ms: performance.now() - started });
-    const scans: NewScan[] = results.map((r) => ({ snapshot: r.snapshot, fullName: info.fullName, githubRepoId: r.meta.githubRepoId, commitSha: r.meta.commitSha, commitDate: r.meta.commitDate, repoIdReason: r.meta.repoIdReason, from: "github" }));
+    const scans: NewScan[] = results.map((r) => ({ snapshot: r.snapshot, fullName: info.fullName, githubRepoId: r.meta.githubRepoId, commitSha: r.meta.commitSha, commitDate: r.meta.commitDate, repoIdReason: r.meta.repoIdReason, leftOut: r.meta.leftOut, from: "github" }));
     if (halted) return;
+    choosing = null;
     show($("scanning"), false);
     show($("pick"), true);
     if (scans.length === 1) await showReport(scans[0]!);
@@ -179,7 +242,9 @@ async function scan(): Promise<void> {
     show($("pick"), true);
     const kind = e instanceof GitHubError ? e.kind : "unexpected";
     report({ kind: "failed", errorKind: kind, files: 0, bytes: 0, ms: performance.now() - started });
-    if (!$("pick-message").textContent) say($("pick-message"), describe(e));
+    if (!$("pick-message").textContent) say($("pick-message"), describeFailure(e, timeMs));
+  } finally {
+    clearInterval(tick);
   }
 }
 
@@ -277,7 +342,7 @@ async function load(input: HTMLInputElement): Promise<void> {
   if (halted) return;
   if (!r.ok) return say($("saved-message"), r.message);
   say($("saved-message"), "");
-  const s: NewScan = { snapshot: r.snapshot, fullName: r.snapshot.source.repoName || "repository", githubRepoId: null, commitSha: r.snapshot.source.commitSha, commitDate: null, repoIdReason: null, from: "file" };
+  const s: NewScan = { snapshot: r.snapshot, fullName: r.snapshot.source.repoName || "repository", githubRepoId: null, commitSha: r.snapshot.source.commitSha, commitDate: null, repoIdReason: null, leftOut: null, from: "file" };
   await showReport(s);
   await save(s);
 }
@@ -302,8 +367,11 @@ for (const id of ["link", "token"]) $(id).addEventListener("keydown", (e) => (e 
 $("show-commits").addEventListener("click", () => repo && void loadCommits(repo.owner, repo.repo, $<HTMLInputElement>("ref").value.trim() || null, $("pick-message")));
 remember.addEventListener("change", () => keeper?.set(tokenBox.value, remember.checked));
 $("forget").addEventListener("click", () => keeper?.forget());
-$("scan").addEventListener("click", () => void scan());
-$("compare").addEventListener("click", () => void scan());
+$("scan").addEventListener("click", () => void chooseFolders());
+$("compare").addEventListener("click", () => void chooseFolders());
+$("go").addEventListener("click", () => void scan());
+$("folders-back").addEventListener("click", leaveFolders);
+fillTimeLimits($<HTMLSelectElement>("time-limit"));
 $("stop").addEventListener("click", () => runner.stop());
 $("load").addEventListener("change", (e) => void load(e.target as HTMLInputElement));
 

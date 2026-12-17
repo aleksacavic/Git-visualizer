@@ -2,17 +2,16 @@
 // loads only when a scan starts. Stop ends the worker at once, whatever it is doing (fetching, waiting or in the
 // synchronous analysis), and so do "Forget token" and the time limit; nothing of the job survives it.
 import { GitHubError } from "../github/errors.ts";
-import { LIMITS } from "../github/limits.ts";
-import type { GitHubMeta, Progress } from "../github.ts"; // types only: the page never loads the source or the core
+import type { FileEvent, GitHubMeta, Progress } from "../github.ts"; // types only: the page never loads the source or the core
 import type { Snapshot } from "../../../core/schema.ts";
-import type { FromWorker, ScanJob } from "../scan-protocol.ts";
+import { jobTimeMs, type FromWorker, type ScanJob } from "../scan-protocol.ts";
 
 export const WORKER_URL = "/app/worker.js";
-/** The page's own limit on a job: the source's time limit for each scan, and a minute for the analyses. */
-export const jobTimeMs = (sides: number) => sides * LIMITS.timeMs + 60_000;
+/** The page's own limit on a job: the chosen time limit for each scan, and two minutes for the analyses (§24.7). */
 
 export type Scanned = { snapshot: Snapshot; meta: GitHubMeta };
 export type OnProgress = (side: number, sides: number, p: Progress) => void;
+export type OnFile = (side: number, f: FileEvent) => void;
 
 const decoder = new TextDecoder();
 
@@ -24,12 +23,12 @@ export class ScanRunner {
     return this.#worker !== null;
   }
 
-  run(job: Omit<ScanJob, "kind">, onProgress: OnProgress): Promise<Scanned[]> {
+  run(job: Omit<ScanJob, "kind">, onProgress: OnProgress, onFile: OnFile = () => undefined): Promise<Scanned[]> {
     this.stop();
     return new Promise((resolve, reject) => {
       const w = new Worker(WORKER_URL, { type: "module", name: "undergit-scan" });
       this.#worker = w;
-      const timer = setTimeout(() => this.#end(new GitHubError("limit", "The scan took longer than its time limit.", { limit: "time" })), jobTimeMs(job.refs.length));
+      const timer = setTimeout(() => this.#end(new GitHubError("limit", "The scan took longer than its time limit.", { limit: "time" })), jobTimeMs(job.refs.length, job.timeMs));
       const settle = () => {
         clearTimeout(timer);
         if (this.#worker === w) this.#worker = null;
@@ -43,6 +42,7 @@ export class ScanRunner {
       w.onmessage = (e: MessageEvent<FromWorker>) => {
         const m = e.data;
         if (m.kind === "progress") return onProgress(m.side, m.sides, m.progress);
+        if (m.kind === "file") return onFile(m.side, m.file);
         settle();
         if (m.kind === "failed") reject(new GitHubError(m.errorKind, m.message, { resetAt: m.resetAt, limit: m.limit }));
         else {

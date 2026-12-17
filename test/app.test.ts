@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { scan } from "../src/node/scan.ts";
 import { APP_CSP, WORKER_CSP } from "../src/web/build/app.ts";
-import { AppSite, EMAIL, SITE, chromium, skipBrowser, connect, viewerFrame } from "./helpers/app-site.ts";
+import { AppSite, EMAIL, SITE, chromium, skipBrowser, connect, startScan, viewerFrame } from "./helpers/app-site.ts";
 import { FIXTURES, makeRepo, readTree, type Repo } from "./helpers/repo.ts";
 
 const HOSTILE = `<img src=x onerror="globalThis.pwned=1"> first version`;
@@ -64,6 +64,7 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     expect(await page.$$("#commits img")).toEqual([]);
     await page.check(`#commits input[value="${v1}"]`);
     await page.click("#scan");
+    await startScan(page);
     const frame = await viewerFrame(page);
     expect(await frame.textContent(".top-title")).toBe("shop");
     expect(await page.isVisible("#download")).toBe(true);
@@ -88,6 +89,7 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     await connect(page);
     await page.check(`#commits input[value="${v2}"]`);
     await page.click("#scan");
+    await startScan(page);
     const frame = await viewerFrame(page);
     // The address's tab opened the report there; the viewer's tabs move the app's address, and back.
     expect(await frame.getAttribute("#tab-code", "aria-selected")).toBe("true");
@@ -134,6 +136,7 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     await page.check(`#commits input[value="${v2}"]`);
     expect(await page.isDisabled("#scan")).toBe(true);
     await page.click("#compare");
+    await startScan(page);
     const frame = await viewerFrame(page);
     expect(await frame.$$eval("[data-tab]", (els: any[]) => els.map((e) => e.dataset.tab))).toEqual(["overview", "changes", "files"]);
     expect(await page.textContent("#report-title")).toBe(`acme/shop · ${v1.slice(0, 7)} → ${v2.slice(0, 7)}`);
@@ -154,6 +157,7 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     await connect(page);
     await page.check(`#commits input[value="${v2}"]`);
     await page.click("#scan");
+    await startScan(page);
     await page.waitForFunction(() => /Fetching files/.test(document.getElementById("progress")!.textContent ?? ""));
     expect(page.workers()).toHaveLength(1);
     await page.click("#stop");
@@ -200,6 +204,7 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     await connect(page, { token: "tok-removed" });
     await page.check(`#commits input[value="${v1}"]`);
     await page.click("#scan");
+    await startScan(page);
     await page.waitForSelector("#stopped:not([hidden])", { timeout: 60_000 });
     expect(await page.textContent("#stopped-text")).toBe("Your access was removed.");
     expect(await page.$("iframe.viewer-frame")).toBeNull();
@@ -236,6 +241,7 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
       await page.check(`#commits input[value="${v1}"]`);
       await page.evaluate(() => ((globalThis as any).__idbHold = true));
       await page.click("#scan");
+    await startScan(page);
       await page.waitForSelector("#stopped:not([hidden])", { timeout: 60_000 });
       await page.waitForFunction(() => (globalThis as any).__idbHeld.length > 0);
       expect(await page.$("iframe.viewer-frame")).toBeNull();
@@ -265,6 +271,7 @@ describe.skipIf(skipBrowser("the app"))("the app in Chromium, under its producti
     }
     await page.check(`#commits input[value="${v1}"]`);
     await page.click("#scan");
+    await startScan(page);
     const frame = await viewerFrame(page);
     await frame.waitForFunction(() => document.documentElement.getAttribute("data-scheme") === "dark");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

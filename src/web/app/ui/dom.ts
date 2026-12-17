@@ -36,11 +36,6 @@ export function say(e: HTMLElement, text: string): void {
   e.textContent = text;
 }
 
-/** A date as the visitor's browser shows it, from an ISO time; an unreadable one shows as given. */
-export function when(iso: string | null): string {
-  if (!iso) return "";
-  const t = new Date(iso);
-  return Number.isNaN(t.getTime()) ? iso : t.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
+export { when } from "../messages.ts";
 
 export const short = (sha: string | null) => (sha ? sha.slice(0, 7) : "no commit");

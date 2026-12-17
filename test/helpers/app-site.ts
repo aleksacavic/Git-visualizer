@@ -102,6 +102,12 @@ export async function connect(page: any, o: { link?: string; token?: string; rem
   await page.click("#find");
 }
 
+/** On the folder screen (after Scan or Compare): waits for the folders, then starts the scan with every folder ticked. */
+export async function startScan(page: any): Promise<void> {
+  await page.waitForSelector("#go:not([disabled])", { timeout: 60_000 });
+  await page.click("#go");
+}
+
 /** The viewer's frame, once it has shown something. */
 export async function viewerFrame(page: any): Promise<any> {
   const handle = await page.waitForSelector("iframe.viewer-frame", { state: "attached", timeout: 60_000 });

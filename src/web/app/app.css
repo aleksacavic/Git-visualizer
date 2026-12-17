@@ -22,6 +22,15 @@ select.app-input { min-height: var(--control-compact); font: var(--type-small); 
 .app-message:empty { display: none; }
 .app-progress { margin: 0; font: var(--type-reading); font-variant-numeric: tabular-nums; }
 
+/* The scan's live feed (D-24): the last files, newest at the bottom, in a box that scrolls. Its height borrows an
+ * existing layout size, so the design system (inlined in every report, and so in the goldens) gains no token. */
+.app-feed { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-0-5); max-height: var(--layout-cell-note); overflow-y: auto; font: var(--type-code); }
+.app-feed:empty { display: none; }
+.app-feed-line { display: flex; gap: var(--space-2); min-width: 0; }
+.app-feed-state { flex: none; color: var(--text-quiet); }
+.app-feed-path { overflow-wrap: anywhere; min-width: 0; }
+.app-feed-line[data-state="skipped"] .app-feed-path { color: var(--text-quiet); }
+
 /* Buttons */
 .app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
 .app-button { display: inline-flex; align-items: center; justify-content: center; font: var(--type-small-strong); color: var(--link); background: var(--chip-background); border: var(--chip-border); border-radius: var(--radius-pill); min-height: var(--control-compact); padding: 0 var(--space-3); cursor: pointer; white-space: nowrap; }
@@ -33,7 +42,7 @@ select.app-input { min-height: var(--control-compact); font: var(--type-small); 
 .app-file input { position: absolute; width: 0; height: 0; opacity: 0; }
 .app-file:focus-within { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 
-/* Lists: commits, saved scans, the question */
+/* Lists: commits, saved scans, the question, the folders (a folder's own folders nested in it) */
 .app-list { margin: 0 0 var(--space-4); padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
 .app-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--panel-background); box-shadow: var(--panel-shadow); border-radius: var(--panel-radius); }
 .app-tick { display: inline-flex; align-items: center; min-height: var(--target-min); cursor: pointer; }
@@ -42,6 +51,10 @@ select.app-input { min-height: var(--control-compact); font: var(--type-small); 
 .app-item-sub { font: var(--type-caption); color: var(--text-quiet); overflow-wrap: anywhere; }
 .app-item-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; }
 .app-empty { font: var(--type-reading); color: var(--text-quiet); }
+.app-item .app-list { margin: var(--space-2) 0 0; }
+.app-item .app-item { box-shadow: none; padding: var(--space-2) 0; }
+/* The folder screen: a tick stays beside its own folder's name when the folder's sub-folders are open below it. */
+.app-folders .app-item { align-items: flex-start; }
 
 /* The 50-scan question and the "access removed" notice */
 .app-question { position: fixed; top: var(--top-bar-height); left: 0; right: 0; bottom: 0; overflow-y: auto; z-index: var(--z-top-bar); background: var(--page-background); padding: var(--space-6) var(--gutter); }

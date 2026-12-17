@@ -5,6 +5,7 @@
 // (as text), offers "compare with" another saved scan of the same repository, and downloads the snapshot.
 import { Tab, type ShowData, type Theme } from "../../viewer/protocol.ts";
 import type { Snapshot } from "../../../core/schema.ts";
+import { leftOutShown } from "../../../core/analyse/limitations.ts";
 import { ViewerFrame } from "../viewer-frame.ts";
 import { $, el, short, show, when } from "./dom.ts";
 import type { SavedMeta } from "./saved.ts";
@@ -17,8 +18,27 @@ export type Shown = {
   commitSha: string | null;
   commitDate?: string | null;
   repoIdReason: "history-too-long" | null;
+  /** The folders the scan left out, when the app has the list (a GitHub scan); null or absent otherwise. */
+  leftOut?: string[] | null;
   id?: number;
 };
+
+const list = (fs: readonly string[]) => (fs.length ? fs.join(", ") : "none");
+
+/**
+ * "Folders left out: docs/, assets/": from the app's list when it has one, else from the snapshot's `excluded`
+ * limitation, which names the folders that held files in that commit (docs/architecture.md §24.6). Nothing inferred.
+ */
+export function leftOutNote(s: Shown): string {
+  const folders = s.leftOut ?? leftOutShown(s.snapshot.limitations);
+  return folders.length ? `Folders left out: ${list(folders)}.` : "";
+}
+
+/** For a comparison: the exact lists only when the app has both; otherwise the core's reason and the limitations say it. */
+export function leftOutCompareNote(a: Shown, b: Shown): string {
+  if (!Array.isArray(a.leftOut) || !Array.isArray(b.leftOut) || (!a.leftOut.length && !b.leftOut.length)) return "";
+  return `Left out: before ${list(a.leftOut)}; after ${list(b.leftOut)}.`;
+}
 
 type GvTheme = { set(choice: string): void };
 const gvTheme = () => (window as Window & { gvTheme?: GvTheme }).gvTheme;
@@ -79,7 +99,7 @@ export class ReportScreen {
   report(s: Shown, previous: Snapshot | null, others: SavedMeta[]): void {
     this.shown = s;
     $("report-title").textContent = `${s.fullName} · ${short(s.commitSha)}`;
-    $("report-note").textContent = s.repoIdReason === "history-too-long" ? "First commit unknown: the history was too long to check, so comparisons are marked uncertain." : "";
+    $("report-note").textContent = [s.repoIdReason === "history-too-long" ? "First commit unknown: the history was too long to check, so comparisons are marked uncertain." : "", leftOutNote(s)].filter(Boolean).join(" ");
     show($("download"), true);
     this.setChoices(others);
     this.display({ kind: "report", snapshot: s.snapshot, previous, tab: addressTab() });
@@ -90,7 +110,7 @@ export class ReportScreen {
     this.shown = null;
     $("report-title").textContent = `${b.fullName} · ${short(a.commitSha)} → ${short(b.commitSha)}`;
     const uncertain = a.repoIdReason !== null || b.repoIdReason !== null;
-    $("report-note").textContent = uncertain ? "First commit unknown on one side: the history was too long to check." : "";
+    $("report-note").textContent = [uncertain ? "First commit unknown on one side: the history was too long to check." : "", leftOutCompareNote(a, b)].filter(Boolean).join(" ");
     show($("download"), false);
     this.setChoices([]);
     this.display({ kind: "compare", a: a.snapshot, b: b.snapshot, tab: addressTab() });

@@ -86,6 +86,16 @@ the top bar). Same rules as the viewer, checked by `test/ui-tokens.test.ts`: tok
 reads defined, layout changes at 760 and 1100 only. It adds no token. Its fonts are the design system's files, served
 beside the stylesheet (`/app/fonts/`), since the page's CSP allows fonts from the site only.
 
+Since D-24 the app also has the folder screen and the live feed, both from the existing parts. The folder list is the
+commit list's items (`.app-item`, `.app-tick`, `.app-item-title`, `.app-item-sub`) with a nested list for the folders
+one level down (`.app-item .app-list`, a nested item without its own shadow); in `.app-folders` an item's tick sits at
+the top, beside its own name, not centred on its open sub-folders. The estimate is the progress line, the warnings are
+`.note`, and the time limit is the app's existing select (`.app-input`, unchanged). The feed (`.app-feed`) is a
+scrolling list in the code type, at most as tall as `--layout-cell-note` (borrowed: no new token, since a token in
+`meaning.css` would change every report golden, which inlines it); each line is a state word (`.app-feed-state`,
+fetching, done or skipped, in the quiet colour; a skipped path is quiet too) and the path (`.app-feed-path`), which
+wraps.
+
 ## The public site (phase 6, step E)
 
 The landing page, privacy, terms, the sample and the server's few pages (`site/site.css`, docs/architecture.md §9) are

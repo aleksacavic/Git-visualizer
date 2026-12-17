@@ -23,6 +23,9 @@ const TEST_DATA_DIRS = new Set(["fixtures", "__fixtures__", "testdata", "test-da
 export function isTestData(path: string): boolean {
   return path.split("/").slice(0, -1).some((d) => TEST_DATA_DIRS.has(d));
 }
+/** A migration: a top-level .sql file of `supabase/migrations/`, or any .sql file under `supabase/schemas/`. */
+export const MIGRATION_PATH = /^(?:(.*)\/)?supabase\/(?:migrations\/[^/]+|schemas\/.+)\.sql$/;
+
 const CONFIG_DIRS = new Set([".github", ".vscode", ".devcontainer", ".husky", ".circleci", ".changeset"]);
 const CONFIG_NAMES = new Set([
   "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml",

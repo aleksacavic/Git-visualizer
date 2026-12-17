@@ -325,3 +325,41 @@ Consequence (`docs/architecture.md` §9 "As built in step E", `design-system/REA
 - "Covered today" says only what the scanner does; "Coming" lists what the plans agreed (Python, Go and other
   languages first), each marked Planned, with no dates.
 
+
+## D-24 · Choose folders before a scan, a faster fetch, a time limit to choose and a live feed (2026-12-17)
+
+The owner, on slow scans of their own repository:
+
+> "And what I propose to implement for both approaches is to fetch like folder structure at the beginning and maybe allow user to deselect some folders like whatever documents and stuff if that's what's making it slow. So if I don't need documents or architecture, whatever, I can click it out and maybe it will be better."
+
+> "Look into it."
+
+On the time limit:
+
+> "can we expose this limit to user to change it"
+
+On what the page shows while it scans:
+
+> "For the folder, fetch and the live feed, so that will basically saying what is being processed and completed, just like so user can see what is being got from Git, right?"
+
+Consequence (`docs/architecture.md` §5 and §6 "As built for D-24", following §24.6 and §24.7):
+- **Choose folders.** After Pick, the page reads each chosen commit's tree (one request each; the top level only when
+  GitHub cuts the listing) and lists the folders, all ticked, with files, size and a note. Unticked folders are left
+  out of the scan (at most 10; the same for both commits of a comparison) and the report says so: the snapshot's
+  `excluded` limitation names them. A warning shows when an unticked folder holds migrations, a `package.json` or a
+  tsconfig. An estimate from the scan's own read plan shows about how many files, requests and how long, and whether
+  it fits what GitHub has left this hour.
+- **Faster fetching.** The files go through a pool of 8 requests, at most 12 started a second (was: batches of 6,
+  each waiting for its slowest). A comparison reads both trees first and fetches a file both commits share once.
+- **Limits raised.** Requests per scan 4,500 (was 3,000), checked against GitHub's 5,000 an hour; a comparison is
+  refused before any file, with a clear message, if GitHub's allowance doesn't cover both commits. The time limit
+  per scan is 10 minutes (was 3), and the page's job limit follows it (each commit's limit plus two minutes).
+- **The time limit is the visitor's to choose:** 5, 10, 20 or 30 minutes, 10 unless changed, for each commit of a
+  comparison, kept in the page only. A scan that runs out of time suggests a longer limit or unticking folders.
+- **The live feed:** the phase, the files done of the total with the size, the time against the limit, and the last
+  50 files fetched, each marked fetching, done or skipped, drawn at most four times a second. File paths now reach
+  the page from the worker; they are shown only as text.
+- **A comparison's reason when the scan options differ** is now "Different scan options (folders left out, size
+  limits or untracked files)." when either side left folders out, otherwise "Different scan options." (Codex SR-6).
+  The goldens changed only in that sentence, in their own commit.
+- The page's tree read is one request per commit more than the scan alone needs, as §24.6 has it.

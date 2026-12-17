@@ -1,6 +1,7 @@
 // Saved scans (docs/architecture.md §6): IndexedDB, one database per signed-in email, in the visitor's browser only.
 // Each holds the snapshot, the repository's full name and GitHub's repository id, the commit and the date, and the
-// reason a snapshot's repoId is null when the history was too long to check (§5). Repository names are kept here and
+// reason a snapshot's repoId is null when the history was too long to check (§5), and the folders the scan left out
+// (§24.6: the snapshot doesn't carry the list itself). Repository names are kept here and
 // nowhere else. At most SAVED_MAX: past it, saving asks which to delete (the page's question); nothing is evicted
 // silently. The limit and the replacement are decided in the transaction that writes, so two tabs can't overrun them
 // (Codex CR-9). Two stores, so the list can be shown without reading every snapshot.
@@ -19,6 +20,8 @@ export type SavedMeta = {
   commitDate?: string | null;
   scannedAt: string;
   repoIdReason: "history-too-long" | null;
+  /** The folders a GitHub scan left out (D-24); null for a loaded file, absent from scans saved before it was kept. */
+  leftOut?: string[] | null;
   from: "github" | "file";
   repoId: string | null;
   configHash: string;
@@ -82,7 +85,7 @@ export class SavedScans {
     const src = s.snapshot.source;
     const meta: Omit<SavedMeta, "id"> = {
       savedAt: new Date().toISOString(), fullName: s.fullName, githubRepoId: s.githubRepoId, commitSha: s.commitSha, commitDate: s.commitDate ?? null, scannedAt: src.scannedAt,
-      repoIdReason: s.repoIdReason, from: s.from, repoId: src.repoId, configHash: src.configHash, scope: src.scope,
+      repoIdReason: s.repoIdReason, leftOut: s.leftOut ?? null, from: s.from, repoId: src.repoId, configHash: src.configHash, scope: src.scope,
     };
     const list = (await req(t.objectStore("meta").getAll() as IDBRequest<SavedMeta[]>));
     const gone = this.same(list, s)?.id ?? (drop !== undefined && list.some((m) => m.id === drop) ? drop : undefined);

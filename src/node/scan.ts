@@ -43,6 +43,7 @@ export function gatherScan(opts: ScanOptions): { gathered: Gathered; source: Sou
   const gather: GatherOptions = {
     scope,
     excludePrefixes: [OUTPUT_DIR + "/", ...outputs].sort(),
+    leftOut: [], // the command line has no way to leave out folders (docs/architecture.md §24.6)
     maxFileBytes: opts.maxFileBytes ?? DEFAULTS.maxFileBytes,
     maxFiles: opts.maxFiles ?? DEFAULTS.maxFiles,
     maxTotalBytes: opts.maxTotalBytes ?? DEFAULTS.maxTotalBytes,

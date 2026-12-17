@@ -28,6 +28,7 @@ type Replayed = { label: string; golden: string; github?: string; error?: GitHub
 async function viaGitHub(dir: string, ref: string, extra: { scope?: string; largeFileLines?: number; history?: HistoryCache } = {}, fake = new FakeGitHub(dir, { name: NAME })) {
   return scanGitHub({
     owner: fake.owner, repo: fake.name, ref, token: "t", fetch: fake.fetch, now: () => NOW, scope: extra.scope, history: extra.history,
+    limits: { perSecond: 10_000 }, // the fake answers at once; the pace has its own test (github-source.test.ts)
     config: extra.largeFileLines ? { largeFileLines: extra.largeFileLines } : undefined,
   });
 }

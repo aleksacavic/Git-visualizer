@@ -4,10 +4,10 @@
 import type { Evidence, Fact, FileEntry, Finding, Ref, Relationship } from "../schema.ts";
 import { chainOf, type Via } from "./context.ts";
 import { readMigrations, type MigrationResult } from "./sql.ts";
+import { MIGRATION_PATH } from "./classify.ts";
 import { edgeFunctions, edgeFunctionsAt, type SupabaseCode } from "./supabase.ts";
 
-/** A migration: a top-level .sql file of `supabase/migrations/`, or any .sql file under `supabase/schemas/`. */
-export const MIGRATION_PATH = /^(?:(.*)\/)?supabase\/(?:migrations\/[^/]+|schemas\/.+)\.sql$/;
+export { MIGRATION_PATH } from "./classify.ts";
 const DASHBOARD = "RLS may be set in the Supabase dashboard.";
 const AMBIGUOUS = "This repository has several Supabase projects, and UnderGit can't tell which one this code uses.";
 

@@ -5,7 +5,7 @@ import { Snapshot, type Fact, type Finding, type Limitation } from "../schema.ts
 import { ANALYSER_VERSION, RULESET_VERSION, SCHEMA_VERSION } from "../../version.ts";
 import { sha256Hex } from "../hash.ts";
 import { decodeText, encodeText } from "../text.ts";
-import type { Gathered } from "./gather.ts";
+import { GATHER_DEFAULTS, type Gathered } from "./gather.ts";
 import { buildInventory } from "./inventory.ts";
 import { categoryOf, CODE_LANGS } from "./classify.ts";
 import { assignContexts, type Via } from "./context.ts";
@@ -21,9 +21,7 @@ import { analyseSupabase } from "./supabase.ts";
 import { MIGRATION_PATH, supabaseResult } from "./supabase-facts.ts";
 
 export const DEFAULTS = {
-  maxFileBytes: 1024 * 1024,
-  maxFiles: 100_000,
-  maxTotalBytes: 512 * 1024 * 1024,
+  ...GATHER_DEFAULTS,
   largeFileLines: DEFAULT_LARGE_FILE_LINES,
 } as const;
 
@@ -41,6 +39,11 @@ export type SourceInputs = {
   scope: string; // normalised: "." or a repo-relative folder (gather.ts normaliseScope)
   scannedAt: string;
   config: ScanConfig;
+  /**
+   * The folders the visitor left out (gather.ts `leftOut`, docs/architecture.md §24.6): named first among the
+   * `excluded` examples, and part of `configHash` only when not empty, so a full scan's hash never changes.
+   */
+  leftOut?: readonly string[] | undefined;
 };
 
 /** Whether a scan found anything at all under its scope (a file listed or skipped); the whole repository always counts. */
@@ -62,13 +65,17 @@ export function analyse(gathered: Gathered, source: SourceInputs): Snapshot {
   const contents = new Map(gathered.files.map((f) => [f.path, f.bytes]));
   const outsideCache = new Map<string, Uint8Array | null>();
   const contentOf = (path: string): Uint8Array | null => {
+    if (gathered.withheld?.has(path)) return null; // left out: never read
     if (contents.has(path)) return contents.get(path) ?? null;
     if (!gathered.outside.paths.has(path)) return null;
     if (!outsideCache.has(path)) outsideCache.set(path, gathered.outside.read(path));
     return outsideCache.get(path) ?? null;
   };
-  const allPaths = new Set([...contents.keys(), ...gathered.outside.paths]);
-  const limits: { kind: Limitation["kind"]; example: string }[] = gathered.skipped.map((s) => ({ kind: s.kind, example: s.path }));
+  // Files in a left-out folder (docs/architecture.md §24.6) exist, but their contents are withheld (Codex SR-15): an
+  // import of one, or a call to an edge function there, is to an existing file, never unresolved.
+  const withheld = gathered.withheld ?? new Set<string>();
+  const allPaths = new Set([...contents.keys(), ...gathered.outside.paths, ...withheld]);
+  const limits: { kind: Limitation["kind"]; example: string }[] = gathered.skipped.map((s) => ({ kind: s.kind, example: s.shownAs ?? s.path }));
 
   // Project facts (phase 2). A scoped scan also reads the manifests and tsconfig files in the folders above its scope,
   // so it resolves imports and contexts as a full scan would; it lists and reports only what is inside the scope.
@@ -145,7 +152,8 @@ export function analyse(gathered: Gathered, source: SourceInputs): Snapshot {
   });
   // A migration that was skipped (too large, a symlink, missing from a partial clone, excluded) was not read: the
   // tables it may change are unknown. Only a filtered one (LFS…) is read, as its pointer, and recognised as such.
-  const unread = new Set([...gathered.skipped.filter((s) => s.kind !== "filtered").map((s) => s.path), ...gathered.outside.symlinks]);
+  // A file in a left-out folder (in the scope or outside it) is unread in the same way (Codex SR-2).
+  const unread = new Set([...gathered.skipped.filter((s) => s.kind !== "filtered").map((s) => s.path), ...gathered.outside.symlinks, ...withheld]);
   const migrations = [...new Set([...inventory.map((f) => f.path), ...gathered.outside.paths, ...unread])]
     .filter((p) => MIGRATION_PATH.test(p) && ["source", "generated"].includes(categoryOf(p, null)))
     .map((path) => {
@@ -153,7 +161,7 @@ export function analyse(gathered: Gathered, source: SourceInputs): Snapshot {
       const buf = ok ? contentOf(path) : null;
       return { path, text: buf ? decodeText(buf) : null };
     });
-  const sb = supabaseResult({ inventory, code, migrations, imports: graph.relationships, via, outsidePaths: gathered.outside.paths });
+  const sb = supabaseResult({ inventory, code, migrations, imports: graph.relationships, via, outsidePaths: new Set([...gathered.outside.paths, ...withheld]) });
   for (const path of sb.unparsed) {
     const f = inventory.find((x) => x.path === path);
     if (!f) continue; // outside the scope: not reported; the tables it may change say so in their unknowns
@@ -169,7 +177,8 @@ export function analyse(gathered: Gathered, source: SourceInputs): Snapshot {
     ...largeFileFindings(inventory, config.largeFileLines),
     ...sb.findings,
   ];
-  const limitations = collectLimitations(limits);
+  const leftOut = source.leftOut ?? [];
+  const limitations = collectLimitations(limits, leftOut);
 
   const snapshot = {
     schemaVersion: SCHEMA_VERSION,
@@ -183,7 +192,7 @@ export function analyse(gathered: Gathered, source: SourceInputs): Snapshot {
       dirty: gathered.dirty,
       includesUntracked: source.includesUntracked,
       scope,
-      configHash: configHash({ scope, includeUntracked: source.includesUntracked, maxFileBytes: config.maxFileBytes, maxFiles: config.maxFiles, maxTotalBytes: config.maxTotalBytes, largeFileLines: config.largeFileLines }),
+      configHash: configHash({ scope, includeUntracked: source.includesUntracked, maxFileBytes: config.maxFileBytes, maxFiles: config.maxFiles, maxTotalBytes: config.maxTotalBytes, largeFileLines: config.largeFileLines, ...(leftOut.length ? { leftOut: [...leftOut] } : {}) }),
       scannedAt: source.scannedAt,
     },
     inventory,
@@ -202,7 +211,10 @@ function isAboveScope(path: string, scope: string): boolean {
   return dir === "." || scope.startsWith(dir + "/");
 }
 
-/** Options that change what a scan sees. Output folders are not among them: they are UnderGit's own files. */
+/**
+ * Options that change what a scan sees. Output folders are not among them: they are UnderGit's own files. Left-out
+ * folders are, but only when there are any, so every scan that leaves nothing out keeps its hash.
+ */
 function configHash(cfg: Record<string, unknown>): string {
   const canonical = JSON.stringify(Object.keys(cfg).sort().map((k) => [k, cfg[k]]));
   return sha256Hex(encodeText(canonical)).slice(0, 16);

@@ -66,8 +66,26 @@
     </div>
   </section>
 
+  <section class="section" id="folders" hidden>
+    <div class="section-head"><h2>Choose folders</h2>
+      <p class="lead">Every folder is ticked. Untick the ones you don't need, such as documents or images, and the scan fetches fewer files from GitHub. The report says what was left out.</p></div>
+    <div class="card app-form">
+      <p class="app-message" id="folders-message" role="status"></p>
+      <ul class="app-list app-folders" id="folder-list"></ul>
+      <p class="app-progress" id="folders-estimate" role="status"></p>
+      <div id="folders-warnings"></div>
+      <div class="app-row">
+        <label class="app-field"><span class="app-label">Time limit</span><select class="app-input" id="time-limit"></select></label>
+        <p class="app-actions"><button type="button" class="app-button app-button-primary" id="go" disabled>Start the scan</button><button type="button" class="app-button" id="folders-back">Back</button></p>
+      </div>
+      <p class="note">The time limit applies to each commit of a comparison. A scan stops when it reaches it; choose a longer one for a large repository.</p>
+    </div>
+  </section>
+
   <section class="section" id="scanning" hidden>
     <div class="card app-form"><p class="app-progress" id="progress" role="status">Starting…</p>
+      <p class="app-item-sub" id="progress-totals"></p>
+      <ol class="app-feed" id="feed" aria-label="The last files, newest at the bottom"></ol>
       <p class="app-actions"><button type="button" class="app-button" id="stop">Stop</button></p></div>
   </section>
 

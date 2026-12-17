@@ -1,5 +1,6 @@
 // `undergit compare`: two snapshots in, one comparison out (spec §5). Reads only snapshots, never the repository.
 import type { Fact, FileEntry, Finding, Snapshot } from "../schema.ts";
+import { leftOutShown } from "../analyse/limitations.ts";
 import { computeMetrics, isConversionEligible, type Metrics } from "../analyse/metrics.ts";
 import { JS_LANGS, TS_LANGS } from "../analyse/classify.ts";
 
@@ -37,7 +38,7 @@ export function compatibilityOf(a: Snapshot, b: Snapshot): Compatibility {
   if (a.analyser.rulesetVersion !== b.analyser.rulesetVersion)
     reasons.push(`Made with different rulesets (${a.analyser.rulesetVersion} vs ${b.analyser.rulesetVersion}): a finding may change because a rule changed.`);
   if (a.source.scope !== b.source.scope) reasons.push(`Different scopes ("${a.source.scope}" vs "${b.source.scope}").`);
-  else if (a.source.configHash !== b.source.configHash) reasons.push("Different scan options (size limits or untracked files).");
+  else if (a.source.configHash !== b.source.configHash) reasons.push(optionsReason(a, b));
   if (a.source.mode !== b.source.mode) reasons.push("One is a commit, the other the working tree.");
   return { level: reasons.length ? "amber" : "green", reasons };
 }
@@ -46,6 +47,19 @@ const PREFERRED: Record<string, string> = { js: "ts", jsx: "tsx", mjs: "mts", cj
 const extOf = (p: string) => (/\.([^./]+)$/.exec(p)?.[1] ?? "").toLowerCase();
 const stem = (p: string) => p.replace(/\.[^./]+$/, "");
 const byPath = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Why two scans' options differ, from what the snapshots themselves say, so it holds for a downloaded and reloaded
+ * snapshot and in the command line (docs/architecture.md §24.6, Codex SR-6). When either side names a left-out folder
+ * (an `excluded` example ending in "/"), that is said, with the other options that may also differ. Otherwise nothing
+ * in the snapshots says which option differs (a left-out folder absent from the commit, or outside the scope, leaves
+ * no example; size limits leave none either), so the reason names none.
+ */
+function optionsReason(a: Snapshot, b: Snapshot): string {
+  return leftOutShown(a.limitations).length || leftOutShown(b.limitations).length
+    ? "Different scan options (folders left out, size limits or untracked files)."
+    : "Different scan options.";
+}
 
 export function compareSnapshots(a: Snapshot, b: Snapshot): Comparison {
   const A = new Map(a.inventory.map((f) => [f.path, f]));

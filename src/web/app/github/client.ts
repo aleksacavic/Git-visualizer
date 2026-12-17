@@ -1,8 +1,10 @@
 // Every request a scan makes to GitHub goes through here (docs/architecture.md §5, AR-8): only to
 // https://api.github.com, never following a redirect, with the token (when there is one) only in the Authorization
 // header and nowhere else. It counts requests and bytes against the scan's limits, reads bodies as streams so a limit
-// stops them before they are kept, tracks GitHub's rate headers, retries within bounds, and classifies failures.
-// `fetch` is given, so tests can serve a fake GitHub.
+// stops them before they are kept, tracks GitHub's rate headers, retries within bounds, and classifies failures. It
+// paces requests: at most `perSecond` start in any one second (GitHub's secondary limit, docs/architecture.md §24.7).
+// The time limit counts only while the scan is running: a comparison opens both commits first, and each side's clock
+// is paused while the other side works. `fetch` and the clock are given, so tests can serve a fake GitHub.
 import { decodeText } from "../../../core/text.ts";
 import { GitHubError, limitError } from "./errors.ts";
 import type { Limits } from "./limits.ts";
@@ -55,7 +57,10 @@ export class Client {
   readonly #token: string | null;
   readonly #clock: Clock;
   readonly #signal: AbortSignal | undefined;
-  readonly #deadline: number;
+  #deadline: number;
+  #pausedAt: number | null = null;
+  /** When the requests of the last second started, oldest first (pacing). */
+  readonly #starts: number[] = [];
 
   constructor(o: ClientOptions) {
     this.#fetch = o.fetch;
@@ -72,6 +77,18 @@ export class Client {
     return this.anonymous ? this.limits.anonymousRequests : this.limits.requests;
   }
 
+  /** Stops counting the time limit (a comparison's other side is working). */
+  pause(): void {
+    this.#pausedAt ??= this.#clock.now();
+  }
+
+  /** Counts the time limit again, from where it stopped. */
+  resume(): void {
+    if (this.#pausedAt === null) return;
+    this.#deadline += this.#clock.now() - this.#pausedAt;
+    this.#pausedAt = null;
+  }
+
   /** Stops if the visitor pressed Stop, or the time limit has passed. */
   check(): void {
     if (this.#signal?.aborted) throw stopped();
@@ -79,17 +96,35 @@ export class Client {
   }
 
   /**
-   * Before a batch: the scan stops, before asking, if the requests it still needs wouldn't fit its own cap or what
-   * GitHub said is left of the hour's allowance (AR-8).
+   * Before the files and before each request: the scan stops, before asking, if the requests it still needs wouldn't
+   * fit its own cap, or if they and `later` (what a comparison's other commit still needs) wouldn't fit what GitHub
+   * said is left of the hour's allowance (AR-8). The cap is this scan's own; the hour's allowance is the token's,
+   * shared by both commits of a comparison, and without a token GitHub's 60 an hour are shared too.
    */
-  ensureAllowance(needed: number): void {
-    if (this.requests + needed > this.cap) {
-      if (this.anonymous)
-        throw new GitHubError("token-needed", `Without a token, GitHub allows only a few requests an hour; this scan needs about ${this.requests + needed}. Add a token to scan it.`);
-      throw limitError("requests", `This scan would need more than ${this.limits.requests} requests to GitHub.`);
+  ensureAllowance(needed: number, later = 0): void {
+    if (this.anonymous && this.requests + needed + later > this.cap)
+      throw new GitHubError("token-needed", `Without a token, GitHub allows only a few requests an hour; this ${later ? "comparison" : "scan"} needs about ${this.requests + needed + later}. Add a token to scan it.`);
+    if (!this.anonymous && this.requests + needed > this.cap)
+      throw limitError("requests", `This scan would need more than ${this.limits.requests} requests to GitHub. Leave out some folders to fetch fewer files.`);
+    if (this.rate.remaining !== null && this.rate.remaining < needed + later)
+      throw new GitHubError("rate-limit", later
+        ? `GitHub's allowance left this hour (${this.rate.remaining} requests) doesn't cover the ${needed + later} this comparison needs for both commits. Leave out some folders to fetch fewer files, or try again later.`
+        : `GitHub's allowance left this hour (${this.rate.remaining} requests) doesn't cover the ${needed} this scan still needs. Leave out some folders to fetch fewer files, or try again later.`, { resetAt: this.resetIso() });
+  }
+
+  /** Waits, if need be, so that at most `perSecond` requests start in any one second. */
+  private async pace(): Promise<void> {
+    for (;;) {
+      const now = this.#clock.now();
+      while (this.#starts.length && this.#starts[0]! <= now - 1000) this.#starts.shift();
+      if (this.#starts.length < this.limits.perSecond) {
+        this.#starts.push(now);
+        return;
+      }
+      const ms = this.#starts[0]! + 1000 - now;
+      if (now + ms > this.#deadline) throw limitError("time", "The scan took longer than its time limit.");
+      await this.#clock.sleep(ms, this.#signal);
     }
-    if (this.rate.remaining !== null && this.rate.remaining < needed)
-      throw new GitHubError("rate-limit", `GitHub's allowance left this hour (${this.rate.remaining} requests) doesn't cover the ${needed} this scan still needs.`, { resetAt: this.resetIso() });
   }
 
   async json(path: string, maxBytes: number): Promise<unknown> {
@@ -117,6 +152,8 @@ export class Client {
     for (;;) {
       this.check();
       if (this.requests >= this.cap) this.ensureAllowance(1);
+      await this.pace();
+      this.check();
       this.requests++;
       let res: Response;
       try {

@@ -21,10 +21,12 @@ export type Limits = {
   requests: number;
   /** Requests in one scan without a token: GitHub allows 60 an hour per address. */
   anonymousRequests: number;
-  /** Fetching, waits included, in milliseconds. */
+  /** Fetching, waits included, in milliseconds: the visitor's choice of TIME_CHOICES_MS, for each scan of a job. */
   timeMs: number;
-  /** Requests in flight at once. */
+  /** Requests in flight at once: a pool, a new one starting as soon as one ends. */
   concurrency: number;
+  /** Requests started in any one second (GitHub's secondary limit is 900 a minute; this is 80% of it). */
+  perSecond: number;
 };
 
 export const LIMITS: Limits = {
@@ -34,11 +36,20 @@ export const LIMITS: Limits = {
   networkBytes: 100 * MiB,
   metadataBytes: 16 * MiB,
   contentBytes: 64 * MiB,
-  requests: 3_000,
+  requests: 4_500,
   anonymousRequests: 40,
-  timeMs: 3 * 60_000,
-  concurrency: 6,
+  timeMs: 10 * 60_000,
+  concurrency: 8,
+  perSecond: 12,
 };
+
+/** The time limits the visitor can choose for a scan (D-24): 5, 10, 20 or 30 minutes; 10 unless they choose. */
+export const TIME_CHOICES_MS: readonly number[] = [5, 10, 20, 30].map((m) => m * 60_000);
+
+/** A time limit as given (a job's start message): one of the choices, else the default. */
+export function timeLimitMs(v: unknown): number {
+  return typeof v === "number" && TIME_CHOICES_MS.includes(v) ? v : LIMITS.timeMs;
+}
 
 /** The identity walk's fixed budget (AR-14): 20 pages of 100 commits, whatever the browser has stored. */
 export const IDENTITY_PAGES = 20;

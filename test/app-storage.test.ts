@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { scan } from "../src/node/scan.ts";
 import { snapshotText } from "../src/web/app/snapshot-file.ts";
 import { rmSync } from "node:fs";
-import { AppSite, EMAIL, chromium, skipBrowser, connect, stored, viewerFrame } from "./helpers/app-site.ts";
+import { AppSite, EMAIL, chromium, skipBrowser, connect, startScan, stored, viewerFrame } from "./helpers/app-site.ts";
 import { buildCoreBundle } from "./helpers/core-bundle.ts";
 import { FIXTURES, makeRepo, readTree, tempDir, type Repo } from "./helpers/repo.ts";
 
@@ -40,6 +40,7 @@ describe.skipIf(skipBrowser("what the app keeps in the browser"))("what the app 
   const scanIn = async (page: any, sha: string) => {
     await page.check(`#commits input[value="${sha}"]`);
     await page.click("#scan");
+    await startScan(page);
     return viewerFrame(page);
   };
   const githubAuth = (from: number) => new Set(app.log.slice(from).filter((l) => l.url.startsWith("https://api.github.com/") && l.method === "GET").map((l) => l.headers["authorization"] ?? null));
@@ -81,6 +82,7 @@ describe.skipIf(skipBrowser("what the app keeps in the browser"))("what the app 
     await connect(b);
     await b.check(`#commits input[value="${v2}"]`);
     await b.click("#scan");
+    await startScan(b);
     await b.waitForFunction(() => /Fetching files/.test(document.getElementById("progress")!.textContent ?? ""));
     expect(githubAuth(from)).toEqual(new Set([`Bearer ${KEPT}`]));
     await a.click("#forget");
@@ -265,6 +267,7 @@ describe.skipIf(skipBrowser("what the app keeps in the browser"))("what the app 
     // Again, and delete the third: the new scan takes its place.
     expect(await page.isChecked(`#commits input[value="${v1}"]`)).toBe(true); // still ticked from the last scan
     await page.click("#scan");
+    await startScan(page);
     await page.waitForSelector("#question:not([hidden])");
     await page.click("#question-list li:nth-child(3) >> text=Delete this one");
     await page.click("#back");

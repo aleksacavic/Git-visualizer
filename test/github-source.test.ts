@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { scan } from "../src/node/scan.ts";
-import { ERROR_KINDS, GitHubError, scanGitHub, type Clock, type GitHubScanOptions } from "../src/web/app/github.ts";
+import { ERROR_KINDS, GitHubError, scanGitHub, scanGitHubJob, TIME_CHOICES_MS, timeLimitMs, type Clock, type GitHubScanOptions } from "../src/web/app/github.ts";
 import { FakeGitHub, type FakeOptions, type FakeRequest } from "./helpers/fake-github.ts";
 import { makeRepo, type Repo } from "./helpers/repo.ts";
 import { Client } from "../src/web/app/github/client.ts";
@@ -129,17 +129,30 @@ describe("requests", () => {
     expect((await run({ remaining: 30 })).error).toBeUndefined();
   });
 
-  it("uses 6 requests at a time for files", async () => {
-    let inFlight = 0;
-    let most = 0;
-    const many = makeRepo(Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`src/f${i}.ts`, `export const f${i} = ${i};\n`])));
+});
+
+describe("the pool, the pace and comparisons (docs/architecture.md §24.7, D-24)", () => {
+  /** A repository of `n` small files under src/. */
+  const manyFiles = (n: number) => makeRepo(Object.fromEntries(Array.from({ length: n }, (_, i) => [`src/f${String(i).padStart(2, "0")}.ts`, `export const f${i} = ${i};\n`])));
+
+  it("keeps 8 requests in flight, never 9, and starts the next as soon as one ends, not when the slowest of a batch does", async () => {
+    const many = manyFiles(40);
     try {
       const head = many.commit("many");
       const gh = new FakeGitHub(many.dir, { name: "repo" });
+      let inFlight = 0;
+      let most = 0;
+      let slowDone = false;
+      let startedWhileSlow = 0;
+      let blobs = 0;
       const fetch = async (u: string, i: RequestInit) => {
+        const blob = u.includes("/git/blobs/");
+        const first = blob && blobs++ === 0;
         inFlight++;
         most = Math.max(most, inFlight);
-        await new Promise((res) => setTimeout(res, 2));
+        if (blob && !first && !slowDone) startedWhileSlow++;
+        await new Promise((res) => setTimeout(res, first ? 150 : 2)); // the first file is slow
+        if (first) slowDone = true;
         try {
           return await gh.fetch(u, i);
         } finally {
@@ -147,10 +160,113 @@ describe("requests", () => {
         }
       };
       await scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch, clock: testClock() });
-      expect(most).toBe(6);
+      expect(most).toBe(8);
+      // In batches of 8, only the 7 others of the first batch could start while its slowest was out.
+      expect(startedWhileSlow).toBeGreaterThan(20);
     } finally {
       many.cleanup();
     }
+  });
+
+  it("starts at most 12 requests in any one second", async () => {
+    const many = manyFiles(30);
+    try {
+      const head = many.commit("many");
+      const gh = new FakeGitHub(many.dir, { name: "repo" });
+      const starts: number[] = [];
+      const fetch = (u: string, i: RequestInit) => {
+        starts.push(performance.now());
+        return gh.fetch(u, i);
+      };
+      await scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch });
+      expect(starts.length).toBeGreaterThan(30);
+      for (let i = 0; i + 12 < starts.length; i++) expect(starts[i + 12]! - starts[i]!).toBeGreaterThanOrEqual(990);
+    } finally {
+      many.cleanup();
+    }
+  }, 20_000);
+
+  it("stops the pool at the first failure: no file is asked for after it", async () => {
+    let failedAt = -1;
+    const f = failing((q) => isBlob(q), 1, (gh) => {
+      failedAt = gh.requests.length;
+      return answer(gh, 401, "Bad credentials", gh.rateHeaders());
+    });
+    const r = await runWith(f, {});
+    expect(r.error?.kind).toBe("permission");
+    expect(r.gh.requests.filter(isBlob).length).toBeLessThanOrEqual(LIMITS.concurrency);
+    expect(failedAt).toBeGreaterThan(0);
+  });
+
+  it("has a 10-minute time limit, 4,500 requests a scan, and the visitor's choice of 5, 10, 20 or 30 minutes", async () => {
+    expect(LIMITS).toMatchObject({ timeMs: 600_000, requests: 4_500, concurrency: 8, perSecond: 12 });
+    expect(TIME_CHOICES_MS).toEqual([300_000, 600_000, 1_200_000, 1_800_000]);
+    expect(timeLimitMs(1_200_000)).toBe(1_200_000);
+    for (const bad of [1, -5, "600000", null, undefined, 3_600_000]) expect(timeLimitMs(bad)).toBe(600_000);
+    // The time limit counts from the scan's own start, at the chosen length.
+    let t = 0;
+    const clock: Clock = { now: () => (t += 1000), sleep: async () => undefined };
+    const r = await run({}, { clock, limits: { timeMs: TIME_CHOICES_MS[0]! } });
+    expect(r.error).toBeUndefined();
+  });
+});
+
+describe("a comparison job", () => {
+  let two: Repo;
+  let a: string;
+  let b: string;
+  beforeAll(() => {
+    two = makeRepo(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`src/f${String(i).padStart(2, "0")}.ts`, `export const f${i} = ${i};\n`])));
+    a = two.commit("a");
+    two.write({ "src/f00.ts": "export const f0 = 100;\n", "docs/new.md": "# new\n" });
+    b = two.commit("b");
+  });
+  afterAll(() => two.cleanup());
+  const job = (gh: FakeGitHub, o: Partial<Parameters<typeof scanGitHubJob>[0]> = {}) =>
+    scanGitHubJob({ owner: "owner", repo: "repo", refs: [a, b], token: TOKEN, fetch: gh.fetch, clock: testClock(), now: () => NOW, ...o });
+
+  it("reads both trees before any file, and fetches a file the two commits share once", async () => {
+    const gh = new FakeGitHub(two.dir, { name: "repo" });
+    const [ra, rb] = await job(gh);
+    const kinds = gh.requests.map((q) => (isTree(q) ? "tree" : isBlob(q) ? "blob" : "other"));
+    expect(kinds.lastIndexOf("tree")).toBeLessThan(kinds.indexOf("blob"));
+    const oids = new Set(gh.requests.filter(isBlob).map((q) => q.path));
+    expect(gh.count("blob")).toBe(oids.size); // each blob once
+    expect(gh.count("blob")).toBe(12 + 2); // the first commit's 12, then only the changed and the new file
+    // Each side is still the command line's snapshot.
+    for (const [r, sha] of [[ra!, a], [rb!, b]] as const) {
+      const cli = scan({ dir: two.dir, commit: sha, now: NOW });
+      expect(json(r.snapshot)).toBe(json({ ...cli, source: { ...cli.source, repoName: "repo" } }));
+    }
+  });
+
+  it("checks the hour's allowance against both commits' plans together, before any file, and says it is the comparison", async () => {
+    const probe = new FakeGitHub(two.dir, { name: "repo" });
+    await job(probe);
+    // Enough for the first commit alone, not for both.
+    const gh = new FakeGitHub(two.dir, { name: "repo", remaining: probe.requests.length - 4 });
+    const err = await job(gh).catch((e: GitHubError) => e);
+    expect((err as GitHubError).kind).toBe("rate-limit");
+    expect((err as GitHubError).message).toMatch(/this comparison needs for both commits/);
+    expect(gh.count("blob")).toBe(0);
+  });
+
+  it("leaves out the same folders on both sides, a folder only one side has included", async () => {
+    const gh = new FakeGitHub(two.dir, { name: "repo" });
+    const [ra, rb] = await job(gh, { leftOut: ["docs/"] });
+    expect(ra!.snapshot.limitations.find((l) => l.kind === "excluded")).toBeUndefined(); // no docs/ in the first commit
+    expect(rb!.snapshot.limitations.find((l) => l.kind === "excluded")).toEqual({ kind: "excluded", count: 1, examples: ["docs/"] });
+    expect(rb!.snapshot.inventory.some((f) => f.path.startsWith("docs/"))).toBe(false);
+    expect([ra!.meta.leftOut, rb!.meta.leftOut]).toEqual([["docs/"], ["docs/"]]);
+  });
+
+  it("gives each side its own time limit, counted only while that side runs", async () => {
+    let t = 0;
+    const clock: Clock = { now: () => (t += 200), sleep: async (ms) => void (t += ms) };
+    const gh = new FakeGitHub(two.dir, { name: "repo" });
+    // About 30 clock readings a side: 6 s each, 12 s together; a 10-second limit fits each side, not both together.
+    const r = await job(gh, { clock, limits: { timeMs: 10_000 } }).catch((e: GitHubError) => e);
+    expect(Array.isArray(r), String((r as GitHubError).message)).toBe(true);
   });
 });
 
