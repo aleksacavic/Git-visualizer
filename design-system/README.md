@@ -94,8 +94,33 @@ served with `primitives.css`, `meaning.css`, `component.css` and `report.css` be
 top bar, sections, cards and notes, and draw their own parts on top: the site's links in the bar, a large title, the
 request form (its honeypot field hidden), buttons, and the sample's frame filling the window below the bar. Same rules
 as the app, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token it reads defined, layout
-changes only at 760. It adds no token. The site has no theme switch of its own: it follows the device, or a choice
-made in the app (the same `gv-theme` key).
+changes at 760 and 1100 only.
+
+The landing page (redone 2026-12-17, D-23, after the owner's PreCon Intelligence) adds, from existing tokens:
+
+- **the top bar's menu**: "Sign in" (a primary `.site-button`, with a small caret) opening `.site-menu-panel`, a
+  `--panel-background` panel with a hairline and a `--shadow-strong` shadow, holding two `.site-menu-item`s (a
+  `--type-small-strong` name over a `--type-caption` line in `--text-quiet`); the report's theme switch (`.segmented`)
+  beside it, hidden on a phone, where the device's setting is followed (the same `gv-theme` key as the app);
+- **the first screen**: an eyebrow with a pulsing `--success` dot, the title, its second half in
+  `--accent-text` underlined in `--brand-you` (the monogram's amber), the lead in `--type-lead`, large buttons,
+  three counters in `--type-figure`, two soft blurred shapes (`--info-quiet`, `--warn-quiet`) behind it, and the
+  example scan: a `--panel-background` window, slightly tilted, whose rows carry a language badge
+  (TypeScript `--info`, JavaScript `--warn`, SQL `--success`, on their quiet backgrounds) and which turns into a
+  report of tiles, the TypeScript share bar (`--share-*`) and the report's own badges;
+- **sections**: titles in `--type-display` (`--type-title` on a phone), the report tour (tabs styled like the theme
+  switch, then a panel in a `--radius-card` card), steps numbered in the monogram's colours, coverage cards with a
+  small coloured mark (the quiet info, success and warning pairs), the report's `.chip`s for frameworks, "Coming"
+  items in a dashed `--outline` border with an info badge reading "Planned", the privacy flow (nodes on `--page`, a
+  solid `--accent-text` line with a moving dot, a dashed `--outline` one) and the request section on `--quiet`;
+- **the request dialog**: a `<dialog>` on `--page-background`, its backdrop `--shadow-strong`.
+
+It adds no token, so the command line's report (which inlines these layers) stays byte for byte the same. The title
+is `--type-display` at `--space-12` plus `--space-2` (56 px; `--type-display` itself on a phone). Nothing in the
+stylesheet moves: the layers have no timing token, so the site's motion (the menu and dialog opening, the example
+scan, the tour's panels, the reveals, the pulsing dot, the moving line) is played by `site/site.ts` with the Web
+Animations API, with its few durations and one easing kept there. A reader who asks for reduced motion gets none of
+it, and sees the example finished.
 
 Inside the app or the sample, which hand their theme to the viewer, the viewer hides its own logo and theme switch
 (`[data-embedded]` in `viewer.css`): the page's bar already shows them.

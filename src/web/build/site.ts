@@ -2,8 +2,10 @@
 // (/), privacy (/privacy/), terms (/terms/), the sample (/sample/, the viewer fed a snapshot the command line made of
 // fixture 02), the 404 page (Pages serves dist/404.html for any unknown address, so it never falls back to the landing
 // page), the stylesheet (/site/site.css: the design system's three layers, the report's stylesheet and the site's
-// own) with the fonts and theme.js beside it, and dist/_routes.json sending every path through the middleware (§9,
-// fail closed). Also the site's rules for dist/_headers. The pages hold no inline script or style.
+// own) with the fonts and theme.js beside it, the site's one script (/site/site.js: the Sign in menu, the theme
+// switch, and on the landing page its request dialog and motion), and dist/_routes.json sending every path through
+// the middleware (§9, fail closed). Also the site's rules for dist/_headers. The pages hold no inline script or style.
+// The landing page's lists of frameworks, findings and map tiers are written from the code that owns them.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { build } from "vite";
@@ -11,6 +13,10 @@ import { readAsset } from "../../node/assets.ts";
 import { BASE_HEADERS, SITE_CSP, clipboardPermissions, headerRule } from "../../server/headers.ts";
 import { NOTICES_PATH, SITE_FOOTER } from "../../server/links.ts";
 import { copyFonts, copyNotices, bundledCode, KEEP_LEGAL } from "./legal.ts";
+import { FRAMEWORKS } from "../../core/analyse/packages.ts";
+import { RULE_TEXT } from "../../report/labels.ts";
+import { TIERS } from "../../report/draw-map-model.ts";
+import { escapeText } from "../../report/html.ts";
 import { SITE_ORIGINS, VIEWER_PATH } from "./viewer.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
@@ -26,8 +32,39 @@ export const ROUTES = { version: 1, include: ["/*"], exclude: [] as string[] };
 
 type Page = { file: string; title: string; body: string; script?: string; nav?: boolean };
 
+/**
+ * The top bar of every public page: the site's links, the theme switch (shown once the script runs) and, top right as
+ * in the owner's PreCon Intelligence, "Sign in" opening a small menu: Sign in (/app/) and Request access (the form on
+ * the home page). A <details>, so the menu opens without the script too.
+ */
+export const TOP_BAR = `<header class="top-bar site-top"><div class="top-bar-inner">
+<a class="site-home" href="/" aria-label="UnderGit, home"><span class="monogram" aria-hidden="true">ug</span><span class="top-title">UnderGit</span></a>
+<nav class="site-nav" aria-label="Site"><a href="/#tour">What it shows</a><a href="/#coverage">Coverage</a><a href="/sample/">Sample</a></nav>
+<div class="segmented site-theme" role="group" aria-label="Theme" hidden><button type="button" data-theme-choice="system">Auto</button><button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button></div>
+<details class="site-menu"><summary class="site-button site-button-primary">Sign in<span class="site-caret" aria-hidden="true"></span></summary>
+<div class="site-menu-panel">
+<a class="site-menu-item" href="/app/"><b>Sign in</b><small>Approved people get a one-time code by email</small></a>
+<a class="site-menu-item" href="/#request" data-rq><b>Request access</b><small>Not approved yet? Ask the owner</small></a>
+</div></details>
+</div></header>`;
+
+/** The landing page's lists that the code owns, put in place of their markers. Escaped like everything else. */
+export function fillLanding(body: string): string {
+  const ART: Record<string, string[]> = { browser: ["src/pages", "src/components"], shared: ["src/lib"], server: ["app/api"], edge: ["checkout"], supabase: ["orders", "invoices"] };
+  const fills: Record<string, string> = {
+    frameworks: [...new Set(FRAMEWORKS.values())].map((n) => `<span class="chip">${escapeText(n)}</span>`).join(""),
+    rules: Object.values(RULE_TEXT).map((r) => `<li>${escapeText(r.name)}</li>`).join(""),
+    tiers: TIERS.map((t) => `<li class="site-tier"><b>${escapeText(t.name)}</b><small>${escapeText(t.note)}</small>${(ART[t.key] ?? []).map((a) => `<span class="site-tier-box">${escapeText(a)}</span>`).join("")}</li>`).join(""),
+  };
+  let out = body;
+  for (const [name, text] of Object.entries(fills)) {
+    if (!out.includes(`<!--${name}-->`)) throw new Error(`The landing page has no <!--${name}--> marker.`);
+    out = out.replace(`<!--${name}-->`, text);
+  }
+  return out;
+}
+
 function shell(p: Page): string {
-  const nav = `<nav class="site-nav" aria-label="Site"><a href="/sample/">Sample</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/app/">Sign in</a></nav>`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -37,10 +74,11 @@ function shell(p: Page): string {
 <meta name="description" content="UnderGit shows what is inside a TypeScript or JavaScript app with Supabase, and what changed between two commits.">
 <script src="/site/theme.js"></script>
 <link rel="stylesheet" href="/site/site.css">
+<script type="module" src="/site/site.js"></script>
 ${p.script ? `<script type="module" src="${p.script}"></script>\n` : ""}</head>
 <body>
-<header class="top-bar"><div class="top-bar-inner"><a class="site-home" href="/"><span class="monogram" aria-hidden="true">ug</span><span class="top-title">UnderGit</span></a>${nav}</div></header>
-${p.nav === false ? p.body : `<main class="main site-main">\n${p.body}</main>`}
+${TOP_BAR}
+${p.nav === false ? p.body : `<main class="main site-main" id="main">\n${p.body}</main>`}
 ${SITE_FOOTER}
 </body>
 </html>
@@ -57,22 +95,22 @@ export function siteHeaders(): string {
 ${rule("/", SITE_CSP)}${rule("/privacy/*", SITE_CSP)}${rule("/terms/*", SITE_CSP)}${rule("/site/*", SITE_CSP)}${rule("/404.html", SITE_CSP)}${rule("/sample/*", SAMPLE_CSP, sampleClipboard)}${rule(NOTICES_PATH, SITE_CSP)}`;
 }
 
-async function bundleSample(): Promise<string> {
+async function bundle(entry: string, what: string, define: Record<string, string> = {}): Promise<string> {
   const result = await build({
     configFile: false,
     root: ROOT,
     logLevel: "error",
-    define: { __SAMPLE__: readFileSync(SAMPLE_SNAPSHOT, "utf8") },
+    define,
     build: {
       ...KEEP_LEGAL,
       write: false,
       minify: true,
       target: "es2022",
       reportCompressedSize: false,
-      lib: { entry: join(SITE, "sample.ts"), formats: ["es"], fileName: () => "sample.js" },
+      lib: { entry: join(SITE, entry), formats: ["es"], fileName: () => entry.replace(/\.ts$/, ".js") },
     },
   });
-  return bundledCode(result, "The sample");
+  return bundledCode(result, what);
 }
 
 export type SiteBuild = { files: string[]; headers: string };
@@ -80,7 +118,7 @@ export type SiteBuild = { files: string[]; headers: string };
 export async function buildPublicSite(outDir: string): Promise<SiteBuild> {
   const body = (name: string) => readFileSync(join(SITE, "pages", name), "utf8");
   const pages: Page[] = [
-    { file: "index.html", title: "UnderGit: see what is inside your app's code", body: body("landing.html") },
+    { file: "index.html", title: "UnderGit: see what is inside your app's code", body: fillLanding(body("landing.html")) },
     { file: "privacy/index.html", title: "Privacy · UnderGit", body: body("privacy.html") },
     { file: "terms/index.html", title: "Terms · UnderGit", body: body("terms.html") },
     { file: "sample/index.html", title: "Sample report · UnderGit", body: body("sample.html"), script: "/sample/sample.js", nav: false },
@@ -90,7 +128,13 @@ export async function buildPublicSite(outDir: string): Promise<SiteBuild> {
   for (const [, html] of files) if (/<script>|<style|style=/.test(html)) throw new Error("A site page holds an inline script or style, which its CSP refuses.");
   const css = ["primitives.css", "meaning.css", "component.css", "report.css"].map(readAsset).join("\n") + "\n" + readFileSync(join(SITE, "site.css"), "utf8");
   for (const m of css.matchAll(/url\(([^)]*)\)/g)) if (!/^'fonts\/[A-Za-z-]+\.woff2'$/.test(m[1]!)) throw new Error(`site.css refers to ${m[1]}, which isn't one of the fonts.`);
-  files.push(["site/site.css", css], ["site/theme.js", readAsset("theme.js")], ["sample/sample.js", await bundleSample()], ["_routes.json", JSON.stringify(ROUTES) + "\n"]);
+  files.push(
+    ["site/site.css", css],
+    ["site/theme.js", readAsset("theme.js")],
+    ["site/site.js", await bundle("site.ts", "The site's script")],
+    ["sample/sample.js", await bundle("sample.ts", "The sample", { __SAMPLE__: readFileSync(SAMPLE_SNAPSHOT, "utf8") })],
+    ["_routes.json", JSON.stringify(ROUTES) + "\n"],
+  );
   for (const [name, text] of files) {
     mkdirSync(join(outDir, name, ".."), { recursive: true });
     writeFileSync(join(outDir, name), text);

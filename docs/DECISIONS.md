@@ -307,3 +307,21 @@ Consequence (`docs/architecture.md` §7, `design-system/README.md`):
 - Each card has a small ◎ that isolates it, staying on the map, and a small ≡ that opens its files page.
 - A full mode fills the frame. Count badges show only for 2 or more.
 - The CLI report is unchanged: its goldens are byte-identical.
+
+## D-23 · The landing page, set up like PreCon Intelligence's, with what is covered and what is coming (2026-12-17)
+
+The owner, on the deployed site:
+
+> "there is in the top corner on the sign you have request access and this kind of stuff. Check how the Precoin intelligence does it. This is how I want to set it up."
+
+> "on the landing page, I would like a bit more. I would like it to look nicer. Again, look at Precon Intelligence, how the landing page is nice and interactive, and as well add a coverage of which structure architecture elements, architecture stacks are covered. Like TypeScript, JavaScript, whatever. And then list what is coming. I think we said I don't know. We said Python or whatever we agreed. You can put that those are coming."
+
+Consequence (`docs/architecture.md` §9 "As built in step E", `design-system/README.md` "The public site"):
+- Every public page's top bar has "Sign in" top right, opening a menu: Sign in (`/app/`) and Request access (the form
+  on the home page, shown in a dialog there). The form, its fields and its plain POST are unchanged.
+- The landing page is redone after PreCon's, in UnderGit's own design system: an animated, illustrative example scan,
+  a tour of the report's tabs, how it works, the coverage section, the privacy flow and the request section. It moves
+  only when the reader allows motion.
+- "Covered today" says only what the scanner does; "Coming" lists what the plans agreed (Python, Go and other
+  languages first), each marked Planned, with no dates.
+

@@ -1,37 +1,292 @@
-<section class="section">
-  <h1 class="site-title">See what is inside your app's code</h1>
-  <p class="site-lead">UnderGit reads a TypeScript or JavaScript repository with Supabase and shows what is in it: its parts and how they connect, its database tables and their row-level security, its edge functions, and the few things worth a closer look. Pick two commits, such as before and after an AI agent's session, and it shows what changed.</p>
-  <ul class="site-points">
-    <li><strong>It runs in your browser.</strong> Your code comes straight from GitHub to your browser and is analysed there. It does not pass through UnderGit's servers.</li>
-    <li><strong>Your GitHub token stays in your browser.</strong> It is sent only to GitHub. For a private repository, a read-only token limited to that repository is enough.</li>
-    <li><strong>Your reports stay in your browser,</strong> and you can download each one as a file.</li>
-    <li><strong>It never runs anything from your repository.</strong> It only reads files.</li>
-  </ul>
-  <p class="site-actions"><a class="site-button site-button-primary" href="/sample/">See a sample report</a><a class="site-button" href="/app/">Sign in</a></p>
+<section class="site-hero" aria-labelledby="hero-title">
+  <div class="site-hero-grid">
+    <div class="site-hero-copy">
+      <p class="site-eyebrow"><span class="site-dot" aria-hidden="true"></span>Invite-only · TypeScript and JavaScript apps with Supabase</p>
+      <h1 class="site-display" id="hero-title">See what is inside <span class="site-hl">your app's code</span></h1>
+      <p class="site-lede">UnderGit reads a TypeScript or JavaScript repository with Supabase and shows what is in it: its parts and how they connect, its database tables and their row-level security, its edge functions, and the few things worth a closer look. Pick two commits, such as before and after an AI agent's session, and it shows what changed.</p>
+      <p class="site-actions">
+        <a class="site-button site-button-primary site-button-large" href="/app/">Sign in</a>
+        <a class="site-button site-button-large" href="/#request" data-rq>Request access</a>
+        <a class="site-more" href="/sample/">See a sample report<span aria-hidden="true"> →</span></a>
+      </p>
+      <dl class="site-stats">
+        <div><dt data-count="0">0</dt><dd>lines of your code through UnderGit's servers</dd></div>
+        <div><dt data-count="5">5</dt><dd>tiers in the map, from the screen to the database</dd></div>
+        <div><dt data-count="2">2</dt><dd>commits, compared side by side</dd></div>
+      </dl>
+    </div>
+
+    <figure class="site-scan" id="scan" data-state="report" aria-label="An illustrative example: a scan of a made-up repository, then its report">
+      <div class="site-scan-head">
+        <span class="site-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="site-scan-title">acme/shop <span class="site-scan-ref">main · 3f9c2a1</span></span>
+        <span class="site-live"><span class="site-dot" aria-hidden="true"></span>Example run</span>
+      </div>
+      <div class="site-scan-body">
+        <ol class="site-feed" id="scan-feed" aria-hidden="true"></ol>
+        <div class="site-scan-report" id="scan-report">
+          <div class="site-tiles">
+            <div class="site-tile site-tile-attention"><span class="site-tile-label">Needs attention</span><b class="site-tile-figure">3</b></div>
+            <div class="site-tile"><span class="site-tile-label">TypeScript, by lines</span><b class="site-tile-figure">91%</b><span class="site-share" aria-hidden="true"><span class="site-share-fill" data-share="91"></span></span></div>
+            <div class="site-tile"><span class="site-tile-label">JS files left</span><b class="site-tile-figure">2</b></div>
+            <div class="site-tile"><span class="site-tile-label">Supabase tables</span><b class="site-tile-figure">3</b></div>
+          </div>
+          <ul class="site-findings">
+            <li><span class="badge badge-warn">Warning</span><span class="site-finding-text"><b>Browser reads a table without clear RLS</b><code>public.invoices · No RLS in migrations</code></span></li>
+            <li><span class="badge badge-warn">Warning</span><span class="site-finding-text"><b>Import cycle</b><code>src/lib/cart.js ⇄ src/lib/prices.ts</code></span></li>
+            <li><span class="badge badge-warn">Warning</span><span class="site-finding-text"><b>Large file</b><code>src/components/Checkout.tsx · 612 lines</code></span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="site-progress" aria-hidden="true"><span id="scan-bar"></span></div>
+      <figcaption class="site-scan-caption">Illustrative: a made-up repository. The <a href="/sample/">sample report</a> is a real one.</figcaption>
+    </figure>
+  </div>
 </section>
 
-<section class="section" id="how">
-  <div class="section-head"><h2>What a report shows</h2></div>
-  <ul class="site-points">
-    <li>An overview in plain words, and the findings that matter most, each with why it matters, what to do and its evidence (a file and a line).</li>
-    <li>A map of the app: which parts import which, which call which edge functions, which touch which tables.</li>
-    <li>Supabase: the tables, their row-level security as the migrations set it, and who reads or writes them.</li>
-    <li>The code: every file, its language and size, dependencies and tests.</li>
-    <li>What it couldn't see, said plainly. Row-level security is read from the migrations in the repository, not from the live database.</li>
-  </ul>
+<section class="site-section" id="tour" aria-labelledby="tour-title">
+  <div class="site-section-head">
+    <p class="site-eyebrow">What a report shows</p>
+    <h2 class="site-h2" id="tour-title">One report, five ways in.</h2>
+    <p class="site-sub">The same tabs the report has. Every finding says why it matters, what to do, and where: a file and a line.</p>
+  </div>
+  <div class="site-tabs" role="tablist" aria-label="The report's tabs" hidden>
+    <button type="button" role="tab" id="tour-tab-overview" aria-controls="tour-overview" aria-selected="true">Overview</button>
+    <button type="button" role="tab" id="tour-tab-map" aria-controls="tour-map" aria-selected="false" tabindex="-1">Map</button>
+    <button type="button" role="tab" id="tour-tab-supabase" aria-controls="tour-supabase" aria-selected="false" tabindex="-1">Supabase</button>
+    <button type="button" role="tab" id="tour-tab-code" aria-controls="tour-code" aria-selected="false" tabindex="-1">Code</button>
+    <button type="button" role="tab" id="tour-tab-compare" aria-controls="tour-compare" aria-selected="false" tabindex="-1">Compare</button>
+  </div>
+
+  <div class="site-panel" id="tour-overview" role="tabpanel" aria-labelledby="tour-tab-overview">
+    <div class="site-panel-copy">
+      <h3>Overview</h3>
+      <p>A summary in plain words, the headline numbers, and the findings that matter most, most serious first.</p>
+      <ul class="site-ticks">
+        <li>Each finding: why it matters, what to do, and its evidence.</li>
+        <li>"Copy as a prompt" hands a finding to your AI agent.</li>
+        <li>What it couldn't see, said plainly.</li>
+      </ul>
+    </div>
+    <div class="site-panel-art" aria-hidden="true">
+      <div class="site-mini-card">
+        <p class="site-mini-title">Needs attention</p>
+        <p class="site-mini-row"><span class="badge badge-fail">Fail</span>Server key in browser code<code>src/lib/admin.ts:4</code></p>
+        <p class="site-mini-row"><span class="badge badge-warn">Warning</span>Browser reads a table without clear RLS<code>public.invoices</code></p>
+        <p class="site-mini-row"><span class="badge badge-warn">Warning</span>Import cycle<code>src/lib/cart.js</code></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="site-panel" id="tour-map" role="tabpanel" aria-labelledby="tour-tab-map">
+    <div class="site-panel-copy">
+      <h3>Map</h3>
+      <p>The app in layers, from the screen to the database: which parts import which, which call which edge functions, which touch which tables.</p>
+      <ul class="site-ticks">
+        <li>Hover a box to light up its lines; open it to see its files.</li>
+        <li>Isolate one part, or open the map full screen.</li>
+      </ul>
+    </div>
+    <div class="site-panel-art" aria-hidden="true">
+      <ol class="site-tiers"><!--tiers--></ol>
+    </div>
+  </div>
+
+  <div class="site-panel" id="tour-supabase" role="tabpanel" aria-labelledby="tour-tab-supabase">
+    <div class="site-panel-copy">
+      <h3>Supabase</h3>
+      <p>Every table, its row-level security as the migrations set it, and who reads or writes it. Clients and their key type, edge functions, RPC calls and storage buckets.</p>
+      <ul class="site-ticks">
+        <li>Read from the migrations in the repository, not from the live database.</li>
+      </ul>
+    </div>
+    <div class="site-panel-art" aria-hidden="true">
+      <div class="site-mini-card">
+        <p class="site-mini-row"><code>public.orders</code><span class="badge badge-ok">Protected by policies</span></p>
+        <p class="site-mini-row"><code>public.profiles</code><span class="badge badge-neutral">Enabled, no policies</span></p>
+        <p class="site-mini-row"><code>public.invoices</code><span class="badge badge-warn">No RLS in migrations</span></p>
+        <p class="site-mini-row"><code>public.audit_log</code><span class="badge badge-fail">RLS off</span></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="site-panel" id="tour-code" role="tabpanel" aria-labelledby="tour-tab-code">
+    <div class="site-panel-copy">
+      <h3>Code</h3>
+      <p>Every file, its kind, language and size. How far the move from JavaScript to TypeScript has gone, by files and by lines, and the JavaScript files left.</p>
+      <ul class="site-ticks">
+        <li>Frameworks and dependencies, tests, Docker and CI.</li>
+      </ul>
+    </div>
+    <div class="site-panel-art" aria-hidden="true">
+      <div class="site-mini-card">
+        <p class="site-mini-title">TypeScript, by lines: 91%</p>
+        <span class="site-share site-share-wide"><span class="site-share-fill" data-share="91"></span></span>
+        <p class="site-mini-row"><code>src/lib/cart.js</code><span class="site-mini-note">JavaScript · 88 lines</span></p>
+        <p class="site-mini-row"><code>src/lib/legacy/format.js</code><span class="site-mini-note">JavaScript · 41 lines</span></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="site-panel" id="tour-compare" role="tabpanel" aria-labelledby="tour-tab-compare">
+    <div class="site-panel-copy">
+      <h3>Compare</h3>
+      <p>Two commits, side by side, such as before and after an AI agent's session: files added, removed and renamed, JavaScript converted, dependencies, Supabase changes, and findings that are new or resolved.</p>
+    </div>
+    <div class="site-panel-art" aria-hidden="true">
+      <div class="site-mini-card">
+        <p class="site-mini-row"><span class="badge badge-ok">Comparable</span>3f9c2a1 → 8d01b7e</p>
+        <p class="site-mini-row"><span class="badge badge-warn">New</span>Browser reads a table without clear RLS</p>
+        <p class="site-mini-row"><span class="badge badge-ok">Resolved</span>Import cycle</p>
+        <p class="site-mini-row"><span class="badge badge-neutral">Converted</span><code>cart.js → cart.ts</code></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="site-section" id="how" aria-labelledby="how-title">
+  <div class="site-section-head">
+    <p class="site-eyebrow">How it works</p>
+    <h2 class="site-h2" id="how-title">From a link to a report, in your browser.</h2>
+  </div>
+  <ol class="site-steps">
+    <li><span class="site-step-n">1</span><b>Sign in</b><p>With the email the owner approved. Cloudflare sends you a one-time code; there is no password.</p></li>
+    <li><span class="site-step-n">2</span><b>Point it at a repository</b><p>Paste a GitHub link and pick a branch or commit. For a private repository, a read-only token limited to it.</p></li>
+    <li><span class="site-step-n">3</span><b>It reads, in your tab</b><p>The files come straight from GitHub to your browser and are analysed there. Nothing from the repository runs.</p></li>
+    <li><span class="site-step-n">4</span><b>Compare</b><p>Scan again after a change and compare the two: what's new, what's resolved, what moved.</p></li>
+  </ol>
   <p class="note">The same analysis runs offline as a command-line tool on your own machine.</p>
 </section>
 
-<section class="section" id="request">
-  <div class="section-head"><h2>Request access</h2>
-    <p class="lead">UnderGit is open only to people its owner approves. Leave your email and, if you like, a word about what you would use it for. Your request is kept for 90 days; it grants nothing by itself.</p></div>
-  <form class="card site-form" method="post" action="/request-access">
-    <label class="site-field"><span class="site-label">Email</span>
-      <input class="site-input" type="email" name="email" required maxlength="254" autocomplete="email"></label>
-    <label class="site-field"><span class="site-label">Note <span class="muted">(optional, at most 500 characters)</span></span>
-      <textarea class="site-input" name="note" rows="3" maxlength="500"></textarea></label>
-    <div class="site-trap" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-    <p class="site-actions"><button class="site-button site-button-primary" type="submit">Request access</button></p>
-    <p class="note">How UnderGit handles your email and what it keeps: <a href="/privacy/">privacy</a>.</p>
-  </form>
+<section class="site-section" id="coverage" aria-labelledby="coverage-title">
+  <div class="site-section-head">
+    <p class="site-eyebrow">Coverage</p>
+    <h2 class="site-h2" id="coverage-title">What it reads today, and what is coming.</h2>
+    <p class="site-sub">Today UnderGit reads TypeScript and JavaScript apps that use Supabase. Everything below "Covered today" is what the scanner actually does; "Coming" is what is planned, not yet built.</p>
+  </div>
+
+  <div id="covered">
+    <h3 class="site-h3">Covered today</h3>
+    <div class="site-cover-grid">
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-1" aria-hidden="true">TS</span>Languages</h4>
+        <ul>
+          <li><b>TypeScript</b>: <code>.ts</code> <code>.tsx</code> <code>.mts</code> <code>.cts</code></li>
+          <li><b>JavaScript</b>: <code>.js</code> <code>.jsx</code> <code>.mjs</code> <code>.cjs</code></li>
+          <li><b>Type declarations</b>: <code>.d.ts</code>, counted apart</li>
+          <li><b>SQL migrations</b>: <code>.sql</code> under <code>supabase/migrations</code> and <code>supabase/schemas</code></li>
+        </ul>
+        <p class="site-cover-note">Other files (CSS, HTML, Python, Go, Vue or Svelte components…) are listed and counted by kind, but not read.</p>
+      </article>
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-2" aria-hidden="true">SB</span>Supabase</h4>
+        <ul>
+          <li><b>Clients</b> and the key each uses: publishable, anon, secret or service_role. Never the key itself.</li>
+          <li><b>Tables</b> the code reads or writes with <code>.from()</code>, and how.</li>
+          <li><b>Storage buckets</b> and what the code does with them.</li>
+          <li><b>RPC</b> calls (<code>.rpc()</code>) and the migration that declares each function.</li>
+          <li><b>Edge functions</b> and the code that invokes them.</li>
+          <li><b>Row-level security</b> per table, from the migrations: on or off, and its policies.</li>
+        </ul>
+      </article>
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-3" aria-hidden="true">⇄</span>Structure</h4>
+        <ul>
+          <li>The <b>import graph</b>: <code>import</code>, <code>export … from</code>, <code>require()</code> and <code>import()</code>, with tsconfig and jsconfig path aliases and a monorepo's own packages.</li>
+          <li><b>Where code runs</b>: browser, server, edge or shared.</li>
+          <li><b>Circular imports</b> and <b>large files</b> (over 400 lines, or your own limit).</li>
+        </ul>
+      </article>
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-1" aria-hidden="true">{ }</span>Frameworks</h4>
+        <p>Named from each workspace's <code>package.json</code>:</p>
+        <p class="site-chips"><!--frameworks--></p>
+        <p class="site-cover-note">Where code runs is worked out for Next.js, Vite, Expo and React Native apps and Supabase edge functions, and from <code>'use client'</code>, <code>'use server'</code>, <code>server-only</code> and <code>client-only</code>.</p>
+      </article>
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-2" aria-hidden="true">◫</span>Project</h4>
+        <ul>
+          <li><b>Dependencies</b>, direct ones, per workspace.</li>
+          <li><b>Tests</b>: unit or end-to-end files, and their runner.</li>
+          <li><b>Docker</b> and compose files, <b>CI</b> (GitHub Actions, GitLab CI, CircleCI, Azure Pipelines, Bitbucket Pipelines) and example env files.</li>
+        </ul>
+      </article>
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-3" aria-hidden="true">!</span>Findings</h4>
+        <ul class="site-rules"><!--rules--></ul>
+        <p class="site-cover-note">A fact, such as browser code reading a table, is never a finding on its own.</p>
+      </article>
+    </div>
+  </div>
+
+  <div id="coming">
+    <h3 class="site-h3">Coming</h3>
+    <p class="site-sub">Agreed in UnderGit's plans, not yet built. No dates.</p>
+    <ul class="site-coming">
+      <li><span class="badge badge-info">Planned</span><span><b>Python, Go and other languages</b> and their ecosystems, beyond TypeScript and JavaScript.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>Unused code</b>: files, dependencies and exports nothing uses.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>More checks for AI-written code</b>: helpers duplicated across folders, errors swallowed by <code>try</code>/<code>catch</code>.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>Your corrections</b>: mark a folder as generated, a JavaScript file as intentional, a choice as deliberate.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>Drift</b>: the architecture you declare against the one the code shows.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>Foreign keys</b> in the database map.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>Git history</b>: contributors, hotspots and a timeline.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>A git hook</b> that scans after each commit, and a map your AI agents can read before they write code.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>AI explanations</b> of findings, citing their evidence, with your own key. Rules first: AI never changes a result.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>A presentation view</b>, for showing an app to someone else.</span></li>
+    </ul>
+  </div>
 </section>
+
+<section class="site-section site-privacy" id="privacy-points" aria-labelledby="privacy-title">
+  <div class="site-split">
+    <div>
+      <p class="site-eyebrow">Your code, your token</p>
+      <h2 class="site-h2" id="privacy-title">Between your browser and GitHub.</h2>
+      <ul class="site-points">
+        <li><b>It runs in your browser.</b> Your code comes straight from GitHub to your browser and is analysed there. It does not pass through UnderGit's servers.</li>
+        <li><b>Your GitHub token stays in your browser.</b> It is sent only to GitHub. Unless you ask to remember it, it is kept in the page's memory and is gone when you close the tab. For a private repository, a read-only token limited to that repository is enough.</li>
+        <li><b>Your reports stay in your browser,</b> and you can download each one as a file.</li>
+        <li><b>It never runs anything from your repository.</b> It only reads files.</li>
+      </ul>
+      <p class="note">What UnderGit keeps, and for how long: <a href="/privacy/">privacy</a>.</p>
+    </div>
+    <figure class="site-flow" aria-label="Your code and token go only between your browser and GitHub; UnderGit's server sees who signed in and usage counts">
+      <div class="site-flow-node site-flow-github"><b>GitHub</b><span>api.github.com</span></div>
+      <div class="site-flow-link site-flow-link-live" aria-hidden="true"><span>code ↓ · token ↑</span></div>
+      <div class="site-flow-node site-flow-you"><b>Your browser</b><span>reads, analyses, keeps your reports</span></div>
+      <div class="site-flow-link site-flow-link-quiet" aria-hidden="true"><span>who signed in · usage counts</span></div>
+      <div class="site-flow-node site-flow-server"><b>UnderGit's server</b><span>never your code or token</span></div>
+    </figure>
+  </div>
+</section>
+
+<section class="site-section" id="request" aria-labelledby="request-title">
+  <div class="site-cta">
+    <div class="site-cta-copy">
+      <p class="site-eyebrow">Invite-only</p>
+      <h2 class="site-h2" id="request-title">Request access</h2>
+      <p class="lead">UnderGit is open only to people its owner approves. Leave your email and, if you like, a word about what you would use it for. Your request is kept for 90 days; it grants nothing by itself.</p>
+      <p class="site-actions"><a class="site-button" href="/app/">Already approved? Sign in</a></p>
+    </div>
+    <div class="site-cta-form" id="request-home">
+      <form class="card site-form" method="post" action="/request-access">
+        <label class="site-field"><span class="site-label">Email</span>
+          <input class="site-input" type="email" name="email" required maxlength="254" autocomplete="email"></label>
+        <label class="site-field"><span class="site-label">Note <span class="muted">(optional, at most 500 characters)</span></span>
+          <textarea class="site-input" name="note" rows="3" maxlength="500"></textarea></label>
+        <div class="site-trap" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+        <p class="site-actions"><button class="site-button site-button-primary" type="submit">Request access</button></p>
+        <p class="note">How UnderGit handles your email and what it keeps: <a href="/privacy/">privacy</a>.</p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<dialog class="site-dialog" id="request-dialog" aria-labelledby="request-dialog-title">
+  <div class="site-dialog-head">
+    <h2 id="request-dialog-title">Request access</h2>
+    <button type="button" class="site-dialog-close" data-close aria-label="Close">×</button>
+  </div>
+  <p class="note">Open only to people the owner approves. Your request is kept for 90 days; it grants nothing by itself.</p>
+  <div id="request-dialog-body"></div>
+</dialog>

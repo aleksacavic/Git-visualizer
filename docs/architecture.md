@@ -87,7 +87,7 @@ src/node/       the command line: git, file system, assets, writing reports (tod
 src/web/app/    the app page, the scan worker, storage, GitHub source (github.ts and github/, step B)
 src/web/viewer/ the interactive report and compare views (runs sandboxed, §7)
 src/web/admin/  the owner portal page
-site/           landing, privacy, terms (static HTML + the design-system CSS)
+site/           landing, privacy, terms (static HTML + the design-system CSS), the site's one script (site.ts)
 functions/      Cloudflare Pages Functions (TypeScript); worker/ the scheduled clean-up Worker (§9)
 ```
 
@@ -759,7 +759,8 @@ direction-control characters) move to `src/core/report`. They are used by both t
 - **The sample (step E)** is `/sample/` (`site/sample.ts`, the app's `ViewerFrame` on a page of its own, CSP
   `frame-src` the viewer only): the snapshot is not made at build time but is fixture 02's, which the command line
   recorded in `test/golden/` (step A1), put into the page's script by the build. The landing page links to it rather than
-  framing it, so the landing page runs no script but `theme.js`.
+  framing it. (Since D-23 the landing page also runs the site's own script, `/site/site.js`, for its menu, dialog and
+  motion; it frames nothing and fetches nothing.)
 - **A difference from the command line's `compare` (audit P6-10), recorded as a deviation from the spec's LARGE-FILE
   row:** `undergit compare` keeps each snapshot file's own threshold. The viewer does the same until the slider moves;
   from then on both sides are recomputed at the slider's one value, so two snapshots made at different thresholds can
@@ -1065,6 +1066,25 @@ None are in the repository.
 
 **As built in step E, where it differs from the above or adds to it:**
 
+- **The public pages (D-23, 2026-12-17).** Every public page (`src/web/build/site.ts`) has one top bar: the name,
+  the site's links (what a report shows, coverage, the sample), a Light / Dark / Auto switch (shown once the script
+  runs; hidden on a phone, which follows the device) and, top right as in the owner's PreCon Intelligence, **Sign in**
+  opening a small menu: *Sign in* (`/app/`) and *Request access* (`/#request`, the form on the home page). The menu is
+  a `<details>`, so it opens without the script. One script serves every page, `/site/site.js` (`site/site.ts`,
+  bundled by Vite like the sample's, under the site's CSP `script-src 'self'`): it closes the menu on Escape or a click
+  elsewhere, runs the theme switch, and on the landing page moves the request form into a dialog when *Request
+  access* is chosen (back into its section when the dialog closes), switches the report tour's tabs, plays the
+  example scan (an illustrative, made-up repository, labelled as such), counts up the headline numbers and reveals
+  parts as they scroll into view. It fetches nothing, sets only fixed text (never HTML), and with
+  `prefers-reduced-motion: reduce` shows everything at once, finished, with no animation. The landing page's
+  **coverage** section says what the scanner reads today and what is planned: its frameworks (`FRAMEWORKS`), its
+  findings (`RULE_TEXT`) and the map's tiers (`TIERS`) are written into the page by the build from the code that owns
+  them; the file extensions it names are checked against `languageOf`; the "Coming" list is taken from what the plans
+  agreed (`docs/01-brainstorm-handover.md` §6, `docs/02-review-round-1-synthesis.md`, §11 and §13 here), each marked
+  *Planned*, with no dates. `test/site.test.ts` checks the menu, the dialog, every link on every page (a built file,
+  a fragment that exists, or the source code), the coverage lists, a phone's width, the theme switch and reduced
+  motion.
+
 - **Where it is.** The server's logic is platform-free TypeScript in `src/server/`: `middleware.ts` (the order of §9:
   host, path, the Access JWT, owner-only, the D1 check, the response matrix, then the headers), `jwt.ts` (RS256 with
   WebCrypto, the team's JWKS fetched again once on an unknown key, at most once per 10 seconds, so a forged `kid` can't
@@ -1099,7 +1119,8 @@ None are in the repository.
   `/#request` and is served under the site's CSP, styled by `/site/site.css`.
 - **Usage.** The strict schema reuses the app's closed lists (`USAGE_KINDS`, `ERROR_KINDS`, `USAGE_MAX`, one owner);
   answers 200 `{"ok":true}`; the 500-a-day counter is keyed `usage:<email>`.
-- **Request access.** A plain HTML form (no script) posting `email`, `note` and the honeypot `website`; the same answer
+- **Request access.** A plain HTML form posting `email`, `note` and the honeypot `website` (it works without a script;
+  with `/site/site.js`, the landing page shows the same form in a dialog, still a plain POST); the same answer
   whether or not the email already had a pending request; the note at most 500 characters; the body capped at 8 KB; the
   address's count (5) is taken before the day's (30), so one address past its limit doesn't use up everyone's places;
   the address is stored only as HMAC-SHA-256 under `IP_SALT`, and without `IP_SALT` the form fails closed (503). **Not

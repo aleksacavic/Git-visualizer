@@ -13,6 +13,11 @@ import { RETENTION } from "../src/server/store.ts";
 import { LIMITS } from "../src/server/api.ts";
 import * as serverPages from "../src/server/pages.ts";
 import { headersFor, parseHeaders } from "../src/server/headers.ts";
+import { SOURCE_URL } from "../src/server/links.ts";
+import { FRAMEWORKS } from "../src/core/analyse/packages.ts";
+import { languageOf } from "../src/core/analyse/classify.ts";
+import { RULE_TEXT } from "../src/report/labels.ts";
+import { TIERS } from "../src/report/draw-map-model.ts";
 import { StaticSite, SITE } from "./helpers/static-site.ts";
 import { tempDir } from "./helpers/repo.ts";
 import { chromium, skipBrowser, type Browser } from "./helpers/viewer-browser.ts";
@@ -66,6 +71,105 @@ describe("the public site's files", () => {
     expect(html).toContain("kept 2 days.");
     expect(html).toContain("deleted 90 days after removal");
     expect(html).toContain("never holds a repository's name, a link, a file path, code or a token");
+  });
+});
+
+/** The text inside the element with this id (its first match), tags removed and spaces collapsed. */
+function section(html: string, id: string): string {
+  const start = html.indexOf(`id="${id}"`);
+  expect(start, `#${id}`).toBeGreaterThan(-1);
+  const tag = /<(\w+)[^>]*$/.exec(html.slice(0, start))![1]!;
+  let depth = 0;
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "g");
+  re.lastIndex = html.lastIndexOf("<", start);
+  for (let m; (m = re.exec(html)); ) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return html.slice(start, m.index);
+  }
+  throw new Error(`#${id} is not closed`);
+}
+const words = (fragment: string) =>
+  fragment.replace(/<[^>]+>/g, " ").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, "&").replace(/\s+/g, " ");
+
+describe("the landing page as the owner asked for it (2026-12-17)", () => {
+  it("puts Sign in and Request access in the top bar of every page, as PreCon has them", () => {
+    for (const p of PAGES) {
+      const bar = /<header class="top-bar[^"]*">[\s\S]*?<\/header>/.exec(read(p))?.[0] ?? "";
+      expect(bar, p).toMatch(/<details class="site-menu"/);
+      expect(bar, p).toMatch(/<a class="site-menu-item" href="\/app\/">[\s\S]*?Sign in/);
+      expect(bar, p).toMatch(/<a class="site-menu-item" href="\/#request" data-rq>[\s\S]*?Request access/);
+    }
+  });
+
+  it("has no dead link: every address on every page is a built file, a fragment on its page, or the source code", () => {
+    const pages = [...PAGES, "app/index.html", "admin/index.html"];
+    const exists = (path: string) => {
+      const file = join(dist, decodeURIComponent(path));
+      return path.endsWith("/") ? existsSync(join(file, "index.html")) : existsSync(file);
+    };
+    const pageOf = (path: string) => (path.endsWith("/") ? `${path.slice(1)}index.html` : path.slice(1));
+    const checked: string[] = [];
+    for (const p of PAGES) {
+      const html = read(p);
+      for (const m of html.matchAll(/\s(?:href|src|action)="([^"]*)"/g)) {
+        const url = m[1]!;
+        checked.push(url);
+        if (/^https?:/.test(url)) {
+          expect(url, `${p}: ${url}`).toBe(SOURCE_URL);
+          continue;
+        }
+        const [path, fragment] = url.split("#") as [string, string | undefined];
+        if (path === "/request-access") continue; // the form's POST, answered by the middleware (test/server.test.ts)
+        if (path) expect(exists(path), `${p}: ${url} is not a built file`).toBe(true);
+        if (fragment !== undefined) {
+          const target = path ? pageOf(path) : p;
+          expect(pages, `${p}: ${url}`).toContain(target);
+          expect(read(target), `${p}: ${url}: no element with that id`).toContain(`id="${fragment}"`);
+        }
+      }
+    }
+    expect(checked).toContain("/#request");
+    expect(checked).toContain("/#coverage");
+  });
+
+  it("names, under \"Covered today\", only what the scanner's own code reads", () => {
+    const today = words(section(read("index.html"), "covered"));
+    // The frameworks, the findings and the map's tiers come from the code that owns them.
+    for (const name of FRAMEWORKS.values()) expect(today).toContain(name);
+    for (const rule of Object.values(RULE_TEXT)) expect(today).toContain(rule.name);
+    const tiers = words(section(read("index.html"), "tour"));
+    for (const t of TIERS) expect(tiers).toContain(t.name);
+    // Every file extension it names is one the analyser reads as TypeScript, JavaScript, a declaration or SQL.
+    const exts = [...today.matchAll(/(?<![\w/])\.(d\.ts|[a-z]{2,4})\b(?!\.)/g)].map((m) => m[1]!).filter((e) => !["from", "rpc", "env"].includes(e));
+    expect(exts.length).toBeGreaterThan(8);
+    for (const e of exts) expect(["ts", "tsx", "js", "jsx", "dts", "sql"], `.${e}`).toContain(languageOf(`x.${e}`));
+    for (const thing of ["TypeScript", "JavaScript", "SQL migrations", "row-level security", "policies", "buckets", "RPC", "edge functions", "publishable", "service_role", "import graph", "path aliases"])
+      expect(today.toLowerCase(), thing).toContain(thing.toLowerCase());
+    expect(today).toContain("listed and counted by kind, but not read"); // Python, Go, Vue… files: inventory only
+  });
+
+  it("lists what is coming, each marked as planned, with no dates", () => {
+    const html = read("index.html");
+    const coming = section(html, "coming");
+    const items = [...coming.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => words(m[0]));
+    expect(items.length).toBeGreaterThan(5);
+    for (const i of items) expect(i, i).toContain("Planned");
+    expect(words(coming)).toMatch(/Python, Go and other languages/);
+    expect(words(coming)).not.toMatch(/\b20\d\d\b|\bQ[1-4]\b|\b(January|February|March|April|May|June|July|August|September|October|November|December|soon|next month|this year)\b/i);
+  });
+
+  it("keeps the privacy claims the architecture makes true: analysed in the browser, the token not kept by default", () => {
+    const text = words(read("index.html"));
+    expect(text).toContain("Your code comes straight from GitHub to your browser and is analysed there.");
+    expect(text).toContain("It is sent only to GitHub");
+    expect(text).toMatch(/kept in the page's memory and is gone when you close the tab/);
+    expect(text).not.toMatch(/never stored anywhere|end-to-end encrypted|we never see/i);
+  });
+
+  it("loads the site's own script on every page, from the site, as a module", () => {
+    for (const p of PAGES) expect(read(p), p).toContain('<script type="module" src="/site/site.js"></script>');
+    expect(existsSync(join(dist, "site/site.js"))).toBe(true);
+    expect(read("site/site.js")).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket|sendBeacon|innerHTML|insertAdjacentHTML|document\.write/);
   });
 });
 
@@ -148,6 +252,107 @@ describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, un
     expect(await page.evaluate(() => document.fonts.check("16px Figtree") && getComputedStyle(document.querySelector(".top-bar")).position)).toBe("sticky");
     expect(console).toEqual([]);
     expect(refused()).toEqual([]);
+    await context.close();
+  });
+
+  async function openWith(path: string, options: object) {
+    const context = await browser.newContext(options);
+    await site.attach(context);
+    const page = await context.newPage();
+    const console: string[] = [];
+    page.on("console", (m: any) => console.push(`${m.type()}: ${m.text()}`));
+    page.on("pageerror", (e: any) => console.push(`pageerror: ${e}`));
+    const from = site.refused.length;
+    await page.goto(`${SITE}${path}`);
+    return { context, page, console, refused: () => site.refused.slice(from) };
+  }
+
+  it("opens the Sign in menu from the top bar, and its Request access opens the request form over the page", async () => {
+    const { context, page, console, refused } = await open("/");
+    expect(await page.isVisible(".top-bar .site-menu-panel")).toBe(false);
+    await page.click(".top-bar .site-menu summary");
+    expect(await page.isVisible('.top-bar .site-menu-item[href="/app/"]')).toBe(true);
+    await page.click('.top-bar .site-menu-item[href="/#request"]');
+    await page.waitForSelector("dialog#request-dialog[open]");
+    expect(await page.isVisible('dialog#request-dialog form.site-form input[name="email"]')).toBe(true);
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("email");
+    expect(await page.isVisible(".top-bar .site-menu-panel")).toBe(false);
+    expect(page.url()).toBe(`${SITE}/`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("dialog#request-dialog", { state: "hidden" });
+    // The form is back in its section, where /#request (the server's pages link there) finds it.
+    expect(await page.isVisible('#request form.site-form input[name="email"]')).toBe(true);
+    expect(console).toEqual([]);
+    expect(refused()).toEqual([]);
+    await context.close();
+  });
+
+  it("closes the menu with Escape or a click elsewhere", async () => {
+    const { context, page } = await open("/privacy/");
+    await page.click(".top-bar .site-menu summary");
+    expect(await page.isVisible(".top-bar .site-menu-panel")).toBe(true);
+    await page.keyboard.press("Escape");
+    expect(await page.isVisible(".top-bar .site-menu-panel")).toBe(false);
+    await page.click(".top-bar .site-menu summary");
+    await page.click("h1");
+    expect(await page.isVisible(".top-bar .site-menu-panel")).toBe(false);
+    // On another page, Request access goes to the form on the home page.
+    expect(await page.getAttribute('.top-bar .site-menu-item[data-rq]', "href")).toBe("/#request");
+    await context.close();
+  });
+
+  it("switches the theme from the top bar", async () => {
+    const { context, page, console } = await open("/");
+    await page.click('.top-bar [data-theme-choice="dark"]');
+    expect(await page.getAttribute("html", "data-scheme")).toBe("dark");
+    expect(await page.getAttribute('.top-bar [data-theme-choice="dark"]', "aria-pressed")).toBe("true");
+    await page.click('.top-bar [data-theme-choice="light"]');
+    expect(await page.getAttribute("html", "data-scheme")).toBe("light");
+    expect(console).toEqual([]);
+    await context.close();
+  });
+
+  it("shows the report tour one tab at a time, by click or arrow key", async () => {
+    const { context, page } = await open("/");
+    await page.click("#tour-tab-supabase");
+    expect(await page.getAttribute("#tour-tab-supabase", "aria-selected")).toBe("true");
+    expect(await page.isVisible("#tour-supabase")).toBe(true);
+    expect(await page.isVisible("#tour-overview")).toBe(false);
+    await page.keyboard.press("ArrowRight");
+    expect(await page.getAttribute("#tour-tab-code", "aria-selected")).toBe("true");
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("tour-tab-code");
+    await context.close();
+  });
+
+  it("fits a phone: no sideways scrolling, and the Sign in menu inside the screen", async () => {
+    const { context, page, console, refused } = await openWith("/", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.click(".top-bar .site-menu summary");
+    const box = await page.locator(".top-bar .site-menu-panel").boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(console).toEqual([]);
+    expect(refused()).toEqual([]);
+    await context.close();
+  });
+
+  it("with reduced motion, shows the finished example at once and runs no animation", async () => {
+    const { context, page, console } = await openWith("/", { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+    await page.waitForTimeout(500);
+    expect(await page.getAttribute("#scan", "data-state")).toBe("report");
+    expect(await page.evaluate(() => document.getAnimations().filter((a: any) => a.playState === "running").length)).toBe(0);
+    // Nothing waits for a scroll to appear.
+    expect(await page.evaluate(() => document.querySelectorAll(".site-hidden").length)).toBe(0);
+    expect(console).toEqual([]);
+    await context.close();
+  });
+
+  it("plays the example scan when motion is allowed, and reveals the report", async () => {
+    const { context, page, console } = await open("/");
+    expect(await page.getAttribute("#scan", "data-state")).toBe("scan");
+    await page.waitForFunction(() => document.querySelector("#scan")?.getAttribute("data-state") === "report", null, { timeout: 20_000 });
+    expect(console).toEqual([]);
     await context.close();
   });
 
