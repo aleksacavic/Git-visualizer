@@ -1,3 +1,6 @@
 node_modules/
 /dist/
 .undergit/
+/src/server/headers.generated.js
+/worker/wrangler.toml
+.wrangler/

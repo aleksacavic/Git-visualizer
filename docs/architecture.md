@@ -682,6 +682,13 @@ direction-control characters) move to `src/core/report`. They are used by both t
   Overview first, with the plain-words summary and, when the app passes the previous scan, "Since the last scan";
   pages for a file, a table, an edge function and a box of the map; the limits as the report states them. The viewer
   has its own Light / Dark / Auto switch; in the sandbox it can't remember a choice.
+- **Inside the app (step E):** once the app hands its theme over (its first `theme` message), the viewer marks its page
+  `data-embedded` and hides its own logo and theme switch, which the app's bar already shows; its tabs and search stay.
+  The sample page (`/sample/`, step E) hands its theme over the same way.
+- **The sample (step E)** is `/sample/` (`site/sample.ts`, the app's `ViewerFrame` on a page of its own, CSP
+  `frame-src` the viewer only): the snapshot is not made at build time but is fixture 02's, which the command line
+  recorded in `test/golden/` (step A1), put into the page's script by the build. The landing page links to it rather than
+  framing it, so the landing page runs no script but `theme.js`.
 - **Not yet, and why:** search and pages in the comparison view (later in phase 6, with the app); a page per API route
   (the snapshot has no route facts) and which secrets an edge function reads (not in the snapshot): both need new
   rules; dragging boxes and "tidy up" (as planned); the app's clipboard writing, its address mirroring the tab and its
@@ -845,6 +852,22 @@ Why a filter at all (AR-23):
   - the account's limit;
   - what Cloudflare does at the limit.
   These are recorded in this section before approvals are built.
+- **Established in step E (2026-12-17):**
+  - **The seat data.** `GET /accounts/{account}/access/users` lists every identity that has signed in to any of the
+    account's Access applications, with `access_seat` and `gateway_seat` (booleans), `seat_uid`, `last_successful_login`
+    and the email. It answered with the session's Cloudflare token, which holds Access read permissions. On
+    2026-12-17 it listed 18 users, all 18 with `access_seat: true`, none with a Gateway seat (17 were counted the day
+    before, from the dashboard). A person holds one seat however many applications they use.
+  - **The limit.** Not readable here: `GET /accounts/{account}/subscriptions` answered "Authentication error" (the
+    token has no billing read permission). Cloudflare's plans page gives the Free plan as "teams under 50 users", so
+    the limit is taken as 50, untested.
+  - **At the limit.** Cloudflare's seat-management page: "Once the total amount of seats in the subscription has been
+    consumed, additional users who attempt to log in are blocked." Untested (it would mean filling the account). A
+    seat is taken at a person's first Access sign-in, and freed only by removing the user from the Zero Trust
+    organization (they stay listed as inactive), or by the account's seat-expiration setting; a removed user who signs
+    in again takes a seat again. So "a seat outlives removal" above holds.
+  - The "UnderGit members" policy was created only after these were read, holding the owner alone (§9 "As built in
+    step E").
 - **UnderGit has an allocation, not the account.** `UNDERGIT_SEATS` (set by the owner; 10 to start) is the most
   people UnderGit may have approved, owner included. The account keeps headroom for the owner's other applications.
 - **Members are counted one way everywhere (AR-23, round 8):**
@@ -950,6 +973,72 @@ whether or not anyone uses the site.
 - `IP_SALT`.
 
 None are in the repository.
+
+**As built in step E, where it differs from the above or adds to it:**
+
+- **Where it is.** The server's logic is platform-free TypeScript in `src/server/`: `middleware.ts` (the order of §9:
+  host, path, the Access JWT, owner-only, the D1 check, the response matrix, then the headers), `jwt.ts` (RS256 with
+  WebCrypto, the team's JWKS fetched again once on an unknown key, at most once per 10 seconds, so a forged `kid` can't
+  flood it; 60 seconds of leeway on `nbf` and `iat`, none on `exp`), `api.ts` (`/api/me`, `/api/usage`,
+  `POST /request-access`), `store.ts` (every D1 statement), `body.ts` (the capped reader), `headers.ts` (the `_headers`
+  parser and the base headers), `pages.ts` (the server's few fixed pages) and `hourly.ts`. `functions/_middleware.ts`
+  is the one Pages Function; `worker/index.ts` the hourly Worker; `migrations/0001_init.sql` the D1 schema.
+- **One routing point.** There is no file per endpoint: the middleware answers `/api/me`, `/api/usage` and
+  `POST /request-access` itself, any other `/api/*` address with 404, and calls `next()` only for static files. Under
+  `/viewer/` it passes only `/viewer/` (and `/viewer`, `/viewer/index.html`, which Pages redirects to it).
+- **The headers.** `npm run build` writes `dist/_headers` (the viewer's, the app's and the site's rules, one rule per
+  address so no header is set twice) and the same text into `src/server/headers.generated.js` (gitignored), which the
+  middleware applies to every response itself, over a base set (`nosniff`, the referrer policy, a minimal
+  Permissions-Policy, HSTS); gated responses also get `private, no-store` and `noindex`. A response the middleware
+  makes itself gets `default-src 'none'`, or the site's policy for its HTML pages. The build also writes
+  `dist/_routes.json` (`include: ["/*"]`, no exclusions) and `dist/404.html`, without which Pages would answer any
+  unknown address with the landing page.
+- **The path check** reads the address as the request carries it. The Workers runtime, like Node, has already turned a
+  `\` into `/` and resolved `.` and `..` segments (also `%2e`), so those arrive tidied and are then gated like any
+  other path; `%`, `;` and `//` still arrive and are refused with 400. On the deployed site, Access does not treat
+  `/app%2F`, `/app;x` or `/app/%2e%2e/` as `/app` (they passed Access to the origin), which is why the middleware
+  refuses them.
+- **Refusals.** No or a bad Access assertion on a gated path: 403 (`{"error":"not_signed_in"}` under `/api`, else an
+  empty body). A D1 error: 503 (`{"error":"unavailable"}` under `/api`). The "not approved yet" page links to
+  `/#request` and is served under the site's CSP, styled by `/site/site.css`.
+- **Usage.** The strict schema reuses the app's closed lists (`USAGE_KINDS`, `ERROR_KINDS`, `USAGE_MAX`, one owner);
+  answers 200 `{"ok":true}`; the 500-a-day counter is keyed `usage:<email>`.
+- **Request access.** A plain HTML form (no script) posting `email`, `note` and the honeypot `website`; the same answer
+  whether or not the email already had a pending request; the note at most 500 characters; the body capped at 8 KB; the
+  address's count (5) is taken before the day's (30), so one address past its limit doesn't use up everyone's places;
+  the address is stored only as HMAC-SHA-256 under `IP_SALT`, and without `IP_SALT` the form fails closed (503). **Not
+  built:** the email to the owner through `send_email`, which needs a zone with Email Routing and the owner's verified
+  address: with `undergit.dev` (step G). Until then requests are seen in the portal (step F).
+- **The hourly Worker** (`undergit-hourly`, cron `0 * * * *`, bound to the same D1) runs retention at 03:00 UTC
+  (`RETENTION` in `store.ts`; counters keep today and yesterday). **The sign-in list rewrite is step F's:** it needs
+  `CF_API_TOKEN`, created and checked in step F. Until then the Worker reports it as skipped, and the "UnderGit members"
+  policy holds the owner alone, written once at its creation.
+- **What was created in Cloudflare** (identifiers only in the gitignored `.undergit/`): the D1 database `undergit` (read
+  replication disabled; `0001_init.sql` applied through D1's query API and recorded in `d1_migrations`); the Pages
+  project `undergit` (direct upload, no Git integration, production branch `main`, Functions fail closed for production
+  and preview, compatibility date 2026-12-01, D1 bound as `DB`, the secrets `OWNER_EMAIL`, `ACCESS_TEAM`, `ACCESS_AUD`,
+  `ALLOWED_HOSTS` = `undergit.pages.dev`, `IP_SALT` (random) and the plain setting `UNDERGIT_SEATS` = 10; preview has no
+  bindings or secrets, so a preview deployment would refuse every host); the Access application "UnderGit" (one-time PIN
+  only, 24-hour sessions, not in the App Launcher) on `undergit.pages.dev/app`, `/app/*`, `/admin`, `/admin/*`, `/api`,
+  `/api/*` and `*.undergit.pages.dev`, with its own application-scoped policy "UnderGit members" including the owner's
+  email alone; the Worker `undergit-hourly`. No other application or policy was changed. The Access application could
+  be created only after the Pages project existed ("domain does not belong to zone" before).
+- **Not deployed from here: the site's files.** `wrangler pages deploy` failed at its asset upload: the upload uses a
+  short-lived token of its own in the `Authorization` header, and this environment's proxy puts the account's
+  credential in that header for every request to api.cloudflare.com, so the upload is refused ("Authorization failed").
+  Not a missing permission: the project and its settings were written with the same credential. The deployment is
+  waiting on the owner's machine: `npm ci && npm run build && npx wrangler pages deploy dist --project-name undergit
+  --branch main`.
+- **Checked on the deployed hostname so far (2026-12-17, signed out, before any deployment):** every gated address
+  (`/app`, `/app/`, `/app/index.html`, the app's scripts, worker, stylesheet, theme and fonts, `/APP/`, `/App/app.js`,
+  `//app/`, `/admin`, `/admin/`, `/api`, `/api/me`, `/API/me`, `/api/usage`, `/api/admin/requests`) answers with a
+  redirect to Access's sign-in, and so does any `*.undergit.pages.dev` host (a deployment's own address); the
+  Functions' fail-closed setting reads back as set. The rest of §9's deployed checks are `test/live/e-deployed-check.ts`
+  (public pages and their headers, nothing else under `/viewer/`, the 404 page, the odd spellings refused with 400,
+  trailing slashes and `index.html` redirects, the request form's refusals), to run once the files are deployed.
+- **Not checkable signed out, so covered by `test/server.test.ts` only:** no assertion, another application's
+  assertion, a wrong issuer, no email, an expired token and an unknown key all reach the middleware only through
+  Access, which stops them first; a real signed-in session and scan wait on the owner (an email code).
 
 ## 10. Tests
 

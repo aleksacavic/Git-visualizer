@@ -1,0 +1,42 @@
+<section class="section site-text">
+  <h1 class="site-title">Privacy</h1>
+  <p class="site-lead">What UnderGit sees, what it keeps and for how long. This notice describes the site as it is built today. It is a draft, written plainly, while UnderGit is open only to people its owner invites; it has not yet been checked by a lawyer.</p>
+
+  <h2>Your code</h2>
+  <ul>
+    <li>Your code is analysed in your browser. It comes straight from GitHub (api.github.com) to your browser and does not pass through UnderGit's servers.</li>
+    <li>Nothing from your repository is ever run: UnderGit only reads files.</li>
+    <li>Your reports and saved scans stay in your browser. Clearing the browser's data for this site deletes them. You can download each scan as a file.</li>
+  </ul>
+
+  <h2>Your GitHub token</h2>
+  <ul>
+    <li>The token stays in your browser and is sent only to GitHub. It is never sent to UnderGit.</li>
+    <li>Unless you tick "Remember on this device", it is kept in the page's memory and is gone when you close the tab. If you tick it, it stays in that browser until you choose "Forget token" or clear the site's data.</li>
+    <li>Anything kept in a browser can be read by a script running on the page. So the site loads no scripts from anyone else, its content security policy allows scripts from the site only, and every piece of repository text is escaped. The report is also drawn in a sandboxed frame that can't reach your token. That frame is an extra layer, not a guarantee.</li>
+  </ul>
+
+  <h2>What UnderGit keeps</h2>
+  <ul>
+    <li><strong>The list of approved people:</strong> each one's email, whether their access is active or removed, and when that last changed. Each visit behind sign-in is checked against it; the check itself stores nothing. A removed person's entry is deleted 90 days after removal.</li>
+    <li><strong>Access requests:</strong> the email and note you give, when you sent it, and a keyed hash of your IP address (not the address itself), used only to limit requests per address. Kept 90 days.</li>
+    <li><strong>A usage log</strong> of approved people: your email, the time, whether a scan or a comparison worked or failed (and a failure's kind from a fixed list), how many files, how many bytes came from GitHub, and how long it took. Kept 12 months. It never holds a repository's name, a link, a file path, code or a token.</li>
+    <li><strong>Daily counters</strong> used to limit requests and usage: kept 2 days.</li>
+    <li><strong>Your theme choice</strong> (light, dark or automatic) is kept in your browser only.</li>
+  </ul>
+
+  <h2>Cloudflare</h2>
+  <ul>
+    <li>The site runs on Cloudflare. Signing in is Cloudflare Access: you get a one-time code by email. Cloudflare Access sets a sign-in cookie for the parts of the site behind sign-in.</li>
+    <li>Cloudflare keeps its own sign-in records (your email, the time, your country, whether sign-in was allowed) and its usual request logs, under Cloudflare's own privacy policy.</li>
+  </ul>
+
+  <h2>What there isn't</h2>
+  <ul>
+    <li>No analytics, advertising or tracking scripts, and no cookies of UnderGit's own.</li>
+    <li>Nothing is sold or shared. The owner of UnderGit can see the records above.</li>
+  </ul>
+
+  <h2>Questions and deletion</h2>
+  <p>To ask what is kept about you, or to have it deleted, ask the owner of UnderGit, who approved you. If you only sent a request, it is deleted after 90 days in any case.</p>
+</section>

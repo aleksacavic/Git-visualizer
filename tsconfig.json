@@ -15,6 +15,6 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "vitest.config.ts"],
-  "exclude": ["test/fixtures", "node_modules", "dist", "src/web/viewer/main.ts", "src/web/viewer/view.ts", "src/web/viewer/map.ts", "src/web/app/viewer-frame.ts", "src/web/app/main.ts", "src/web/app/ui", "test/helpers/viewer-host-page.ts"]
+  "include": ["src", "test", "functions", "worker", "vitest.config.ts"],
+  "exclude": ["test/fixtures", "node_modules", "dist", "src/web/viewer/main.ts", "src/web/viewer/view.ts", "src/web/viewer/map.ts", "src/web/app/viewer-frame.ts", "src/web/app/main.ts", "src/web/app/ui", "test/helpers/viewer-host-page.ts", "site"]
 }

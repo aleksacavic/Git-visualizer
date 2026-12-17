@@ -1,0 +1,44 @@
+/* The public site's own parts (docs/architecture.md §3, docs/06-public-site-plan.md §2): the landing page, privacy,
+ * terms, the sample and the server's small pages, on top of the report's stylesheet (src/report/report.css), whose top
+ * bar, sections, cards and notes they reuse. Tokens only, as in report.css (design-system/README.md): no raw colour,
+ * size, timing or font, and no primitive. test/ui-tokens.test.ts checks it. Layout changes at 760 only. */
+
+.site-home { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); text-decoration: none; min-width: 0; }
+.site-nav { margin-left: auto; display: flex; align-items: center; gap: var(--space-4); font: var(--type-small-strong); }
+.site-nav a { color: var(--link); text-decoration: none; }
+.site-nav a:hover { text-decoration: underline; }
+.site-main .section:first-child { margin-top: var(--space-8); }
+.site-title { margin: 0; font: var(--type-display); letter-spacing: var(--track-display); }
+.site-lead { margin: var(--space-3) 0 0; font: var(--type-lead); color: var(--text-quiet); max-width: var(--reading-width); }
+.site-card { max-width: var(--reading-width); font: var(--type-reading); }
+.site-card p { margin: 0 0 var(--space-3); }
+.site-card p:last-child { margin-bottom: 0; }
+.site-text { max-width: var(--reading-width); font: var(--type-reading); }
+.site-text h2 { margin: var(--space-8) 0 var(--space-3); font: var(--type-heading); letter-spacing: var(--track-heading); }
+.site-text ul { margin: 0 0 var(--space-3); padding-left: var(--space-6); display: flex; flex-direction: column; gap: var(--space-1-5); }
+.site-text p { margin: 0 0 var(--space-3); }
+.site-points { margin: var(--space-4) 0 0; padding-left: var(--space-6); max-width: var(--reading-width); font: var(--type-reading); display: flex; flex-direction: column; gap: var(--space-2); }
+.site-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-6) 0 0; }
+.site-button { display: inline-flex; align-items: center; justify-content: center; font: var(--type-small-strong); color: var(--link); background: var(--chip-background); border: var(--chip-border); border-radius: var(--radius-pill); min-height: var(--target-min); padding: 0 var(--space-4); cursor: pointer; text-decoration: none; white-space: nowrap; }
+.site-button:hover { box-shadow: var(--state-layer-hover); }
+.site-button-primary { color: var(--page-background); background: var(--accent-text); border-color: var(--accent-text); }
+
+/* The request form */
+.site-form { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--reading-width); }
+.site-field { display: flex; flex-direction: column; gap: var(--space-1-5); }
+.site-label { font: var(--type-small-strong); }
+.site-input { font: var(--type-body); color: var(--text); background: var(--page-background); border: var(--border-strong); border-radius: var(--radius-control); min-height: var(--target-min); padding: 0 var(--space-3); min-width: 0; }
+textarea.site-input { padding: var(--space-2) var(--space-3); resize: vertical; }
+/* The honeypot: people never see it or reach it with the keyboard; a robot filling it is told the same and nothing is kept. */
+.site-trap { display: none; }
+
+/* The sample: the viewer's frame under the bar, filling the window. */
+.site-sample { position: fixed; top: var(--top-bar-height); left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; background: var(--page-background); }
+.site-sample-bar { padding: var(--space-2) var(--gutter); border-bottom: var(--border-hairline); font: var(--type-caption); color: var(--text-quiet); }
+.site-frame { flex: 1; min-height: 0; }
+.viewer-frame { display: block; width: 100%; height: 100%; border: 0; }
+
+@media (max-width: 760px) {
+  .site-title { font: var(--type-title); letter-spacing: var(--track-title); }
+  .site-nav { gap: var(--space-3); }
+}

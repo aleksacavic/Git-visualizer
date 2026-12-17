@@ -63,6 +63,20 @@ the top bar). Same rules as the viewer, checked by `test/ui-tokens.test.ts`: tok
 reads defined, layout changes at 760 and 1100 only. It adds no token. Its fonts are the design system's files, served
 beside the stylesheet (`/app/fonts/`), since the page's CSP allows fonts from the site only.
 
+## The public site (phase 6, step E)
+
+The landing page, privacy, terms, the sample and the server's few pages (`site/site.css`, docs/architecture.md §9) are
+served with `primitives.css`, `meaning.css`, `component.css` and `report.css` before it, as one file
+(`/site/site.css`), with the fonts beside it (`/site/fonts/`) and `theme.js` (`/site/theme.js`). They reuse the report's
+top bar, sections, cards and notes, and draw their own parts on top: the site's links in the bar, a large title, the
+request form (its honeypot field hidden), buttons, and the sample's frame filling the window below the bar. Same rules
+as the app, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token it reads defined, layout
+changes only at 760. It adds no token. The site has no theme switch of its own: it follows the device, or a choice
+made in the app (the same `gv-theme` key).
+
+Inside the app or the sample, which hand their theme to the viewer, the viewer hides its own logo and theme switch
+(`[data-embedded]` in `viewer.css`): the page's bar already shows them.
+
 ## Fonts
 
 `fonts/`: Bricolage Grotesque 700 (display), Figtree 400 and 600 (text), JetBrains Mono 500 (code), as Latin-subset

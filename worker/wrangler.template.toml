@@ -1,0 +1,14 @@
+# UnderGit's hourly Worker (docs/architecture.md §9). Copy to worker/wrangler.toml (gitignored) and put the D1
+# database's id in place of DATABASE_ID; the id stays out of the repository (D-10).
+name = "undergit-hourly"
+main = "index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[triggers]
+crons = ["0 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "undergit"
+database_id = "DATABASE_ID"

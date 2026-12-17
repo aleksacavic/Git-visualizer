@@ -4,6 +4,6 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": []
   },
-  "include": ["viewer/**/*.ts", "app/**/*.ts", "../../test/helpers/viewer-host-page.ts"],
+  "include": ["viewer/**/*.ts", "app/**/*.ts", "../../site/**/*.ts", "../../test/helpers/viewer-host-page.ts"],
   "exclude": []
 }

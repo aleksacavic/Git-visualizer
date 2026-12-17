@@ -12,6 +12,13 @@ import { ViewerBrowser, chromium, waitFor, type Host } from "./helpers/viewer-br
 const s02 = () => readSnapshot("fixture-02-vite-supabase/commit/snapshot.json");
 const report = (snapshot: unknown = s02()) => ({ kind: "report" as const, snapshot, previous: null, tab: null });
 const viewerRequests = (b: ViewerBrowser, from: number) => b.site.served.slice(from).filter((s) => s.url.startsWith(`${SITE}/viewer/`)).length;
+/** Polls until `ok()` holds (at most 15 s). */
+async function until(ok: () => boolean): Promise<void> {
+  for (const end = Date.now() + 15_000; !ok(); ) {
+    if (Date.now() > end) throw new Error("waited 15 s");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
 /** The challenge in the current frame's address. */
 const challengeOf = async (h: Host) => (await h.page.getAttribute("iframe.viewer-frame", "src")).split("#c=")[1] as string;
 
@@ -41,7 +48,9 @@ describe.skipIf(!chromium)("the viewer's isolation in Chromium", () => {
       await h.page.evaluate((u: string) => (globalThis as any).host.frameOther(u), src);
     await h.page.waitForFunction(() => (globalThis as any).host.violations.length >= 2);
     expect((await h.page.evaluate(() => (globalThis as any).host.violations)).sort()).toEqual(["frame-src https://evil.example", `frame-src ${SITE}/evil.html`]);
-    await h.page.waitForTimeout(300);
+    // Waits for the one request that may reach the site, rather than for a fixed time (a slow machine took longer).
+    await until(() => b.site.served.slice(from).some((x) => x.url === `${SITE}/viewer/evil.html`));
+    await h.page.waitForTimeout(300); // nothing more arrives
     expect(b.site.served.slice(from).map((x) => [x.url, x.status])).toEqual([[`${SITE}/viewer/evil.html`, 404]]);
     expect(await h.events()).toEqual([]);
     await h.page.close();
@@ -51,7 +60,11 @@ describe.skipIf(!chromium)("the viewer's isolation in Chromium", () => {
     const h = await b.host();
     const from = b.site.served.length;
     let held = 0;
-    b.site.delay = (url) => (url.pathname === "/viewer/" && ++held === 1 ? new Promise((r) => setTimeout(r, 800)) : undefined);
+    // The first answer is held until the copy has opened, not for a fixed time: on a slow machine a fixed hold could
+    // end before the test navigates the frame again, and the first document would say hello first.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    b.site.delay = (url) => (url.pathname === "/viewer/" && ++held === 1 ? gate : undefined);
     await h.show(report());
     // Before the first answer arrives, the frame is navigated again to the same address: a second copy of the viewer.
     await h.page.evaluate(() => {
@@ -61,6 +74,7 @@ describe.skipIf(!chromium)("the viewer's isolation in Chromium", () => {
     const events = await waitFor(h, "shown");
     b.site.delay = null;
     expect(events).toEqual(["frame", "hello", "load", "sent", "shown"]);
+    release();
     await h.page.waitForTimeout(1000); // the held first answer comes too late to make a document
     expect(viewerRequests(b, from)).toBe(2);
     expect(await h.events()).toEqual(events);
@@ -135,8 +149,14 @@ describe.skipIf(!chromium)("the viewer's isolation in Chromium", () => {
     await waitFor(h, "shown");
     const f = await h.frame();
     // A script's click, once the browser's few seconds of user activation (which Playwright's evaluate grants) are over.
-    await f.evaluate(() => setTimeout(() => (globalThis as any).document.querySelector("#attention .copy-prompt").click(), 5500));
-    await h.page.waitForTimeout(6000);
+    await f.evaluate(() => setTimeout(() => {
+      (globalThis as any).document.querySelector("#attention .copy-prompt").click();
+      (globalThis as any).scriptClicked = true;
+    }, 5500));
+    // Waits for the script's click itself (a fixed wait could end before a slow machine's timer fired), then for
+    // anything it might have sent to arrive.
+    await f.waitForFunction(() => (globalThis as any).scriptClicked === true, undefined, { timeout: 30_000 });
+    await h.page.waitForTimeout(500);
     expect(await h.page.evaluate(() => (globalThis as any).host.copies)).toEqual([]);
     expect(await f.textContent("#attention .copy-status")).toBe("");
     await f.click("#attention .finding summary");

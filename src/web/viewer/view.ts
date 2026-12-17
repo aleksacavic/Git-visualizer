@@ -100,6 +100,9 @@ export class View {
 
   /** Applies a theme: the app's (passed on when it changes), or the viewer's own switch, which tells the app. */
   theme(choice: Theme, tell = true): void {
+    // The app handing its theme over means the viewer sits under the app's own bar, which already has the logo and
+    // the theme switch: the viewer's copies are hidden (viewer.css), its tabs and search stay.
+    if (!tell) document.documentElement.setAttribute("data-embedded", "");
     (window as Window & { gvTheme?: { set(c: string): void } }).gvTheme?.set(choice);
     this.showTheme();
     if (tell) this.send({ kind: "theme", theme: choice });

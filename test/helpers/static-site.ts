@@ -5,6 +5,9 @@
 // leaves the machine. Extra test-only files (the stand-in app page) are served with the headers given for them.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
+import { parseHeaders } from "../../src/server/headers.ts";
+
+export { parseHeaders };
 
 export const SITE = "https://undergit.pages.dev";
 
@@ -13,22 +16,6 @@ export type Served = { url: string; status: number; frame: string };
 export type Answer = { status: number; headers: Record<string, string>; body: string | Buffer };
 
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
-
-/** The rules of a Pages _headers file: a path pattern (with `*` and `:name`), then indented `Name: value` lines. */
-export function parseHeaders(text: string): { pattern: RegExp; headers: [string, string][] }[] {
-  const rules: { pattern: RegExp; headers: [string, string][] }[] = [];
-  for (const line of text.split("\n")) {
-    if (!line.trim() || line.trim().startsWith("#")) continue;
-    if (!/^\s/.test(line)) {
-      const re = line.trim().replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/:[A-Za-z]+/g, "[^/]+");
-      rules.push({ pattern: new RegExp(`^${re}$`), headers: [] });
-    } else {
-      const i = line.indexOf(":");
-      rules[rules.length - 1]!.headers.push([line.slice(0, i).trim(), line.slice(i + 1).trim()]);
-    }
-  }
-  return rules;
-}
 
 export class StaticSite {
   readonly dist: string;

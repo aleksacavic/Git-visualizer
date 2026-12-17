@@ -96,10 +96,15 @@ describe.skipIf(!chromium)("the app in Chromium, under its production headers", 
     await page.evaluate(() => (location.hash = "#files"));
     await frame.waitForSelector('#tab-files[aria-selected="true"]');
     expect(new URL(page.url()).hash).toBe("#files");
-    // The app's theme reaches the viewer; the viewer's switch reaches the app.
+    // The app hands its theme over, so the viewer doesn't repeat the app's logo and theme switch; its tabs and search
+    // stay. The app's theme reaches the viewer; the viewer's (hidden) switch still reaches the app.
+    await frame.waitForSelector(".viewer-bar .monogram", { state: "hidden" });
+    expect(await frame.isVisible('.viewer-bar [data-theme-choice="light"]')).toBe(false);
+    expect(await frame.isVisible("#tab-map")).toBe(true);
+    expect(await frame.isVisible(".search-input")).toBe(true);
     await page.click('.top-bar [data-theme-choice="dark"]');
     await frame.waitForFunction(() => document.documentElement.getAttribute("data-scheme") === "dark");
-    await frame.click('[data-theme-choice="light"]');
+    await frame.evaluate(() => document.querySelector('[data-theme-choice="light"]').click());
     await page.waitForFunction(() => document.documentElement.getAttribute("data-theme") === "light");
     expect(await page.getAttribute('.top-bar [data-theme-choice="light"]', "aria-pressed")).toBe("true");
     // "Copy as a prompt": the viewer asks, the app writes the clipboard after the click.

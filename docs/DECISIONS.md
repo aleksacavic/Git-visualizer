@@ -268,3 +268,17 @@ Under D-18 (build as `docs/architecture.md` says), step A2 needed a bundler to p
 
 No separate `typescript` for the browser: ts-morph's bundled TypeScript (6.0.2) loads in a module worker in Chromium,
 so the command line and the browser use the same parser (§4).
+
+## D-20 · Wrangler for the Functions and the Worker (2026-12-17)
+
+Under D-18 (build as `docs/architecture.md` says), step E deploys the site's Pages Functions and the hourly Worker, and
+§4 names Wrangler as their bundler. Pinned, with a release at least two weeks old on 2026-12-17 (D-5's rule):
+
+- Development only:
+  - `wrangler` 4.170.0 (released 2026-12-01): bundles `functions/_middleware.ts` (with `src/server/`) at
+    `wrangler pages deploy`, and `worker/index.ts` at `wrangler deploy`. 4.171.0 (2026-12-03 19:48 UTC) was not yet two
+    full weeks old. Its own dependencies (`esbuild`, `workerd`, `miniflare` and the rest) come exact from its release.
+
+`npm test` never runs it: the server's tests call the middleware in Node with a fake D1 (Node's own `node:sqlite`, no new
+dependency) and fake Access keys. No `@cloudflare/workers-types`: the few D1 types UnderGit uses are in
+`src/server/env.ts`.
