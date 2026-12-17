@@ -76,3 +76,12 @@ export function encodeText(text: string): Uint8Array {
   return ENCODER.encode(text);
 }
 const ENCODER = new TextEncoder();
+
+/**
+ * A copy of a string that shares no memory with the string it came from. In V8 a substring of 13 characters or more is
+ * a view that keeps its whole parent alive: a name read from a syntax tree would keep the file's whole text in memory
+ * after the tree is dropped (docs/architecture.md §24.4.1, D-32). Same characters; only where they live changes.
+ */
+export function ownCopy(s: string): string {
+  return (" " + s).slice(1);
+}

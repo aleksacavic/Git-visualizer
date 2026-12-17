@@ -14,6 +14,18 @@ export const FACTORIES = new Set([
   "createServerActionClient", "createPagesBrowserClient", "createPagesServerClient", "createBrowserSupabaseClient",
   "createServerSupabaseClient",
 ]);
+/**
+ * The methods whose calls the Supabase pass 2 reads (supabase-calls.ts): `x.from(…)` (tables and buckets),
+ * `x.rpc(…)` and `x.functions.invoke(…)`. The one list: pass 2 switches over it, and file-facts.ts uses it to tell
+ * which files pass 2 must parse again, so the two can't disagree (test/lean-analysis.test.ts).
+ */
+export const SUPABASE_CALLS = ["from", "rpc", "invoke"] as const;
+export type SupabaseCall = (typeof SUPABASE_CALLS)[number];
+const CALLS: ReadonlySet<string> = new Set(SUPABASE_CALLS);
+export function isSupabaseCall(method: string): method is SupabaseCall {
+  return CALLS.has(method);
+}
+
 /** A module specifier that is a Supabase package: npm, jsr:, npm:, an esm.sh-style URL, or a Deno import-map alias. */
 export function isSupabaseSpecifier(spec: string): boolean {
   if (spec.startsWith(".") || spec.startsWith("/")) return false;
