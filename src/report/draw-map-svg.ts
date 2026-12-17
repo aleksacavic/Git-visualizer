@@ -13,7 +13,7 @@ export type MapGeometry = {
 };
 // A digit's width in the count's font (--type-chart-marker), to size the pill behind it: an estimate of how wide text
 // renders, not a design value.
-const DIGIT_WIDTH = 7;
+export const DIGIT_WIDTH = 7;
 
 /** Cuts a label to `max` characters (code points, so a character outside the BMP is never split). */
 function clip(s: string, max: number): string {
@@ -103,7 +103,7 @@ export function mapButtons(g: MapGeometry): { size: number; room: number } {
 
 // How wide a character of a box's label and of its detail renders, to cut text to the room it has: estimates, as
 // DIGIT_WIDTH, not design values.
-const LABEL_CHAR = 6.5, DETAIL_CHAR = 5.7;
+export const LABEL_CHAR = 6.5, DETAIL_CHAR = 5.7;
 /** An open box with more than this many boxes inside lays them out in two columns. */
 const ONE_COLUMN = 8;
 

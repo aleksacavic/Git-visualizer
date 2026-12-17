@@ -767,7 +767,10 @@ direction-control characters) move to `src/core/report`. They are used by both t
 
 - **Where it is.** The viewer is `src/web/viewer/`: `main.ts` (the handshake), `view.ts` (tabs, folding, slider,
   search, pages, copy), `map.ts` (the interactive map), `map-view.ts` (what the visitor did to the map: open boxes,
-  unfolded tiers, isolated boxes; platform-free), `map-draw.ts` (the map's tools, its boxes' buttons, the glide),
+  unfolded tiers, isolated boxes, the legend's kinds; platform-free), `map-draw.ts` (the map's tools, its boxes'
+  buttons, the glide), and for D-29 `map-lines.ts` and `map-layer.ts` (a line's links and the layer views, platform-free),
+  `map-touch.ts` (the legend's toggles, lines and tier names as buttons), `map-panel.ts` (the side panel),
+  `map-layer-draw.ts` (the layer views drawn) and `map-choose.ts` (all of it wired into `map.ts`),
   `pages.ts` (a page per thing, the search index), `prompt.ts`,
   `protocol.ts` (the messages and the snapshot checks, zod) and `viewer.css`. The app's side is
   `src/web/app/viewer-guard.ts` (the handshake as a state machine without DOM) and `viewer-frame.ts` (the frame, its
@@ -865,8 +868,48 @@ direction-control characters) move to `src/core/report`. They are used by both t
     "Fit" (and 0) shows the whole map.
   - **Search on the Map tab** shows the file, table or edge function on the map (its tier unfolded, its folder
     opened, isolation cleared) and marks it; on any other tab it opens the thing's page as before.
-  - The state of the map (open boxes, unfolded tiers, isolation) is kept while the slider redraws the report, and
-    starts afresh for each snapshot shown. The command line's `report.html` is unchanged (the goldens).
+  - The state of the map (open boxes, unfolded tiers, isolation, the legend's kinds) is kept while the slider redraws
+    the report, and starts afresh for each snapshot shown. The command line's `report.html` is unchanged (the goldens).
+- **The architecture map, as built (D-29, 2026-12-17: "Everything should be actually clickable").** On top of the
+  above, in the viewer only; the command line's `report.html` stays a static map (no script beyond the theme switch),
+  byte for byte as before (the goldens, re-recorded and unchanged).
+  - **Each line knows its links.** The core's `Edge.rels` holds the ids of the relationships an arrow counts (its count
+    is their number), through folding, opening and bundling; the command line's map draws only the count.
+  - **A line, or its count, is a button** (`role="button"`, named by what it carries, Enter or Space). A click keeps
+    the map on screen: the map narrows beside a **side panel** (and is fitted again if it was fitted), the line and the boxes at its two ends
+    are lit and the rest steps back, as isolating does. The panel holds the line's two ends as its title (⇄ when it
+    runs both ways), what it carries ("2 table calls"), a small "from → to" sketch (the calling files on the left, the
+    targets on the right, at most 12 a side with the rest counted, one stroke per linked pair in its kind's colour),
+    the flags, and the links grouped by calling file: each with its kind, target (a file, table, RPC, bucket or edge
+    function, or what couldn't be read), a table or bucket call's operations (from the access facts on the same lines),
+    its certainty and `file:line` from its evidence. **Flags are the snapshot's own findings only:** those whose
+    relationships are on the line (a CYCLE on imports, SB-KEY-BROWSER on the import that brings a key into the
+    browser) and SB-RLS-BROWSER on a table the line reaches; a line where browser code calls Supabase also says so, as
+    a plain note, not a finding. A click on a file, a sketch name or a row marks that file on the map (its folder opens,
+    its box is lit), keeping the legend's kinds and isolation when the file can be shown with them. Focus moves into
+    the panel; Escape (before full screen's and isolation's own Escape) or Close closes it, and focus goes back to the
+    line. A modal was not built: it would hide the map (DISCUSSION, "Architecture map").
+  - **The legend's kinds are toggles**: imports, table calls, RPC calls, storage calls and edge function calls (the
+    snapshot's relationship kinds; the three Supabase kinds share their line's colour). Pressed, the map is counted
+    from those links only and keeps only the boxes they join (and what an open box holds); several combine; "Show all
+    kinds" lets every kind back. A kind no line on the map carries can't be pressed.
+  - **Every box, line, count, tier name and legend entry does something** and is a real button or a focusable SVG
+    element with a role and a name; hover only lights what a click or focus also shows.
+  - **Layer views**: a tier's name opens that tier from inside, in place of the system map, with "← System map" to go
+    back (focus returns to the tier's name). A code tier (App UI, shared code, server, edge functions) shows its
+    folders (the system map's boxes, none folded) joined by the imports between them, in columns by import depth (a
+    folder sits right of every folder that imports it; an import that closes a cycle is drawn back), rows ordered so
+    connected folders sit level; folders no import inside the tier joins are listed under it. A folder opens into its
+    files ("Open folders" closes it); a file or a line opens its imports in the side panel. Only imports are read:
+    state, context and events at run time are not knowable statically and are not claimed (the view says so). The
+    database tier shows its tables (with their RLS, how the code uses each: context, operation and call sites, and
+    their findings), its RPC functions (where each is declared) and its buckets; a click shows its calls in the panel,
+    and a row there marks the file on the system map.
+  - **Not built, and why:** foreign keys between tables, triggers and what a database function touches. The snapshot
+    doesn't hold them: the migrations reader (`src/core/analyse/sql.ts`) follows tables and RLS only. Adding them is a
+    new fact or relationship kind, so a `schemaVersion` bump (AGENTS.md P1) that changes every recorded snapshot and
+    golden and the comparison of older snapshots, in a reader already near the size limit: not a contained change. The
+    database's layer view lists them as "Not read yet" and draws no line between its parts.
 - **Inside the app (step E):** once the app hands its theme over (its first `theme` message), the viewer marks its page
   `data-embedded` and hides its own logo and theme switch, which the app's bar already shows; its tabs and search stay.
   The sample page (`/sample/`, step E) hands its theme over the same way.

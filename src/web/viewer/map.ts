@@ -7,16 +7,17 @@
 //   to, until "Show all"), the other opens its page (its files, tables and calls); Shift+click and the I key isolate;
 // - pan (drag), zoom (buttons, the + and - keys, Ctrl or Cmd + wheel, and the wheel in full screen), Fit, and full
 //   screen (the Fullscreen API where the frame may use it, else the whole frame), left with Escape;
-// - hover or focus lights a box's arrows; a click on a box that holds nothing keeps them lit.
+// - hover or focus lights a box's arrows; a click on a box that holds nothing keeps them lit;
+// - D-29 (map-choose.ts): a line or its count opens its links in a side panel, the legend's kinds keep only those
+//   kinds, and a tier's name opens its layer view.
 // Changes only attributes of the SVG (viewBox, transform, opacity) and classes: no inline style, so the hash-only CSP
 // holds. Repository text goes in with textContent or setAttribute only. Runs in the viewer (DOM).
 import type { Snapshot } from "../../core/schema.ts";
 import { buildMap, renderMap, TIERS, type MapGeometry, type MapModel, type TierKey } from "../../report/draw-map.ts";
 import { actionOf, apply, modelFor, reveal, type Action, type MapState, type Wanted } from "./map-view.ts";
 import { animate, clamp, decorate, light, measure, nodeEl, rectOf, tools, type Drawn, type Rect, type Tools } from "./map-draw.ts";
-
+import { Choices } from "./map-choose.ts";
 const FOUND_MS = 1600; // how long a box found by search stays marked
-
 
 export type MapHost = {
   s: Snapshot;
@@ -28,6 +29,8 @@ export type MapHost = {
   saved(st: MapState): void;
 };
 
+/** What a click or key acts on: a box, its two buttons, a line (D-29) or a tier's name (D-29). */
+const PRESSABLE = "[data-files],[data-isolate],[data-node],[data-from],[data-tier]";
 let current: LiveMap | null = null; // the map on screen: the one the window's keys and resizes go to
 let listening = false;
 
@@ -35,7 +38,7 @@ function listenOnce(): void {
   if (listening) return;
   listening = true;
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && current?.isFull()) {
+    if (e.key === "Escape" && current?.isFull() && !current.choices.escape()) {
       e.preventDefault();
       current.leaveFull();
     }
@@ -62,6 +65,7 @@ export class LiveMap {
   private foundTimer = 0;
   private readonly tools: Tools;
   private readonly folds: boolean;
+  readonly choices: Choices;
 
   /** Null when the panel has no map to work with (nothing to draw). */
   static wire(panel: HTMLElement, host: MapHost): LiveMap | null {
@@ -92,6 +96,8 @@ export class LiveMap {
     t.close.addEventListener("click", () => this.change({ ...this.state, expand: new Map() }, null, true));
     t.full.addEventListener("click", () => (this.full ? this.leaveFull() : this.enterFull()));
     t.showAll.addEventListener("click", () => this.change({ ...this.state, isolate: new Set() }, null, true));
+    this.choices = new Choices(card, scroll, host.s, host.g, { drawn: () => this.drawn(), state: () => this.state,
+      change: (n, a, r) => this.change(n, a, r), reveal: (w, k) => this.reveal(w, k), resized: () => this.resized(), light: () => this.light(null) });
     this.wireEvents();
     this.draw();
     this.fit();
@@ -118,6 +124,7 @@ export class LiveMap {
     const b = svg.viewBox.baseVal;
     this.home = { x: b.x, y: b.y, w: b.width, h: b.height };
     decorate({ svg, model: this.model }, this.host.g, this.state, this.pinned);
+    this.choices.drawn({ svg, model: this.model });
     this.sync();
     this.light(this.pinned);
   }
@@ -196,6 +203,7 @@ export class LiveMap {
   // ---------- what the visitor does ----------
 
   private act(target: Element, shift: boolean): void {
+    if (this.choices.act(target)) return;
     const files = target.getAttribute("data-files"), iso = target.getAttribute("data-isolate"), node = target.getAttribute("data-node");
     if (files !== null) {
       if (this.full) this.leaveFull();
@@ -223,19 +231,22 @@ export class LiveMap {
     this.change({ ...this.state, isolate }, id, true);
   }
 
-  /** Shows a file, table, bucket or edge function on the map (search); false if the map doesn't show it. */
-  reveal(w: Wanted): boolean {
-    const found = reveal(this.host.s, this.state, w);
-    if (!found) return false;
+  /**
+   * Shows a file, table, bucket or edge function on the map (search; `keep`, a row of the side panel: keeping the
+   * isolation and kinds if it can); its box's id, or null if the map doesn't show it.
+   */
+  reveal(w: Wanted, keep = false): string | null {
+    const found = reveal(this.host.s, this.state, w, keep);
+    if (!found) return null;
     this.change(found.state, null, this.state.isolate.size > 0);
     const rect = rectOf(this.drawn(), found.id), node = nodeEl(this.drawn(), found.id);
-    if (!rect || !node) return false;
+    if (!rect || !node) return null;
     if (this.fitted && !this.full) node.scrollIntoView({ block: "center" });
     else this.show(rect);
     node.classList.add("map-found");
     clearTimeout(this.foundTimer);
     this.foundTimer = window.setTimeout(() => node.classList.remove("map-found"), FOUND_MS);
-    return true;
+    return found.id;
   }
 
   private wireEvents(): void {
@@ -252,7 +263,7 @@ export class LiveMap {
     this.card.addEventListener("pointerdown", () => (this.keyboard = false), true);
     sc.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || !this.svg) return;
-      drag = { x: e.clientX, y: e.clientY, vb: { ...this.vb }, moved: false, on: (e.target as Element).closest("[data-files],[data-isolate],[data-node]"), id: e.pointerId };
+      drag = { x: e.clientX, y: e.clientY, vb: { ...this.vb }, moved: false, on: (e.target as Element).closest(PRESSABLE), id: e.pointerId };
     });
     sc.addEventListener("pointermove", (e) => {
       if (!drag || !this.svg) return;
@@ -275,11 +286,12 @@ export class LiveMap {
     sc.addEventListener("pointerup", end);
     sc.addEventListener("pointercancel", end);
     sc.addEventListener("keydown", (e) => {
-      const on = (e.target as Element).closest("[data-files],[data-isolate],[data-node]");
+      const on = (e.target as Element).closest(PRESSABLE);
       if (on && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
         this.act(on, e.shiftKey);
-      } else if (on && (e.key === "i" || e.key === "I")) {
+      } else if (e.key === "Escape" && this.choices.escape()) e.stopPropagation(); // the panel closes first
+      else if (on?.matches("[data-files],[data-isolate],[data-node]") && (e.key === "i" || e.key === "I")) {
         e.preventDefault();
         this.isolate(this.model.nodes[Number(on.getAttribute("data-node") ?? on.getAttribute("data-isolate") ?? on.getAttribute("data-files"))]!.id);
       } else if (e.key === "+" || e.key === "=") this.zoom(0.8);
@@ -298,7 +310,9 @@ export class LiveMap {
     sc.addEventListener("focusout", () => this.light(this.pinned));
   }
 
+  /** Lights box `id`'s lines; with none, the kept-lit box, else the chosen line (D-29). */
   private light(id: string | null): void {
+    if (id === null && this.pinned === null && this.choices.relight()) return;
     light(this.drawn(), id, this.pinned);
   }
 
@@ -380,6 +394,4 @@ export class LiveMap {
     this.vb = { ...this.vb, h: (this.vb.w * r.height) / r.width };
     this.apply();
   }
-
-
 }

@@ -88,7 +88,7 @@ function summary(s: Snapshot, files: number, tsShare: number | null, frameworks:
 function mapSection(s: Snapshot, geometry: MapGeometry, indexed: boolean): Html {
   const model = buildMap(s);
   const off = model.offMap ? html` ${plural(model.offMap, "application file")} whose context UnderGit couldn't tell ${model.offMap === 1 ? "is" : "are"} not drawn.` : "";
-  return section("map", "How the code connects", html`Each box is a folder; arrows carry how many imports or calls cross from one layer to another (imports inside a layer are not drawn). Hover an arrow or a box for details.${off}`,
+  return section("map", "How the code connects", html`Each box is a folder; arrows carry how many imports or calls cross from one layer to another (imports inside a layer are not drawn). ${indexed ? "A line, its count, a tier's name and each kind in the legend can be clicked." : "Hover an arrow or a box for details."}${off}`,
     html`<div class="card map-card"><div class="map-legend"><span class="legend-item"><span class="swatch swatch-imports"></span>imports</span><span class="legend-item"><span class="swatch swatch-data"></span>Supabase calls (tables, buckets, RPC)</span><span class="legend-item"><span class="swatch swatch-invokes"></span>edge function calls</span></div><div class="map-scroll">${renderMap(model, geometry, indexed)}</div></div>${more("The map as a table", renderMapTable(model))}`);
 }
 

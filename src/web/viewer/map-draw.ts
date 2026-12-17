@@ -56,7 +56,7 @@ export function tools(card: HTMLElement, folds: boolean): Tools {
   t.iso.append(t.isoText, t.showAll);
   const hint = document.createElement("p");
   hint.className = "map-hint";
-  hint.textContent = "Click a box to open it out on the map, again to close it. Each box's ◎ isolates it, its ≡ opens its files. Drag to move; Ctrl or ⌘ + wheel zooms.";
+  hint.textContent = "Click a box to open it out on the map, again to close it; a line or its count to see its links beside the map; a tier's name to see how its parts connect; a kind in the legend to show only that kind. Each box's ◎ isolates it, its ≡ opens its files. Drag to move; Ctrl or ⌘ + wheel zooms.";
   card.prepend(bar, t.iso, hint);
   return t;
 }

@@ -60,7 +60,7 @@ npm test
 npm run typecheck
 ```
 
-- The browser suites (nine files, through `test/helpers/chromium.ts`) need Playwright's Chromium, which is not a
+- The browser suites (the files that call `skipBrowser`, through `test/helpers/chromium.ts`) need Playwright's Chromium, which is not a
   dependency (README, "Tests"). Without it they **fail**. `UNDERGIT_SKIP_BROWSER=1` skips them on purpose, with one
   warning line per suite; a run with it set proves nothing about the viewer's isolation, the app, the token or the
   CSPs, so never report such a run as a full pass.

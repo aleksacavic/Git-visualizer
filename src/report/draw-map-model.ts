@@ -33,7 +33,11 @@ export type Node = {
   id: string; tier: TierKey; label: string; detail: string; title: string; weight: number; files?: string[];
   group?: string; open?: boolean; path?: string;
 };
-export type Edge = { from: string; to: string; kind: EdgeKind; count: number };
+/**
+ * An arrow. `rels`: the ids of the relationships it carries, one per counted link (so `count` is their number), for
+ * the viewer's side panel (D-29); the command line's map draws only the count.
+ */
+export type Edge = { from: string; to: string; kind: EdgeKind; count: number; rels?: string[] };
 
 const MAX_PER_TIER = 9;
 /** Between an open box's id and what it holds, in the id of a box inside it. */
@@ -191,8 +195,9 @@ export function buildMap(s: Snapshot, view: MapView = {}): MapModel {
     const kind: EdgeKind = r.kind === "imports" ? "imports" : r.kind === "invokes-function" ? "invokes" : "data";
     if (nodes.get(to)!.tier === nodes.get(from)!.tier) continue; // inside one tier: not drawn (spec §7)
     const key = `${from}\u0000${to}\u0000${kind}`;
-    const e = edges.get(key) ?? { from, to, kind, count: 0 };
+    const e = edges.get(key) ?? { from, to, kind, count: 0, rels: [] };
     e.count++;
+    e.rels!.push(r.id);
     edges.set(key, e);
     nodes.get(to)!.weight += nodes.get(to)!.tier === "supabase" ? 1 : 0;
     for (const end of [from, to]) if (nodes.get(end)!.path !== undefined) nodes.get(end)!.weight++; // a file's: its arrows
@@ -214,6 +219,9 @@ export function buildMap(s: Snapshot, view: MapView = {}): MapModel {
   }
   return fold({ nodes: [...nodes.values()], edges: [...edges.values()], offMap }, view);
 }
+
+/** Two arrows' relationship ids as one sorted list, as the snapshot sorts them. */
+const merged = (a: string[] | undefined, b: string[] | undefined): string[] => [...(a ?? []), ...(b ?? [])].sort();
 
 /**
  * Keeps the busiest folders of each tier and folds the rest into one "more" node, so the map stays readable; a tier
@@ -259,8 +267,9 @@ function fold(m: MapModel, view: MapView): MapModel {
     const from = keep.get(e.from)!, to = keep.get(e.to)!;
     if (from === to) continue;
     const key = `${from}\u0000${to}\u0000${e.kind}`;
-    const x = edges.get(key) ?? { from, to, kind: e.kind, count: 0 };
+    const x = edges.get(key) ?? { from, to, kind: e.kind, count: 0, rels: [] };
     x.count += e.count;
+    x.rels = merged(x.rels, e.rels);
     edges.set(key, x);
   }
   const order = (e: Edge) => `${e.from}\u0000${e.to}\u0000${e.kind}`;
@@ -281,8 +290,9 @@ export function bundle(m: MapModel): MapModel {
     const from = top(e.from), to = top(e.to);
     if (from === to) continue;
     const key = `${from}\u0000${to}\u0000${e.kind}`;
-    const b = edges.get(key) ?? { from, to, kind: e.kind, count: 0 };
+    const b = edges.get(key) ?? { from, to, kind: e.kind, count: 0, rels: [] };
     b.count += e.count;
+    b.rels = merged(b.rels, e.rels);
     edges.set(key, b);
   }
   const order = (e: Edge) => `${e.from}\u0000${e.to}\u0000${e.kind}`;
