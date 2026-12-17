@@ -22,3 +22,22 @@
     with contributors in the Git history); (b) the owner's own name. **Recommendation: (a)**, unless the owner wants
     their name on it. The line would go at the top of `LICENSE`'s notice in the README and in
     `THIRD-PARTY-NOTICES.txt`'s header.
+- **Architecture map: a system map across layers, a layer view inside one, clickable lines (raised 2026-12-17).**
+  The owner asked for the links inside a layer (Supabase tables to each other; UI components to each other) beside
+  today's map across layers, and for the numbers on the map's lines to be clickable. The owner, in the session chat:
+
+  > "Yes, yes. And then what can they be immediately visualized when you click, or if you open some pop-up, what do you suggest?"
+
+  Not built. Proposal:
+  - *System map:* today's tier map (screen, shared code, server, edge functions, database), its lines between tiers.
+  - *Layer view:* click into one tier and see how its parts connect: for the database, tables and their foreign keys,
+    triggers, functions and RLS, read from the migrations; for the UI, components by import, collapsed by folder first
+    (runtime talk through state, context or events is not knowable statically and is not claimed).
+  - *Clickable lines:* the snapshot already records each link's kind, certainty and evidence (file and line). Clicking
+    a line keeps the map on screen, highlights the two ends and dims the rest (as isolate does, D-22), and opens a
+    side panel: a small "from → to" sketch of the files on each side with their links, then the list grouped by
+    calling file with kind, target (table, function, RPC, file), certainty and `file:line`; flags such as the browser
+    reaching the database directly, or a table without clear RLS. Clicking a row highlights that file in the map.
+    A modal pop-up was rejected: it hides the map. Unfolding the line into all its links on the map itself was
+    rejected as the default: it clutters past a dozen links (possible later as "show on map").
+  Waiting for the owner's choice.
