@@ -17,6 +17,7 @@ import { SOURCE_URL } from "../src/server/links.ts";
 import { FRAMEWORKS } from "../src/core/analyse/packages.ts";
 import { languageOf } from "../src/core/analyse/classify.ts";
 import { RULE_TEXT } from "../src/report/labels.ts";
+import { buildAssets } from "../src/node/assets.ts";
 import { TIERS } from "../src/report/draw-map-model.ts";
 import { StaticSite, SITE } from "./helpers/static-site.ts";
 import { tempDir } from "./helpers/repo.ts";
@@ -61,6 +62,25 @@ describe("the public site's files", () => {
     expect(html).toContain('maxlength="500"');
     expect(LIMITS.requestNote).toBe(500);
     for (const href of ['href="/app/"', 'href="/sample/"', 'href="/privacy/"', 'href="/terms/"']) expect(html).toContain(href);
+  });
+
+  it("loads the website's tokens and shared controls in the app, the site and the portal only, never in the report or the viewer", () => {
+    const web = readFileSync(new URL("../design-system/web.css", import.meta.url), "utf8");
+    const controls = readFileSync(new URL("../src/web/controls.css", import.meta.url), "utf8");
+    const report = readFileSync(new URL("../src/report/report.css", import.meta.url), "utf8");
+    for (const css of ["app/app.css", "site/site.css", "admin/admin.css"]) {
+      const text = read(css);
+      expect(text, css).toContain(web);
+      expect(text, css).toContain(controls);
+      // After the report's stylesheet, before the page's own.
+      expect(text.indexOf(report), css).toBeGreaterThan(-1);
+      expect(text.indexOf(web), css).toBeGreaterThan(text.indexOf(report));
+      expect(text.indexOf(controls), css).toBeGreaterThan(text.indexOf(web));
+    }
+    expect(read("app/app.css").indexOf(".app-who")).toBeGreaterThan(read("app/app.css").indexOf(controls));
+    // The command line's report and the viewer inline the three layers only.
+    for (const [name, text] of [["the report", buildAssets().style], ["the viewer", read("viewer/index.html")]] as const)
+      expect(text, name).not.toMatch(/--web-|--field-|--quiet-action-|\.line-input|\.quiet-action/);
   });
 
   it("says in the privacy notice the periods the server keeps", () => {
@@ -250,6 +270,12 @@ describe.skipIf(skipBrowser("the public site"))("the public site in Chromium, un
     expect(await page.isVisible('input[name="email"]')).toBe(true);
     expect(await page.isVisible('input[name="website"]')).toBe(false);
     expect(await page.evaluate(() => document.fonts.check("16px Figtree") && getComputedStyle(document.querySelector(".top-bar")).position)).toBe("sticky");
+    // The request form's fields are lines (src/web/controls.css): no box, a bottom line only.
+    const line = await page.evaluate(() => [...document.querySelectorAll("#request .line-input")].map((e: any) => {
+      const s = getComputedStyle(e);
+      return [s.borderTopWidth, s.borderLeftWidth, s.borderBottomWidth, s.backgroundColor];
+    }));
+    expect(line).toEqual([["0px", "0px", "1px", "rgba(0, 0, 0, 0)"], ["0px", "0px", "1px", "rgba(0, 0, 0, 0)"]]);
     expect(console).toEqual([]);
     expect(refused()).toEqual([]);
     await context.close();

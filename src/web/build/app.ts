@@ -1,6 +1,6 @@
 // Builds the app (docs/architecture.md §6, §9) into dist/app/: the page (index.html), its script (app.js, one ES
 // module), the scan worker (worker.js, one ES module with the GitHub source and the core), the stylesheet (app.css:
-// the design system's three layers, the report's stylesheet and the app's own) with the fonts beside it, and
+// the design system's three layers, the report's stylesheet, the website's layer and the app's own) with the fonts beside it, and
 // theme.js. No inline script or style, so the page's CSP allows 'self' only. Also the app's rules for dist/_headers:
 // the page's CSP (frame-src naming only the viewer on the site's own origins) and the worker's own CSP.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,6 +10,7 @@ import { readAsset } from "../../node/assets.ts";
 import { SITE_ORIGINS, VIEWER_PATH } from "./viewer.ts";
 import { clipboardPermissions, headerRule } from "../../server/headers.ts";
 import { bundledCode, copyFonts, KEEP_LEGAL } from "./legal.ts";
+import { webStylesheet } from "./styles.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const APP = join(ROOT, "src", "web", "app");
@@ -68,8 +69,7 @@ export async function buildApp(outDir: string): Promise<AppBuild> {
   // The worker takes TypeScript straight from the file ts-morph bundles (ts-browser.js): 4.7 MB instead of 8.1 MB.
   const worker = await bundle(join(APP, "worker.ts"), "worker.js", { "ts-morph": join(import.meta.dirname, "ts-browser.js") });
   if (/ts-morph|createSourceFile/.test(app)) throw new Error("The page's script carries the parser: it belongs in the worker only.");
-  const css = ["primitives.css", "meaning.css", "component.css", "report.css"].map(readAsset).join("\n") + "\n" + readFileSync(join(APP, "app.css"), "utf8");
-  for (const m of css.matchAll(/url\(([^)]*)\)/g)) if (!/^'fonts\/[A-Za-z-]+\.woff2'$/.test(m[1]!)) throw new Error(`app.css refers to ${m[1]}, which isn't one of the fonts.`);
+  const css = webStylesheet([join(APP, "app.css")], "app.css");
   const files: [string, string | Buffer][] = [
     ["index.html", readFileSync(join(APP, "index.html"), "utf8")],
     ["app.js", app],

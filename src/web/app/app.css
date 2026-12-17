@@ -1,22 +1,33 @@
 /* The app page's own parts (docs/architecture.md §6), on top of the report's stylesheet (src/report/report.css), whose
- * top bar, theme switch, sections, cards, banners and folded detail it reuses: the forms, buttons, lists, the progress
- * line, the 50-scan question, the "access removed" notice, and the report screen with the viewer's frame filling the
- * window below the bar. Tokens only, as in report.css (design-system/README.md): no raw colour, size, timing or font,
- * and no primitive. test/ui-tokens.test.ts checks it. Layout changes at the report's two widths only, 760 and 1100. */
+ * top bar, theme switch, sections, cards, banners and folded detail it reuses, and of the website's shared parts
+ * (src/web/controls.css: line fields, the calm select, quiet text actions, the soft focus ring): the wide page, the
+ * scan form in two columns, the primary button, the lists, the progress line, the 50-scan question, the "access
+ * removed" notice, and the report screen with the viewer's frame filling the window below the bar. Tokens only, as in
+ * report.css (design-system/README.md): no raw colour, size, timing or font, and no primitive. test/ui-tokens.test.ts
+ * checks it. Layout changes at the report's two widths only, 760 and 1100. */
 
 .app-who { margin-left: auto; font: var(--type-small); color: var(--text-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .app-main .section:first-child { margin-top: var(--space-8); }
 
+/* The app's page uses a large screen: the bar, the column and the footer reach --page-wide-max */
+.app-page .top-bar-inner, .app-page .main, .app-page .footer, .app-page .app-question-inner, .app-page .app-stopped { max-width: var(--page-wide-max); }
+.app-page .app-form { max-width: none; padding: var(--space-8); }
+
 /* Forms */
 .app-form { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--reading-width); }
-.app-field { display: flex; flex-direction: column; gap: var(--space-1-5); }
 .app-grow { flex: 1; min-width: 0; }
-.app-label { font: var(--type-small-strong); }
-.app-input { font: var(--type-body); color: var(--text); background: var(--page-background); border: var(--border-strong); border-radius: var(--radius-control); min-height: var(--target-min); padding: 0 var(--space-3); min-width: 0; }
-select.app-input { min-height: var(--control-compact); font: var(--type-small); }
 .app-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.app-pick-row { max-width: var(--reading-width); }
+
+/* The scan form: the fields on the left, what the token is and how to make one on the right */
+.app-connect { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-8) var(--space-12); align-items: start; }
+.app-connect-main { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+.app-connect-main .app-row { align-items: center; justify-content: space-between; margin-top: calc(var(--space-2) * -1); }
+.app-connect-aside { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding-left: var(--space-8); border-left: var(--border-hairline); }
+.app-connect-aside .note { margin: 0; }
+.app-connect-aside .more { margin-top: 0; }
 .app-check { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--type-small); cursor: pointer; min-height: var(--target-min); }
-.app-check input, .app-tick input { accent-color: var(--accent-text); }
+.app-check input, .app-tick input { accent-color: var(--accent-text); margin: 0; }
 .app-steps { margin: 0 0 var(--space-3); padding-left: var(--space-6); display: flex; flex-direction: column; gap: var(--space-2); font: var(--type-reading); }
 .app-message { margin: 0; font: var(--type-reading); color: var(--text); }
 .app-message:empty { display: none; }
@@ -30,24 +41,27 @@ select.app-input { min-height: var(--control-compact); font: var(--type-small); 
 .app-button:disabled { color: var(--text-quiet); cursor: default; box-shadow: none; }
 .app-button-primary { color: var(--page-background); background: var(--accent-text); border-color: var(--accent-text); }
 .app-button-primary:disabled { color: var(--text-quiet); background: var(--chip-background); border: var(--chip-border); }
+.app-actions > .quiet-action:first-child { margin-left: calc(var(--space-2) * -1); }
+.app-actions .app-button-primary { min-height: var(--field-height); padding: 0 var(--space-6); }
 .app-file input { position: absolute; width: 0; height: 0; opacity: 0; }
-.app-file:focus-within { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.app-file:focus-within { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: 0; }
 
-/* Lists: commits, saved scans, the question */
-.app-list { margin: 0 0 var(--space-4); padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
-.app-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--panel-background); box-shadow: var(--panel-shadow); border-radius: var(--panel-radius); }
+/* Lists: commits, saved scans, the question. Calm rows between hairlines; a ticked one on the quiet ground */
+.app-list { margin: 0 0 var(--space-4); padding: 0; list-style: none; display: flex; flex-direction: column; border-top: var(--border-hairline); }
+.app-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-2); border-bottom: var(--border-hairline); }
+.app-item:hover { box-shadow: var(--state-layer-hover); }
+.app-item:has(.app-tick input:checked) { background: var(--quiet); }
 .app-tick { display: inline-flex; align-items: center; min-height: var(--target-min); cursor: pointer; }
 .app-item-main { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; flex: 1; }
 .app-item-title { font: var(--type-small-strong); overflow-wrap: anywhere; }
 .app-item-sub { font: var(--type-caption); color: var(--text-quiet); overflow-wrap: anywhere; }
-.app-item-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; }
-.app-empty { font: var(--type-reading); color: var(--text-quiet); }
+.app-item-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); flex: none; }
+.app-empty { font: var(--type-reading); color: var(--text-quiet); padding: var(--space-2-5) var(--space-2); }
 
 /* The 50-scan question and the "access removed" notice */
 .app-question { position: fixed; top: var(--top-bar-height); left: 0; right: 0; bottom: 0; overflow-y: auto; z-index: var(--z-top-bar); background: var(--page-background); padding: var(--space-6) var(--gutter); }
 .app-question[hidden] { display: none; }
 .app-question-inner { max-width: var(--page-max-width); margin: 0 auto; }
-.app-question .app-item { box-shadow: none; }
 .app-stopped { max-width: var(--page-max-width); margin: var(--space-12) auto; padding: 0 var(--gutter); }
 .app-stopped-text { margin: 0; font: var(--type-title); letter-spacing: var(--track-title); }
 
@@ -58,6 +72,7 @@ select.app-input { min-height: var(--control-compact); font: var(--type-small); 
 .app-report-title { font: var(--type-small-strong); overflow-wrap: anywhere; min-width: 0; }
 .app-report-note { font: var(--type-caption); color: var(--text-quiet); flex: 1; min-width: 0; }
 .app-compare-with { display: inline-flex; align-items: center; gap: var(--space-2); }
+.app-compare-with .line-label { color: var(--text-quiet); }
 .app-compare-with[hidden] { display: none; }
 .app-frame { flex: 1; min-height: 0; }
 .viewer-frame { display: block; width: 100%; height: 100%; border: 0; }
@@ -65,10 +80,15 @@ select.app-input { min-height: var(--control-compact); font: var(--type-small); 
 
 @media (max-width: 1100px) {
   .app-report-note { flex-basis: 100%; }
+  .app-connect { grid-template-columns: minmax(0, 1fr); }
+  .app-connect-aside { padding: var(--space-6) 0 0; border-left: 0; border-top: var(--border-hairline); }
 }
 
 @media (max-width: 760px) {
   .app-item { flex-wrap: wrap; }
   .app-item-actions { flex-basis: 100%; }
   .app-who { display: none; }
+  .app-page .app-form { padding: var(--space-4); }
+  .app-connect { gap: var(--space-6); }
+  .app-connect-main .app-row { margin-top: 0; }
 }

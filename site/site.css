@@ -22,7 +22,7 @@
 .site-menu-item b { font: var(--type-small-strong); }
 .site-menu-item small { font: var(--type-caption); color: var(--text-quiet); }
 .site-menu-item:hover { box-shadow: var(--state-layer-hover); }
-.site-menu-item:focus-visible, .site-button:focus-visible, .site-tabs button:focus-visible, .site-dialog-close:focus-visible, .site-panel:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.site-menu-item:focus-visible, .site-button:focus-visible, .site-tabs button:focus-visible, .site-dialog-close:focus-visible, .site-panel:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: var(--focus-offset); }
 
 /* ---------- Shared parts of the site's pages ---------- */
 .site-main .section:first-child { margin-top: var(--space-8); }
@@ -190,15 +190,10 @@
 .site-cta .lead { font: var(--type-body); }
 .site-cta .site-form { max-width: none; }
 
-/* The request form, on the page or in its dialog */
-.site-form { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--reading-width); }
+/* The request form, on the page or in its dialog: its fields are the website's line fields (src/web/controls.css) */
+.site-form { display: flex; flex-direction: column; gap: var(--space-6); max-width: var(--reading-width); }
 .site-form .site-actions { margin-top: 0; }
 .site-form .note { margin: 0; }
-.site-field { display: flex; flex-direction: column; gap: var(--space-1-5); }
-.site-label { font: var(--type-small-strong); }
-.site-input { font: var(--type-body); color: var(--text); background: var(--page-background); border: var(--border-strong); border-radius: var(--radius-control); min-height: var(--target-min); padding: var(--space-2) var(--space-3); min-width: 0; }
-.site-input:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 0; }
-textarea.site-input { resize: vertical; }
 /* The honeypot: people never see it or reach it with the keyboard; a robot filling it is told the same and nothing is kept. */
 .site-trap { display: none; }
 .site-dialog { width: var(--reading-width); max-width: calc(100% - var(--space-8)); padding: var(--space-6); border: 0; border-radius: var(--radius-card); background: var(--page-background); color: var(--text); box-shadow: 0 var(--space-6) var(--space-12) var(--shadow-strong); }

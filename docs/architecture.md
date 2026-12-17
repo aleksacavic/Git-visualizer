@@ -474,7 +474,11 @@ CSP (§9). One public repository (UnderGit's own), no token.
   `commits.ts` (the Pick list), `snapshot-file.ts` (load and download), `usage.ts` (the usage body); the page's DOM parts
   in `ui/` (`api.ts`, `token.ts`, `saved.ts`, `saved-view.ts`, `report.ts`, `scan-runner.ts`, `dom.ts`). `npm run build`
   (`src/web/build/build.ts`, `app.ts`) writes `dist/app/` (`index.html`, `app.js`, `worker.js`, `app.css`, `theme.js`,
-  `fonts/`) and adds the app's rules to `dist/_headers`.
+  `fonts/`) and adds the app's rules to `dist/_headers`. `app.css` is served joined to the three layers, `report.css`
+  and the website's layer (`design-system/web.css`, `src/web/controls.css`; `src/web/build/styles.ts`). The look
+  (2026-12-17, after the owner's Ansam work): fields drawn as a line, secondary actions as quiet text, one primary
+  button a step, and a page up to 1440 px wide with the scan form in two columns (the fields; the token's note and
+  help), one column at 1100 and below.
 - **The policies.** `/app/`: `default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'
   https://api.github.com; img-src 'self' data:; font-src 'self'; worker-src 'self'; frame-src
   https://undergit.pages.dev/viewer/; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
@@ -1165,7 +1169,7 @@ written to Cloudflare in step F; deployment waits on the owner.**
   membership formula, approve, remove, the sign-in list rewrite, the portal's view of people), `src/server/cloudflare.ts`
   (every Cloudflare call, each answer checked for shape), the membership statements in `src/server/store.ts`; the page
   in `src/web/admin/` (`index.html`, `main.ts`, `admin.css`), built by `src/web/build/admin.ts` into `dist/admin/` the
-  way the app is (one script, one stylesheet: the three layers, `report.css`, the app's `app.css` and `admin.css`; the
+  way the app is (one script, one stylesheet: the three layers, `report.css`, the website's layer, the app's `app.css` and `admin.css`; the
   fonts and `theme.js` beside them), with its own `_headers` rule (CSP `default-src 'self'; connect-src 'self'`, no
   frame, no form; `private, no-store`; `noindex`).
 - **The routes.** `GET requests`, `POST requests/approve {id, version}`, `POST requests/decline {id}`, `GET people`,

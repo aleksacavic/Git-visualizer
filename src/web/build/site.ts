@@ -1,8 +1,8 @@
 // Builds the public site (docs/architecture.md §3, §9; docs/06-public-site-plan.md §2) into dist/: the landing page
 // (/), privacy (/privacy/), terms (/terms/), the sample (/sample/, the viewer fed a snapshot the command line made of
 // fixture 02), the 404 page (Pages serves dist/404.html for any unknown address, so it never falls back to the landing
-// page), the stylesheet (/site/site.css: the design system's three layers, the report's stylesheet and the site's
-// own) with the fonts and theme.js beside it, the site's one script (/site/site.js: the Sign in menu, the theme
+// page), the stylesheet (/site/site.css: the design system's three layers, the report's stylesheet, the website's
+// layer and the site's own) with the fonts and theme.js beside it, the site's one script (/site/site.js: the Sign in menu, the theme
 // switch, and on the landing page its request dialog and motion), and dist/_routes.json sending every path through
 // the middleware (§9, fail closed). Also the site's rules for dist/_headers. The pages hold no inline script or style.
 // The landing page's lists of frameworks, findings and map tiers are written from the code that owns them.
@@ -13,6 +13,7 @@ import { readAsset } from "../../node/assets.ts";
 import { BASE_HEADERS, SITE_CSP, clipboardPermissions, headerRule } from "../../server/headers.ts";
 import { NOTICES_PATH, SITE_FOOTER } from "../../server/links.ts";
 import { copyFonts, copyNotices, bundledCode, KEEP_LEGAL } from "./legal.ts";
+import { webStylesheet } from "./styles.ts";
 import { FRAMEWORKS } from "../../core/analyse/packages.ts";
 import { RULE_TEXT } from "../../report/labels.ts";
 import { TIERS } from "../../report/draw-map-model.ts";
@@ -126,8 +127,7 @@ export async function buildPublicSite(outDir: string): Promise<SiteBuild> {
   ];
   const files: [string, string][] = pages.map((p) => [p.file, shell(p)]);
   for (const [, html] of files) if (/<script>|<style|style=/.test(html)) throw new Error("A site page holds an inline script or style, which its CSP refuses.");
-  const css = ["primitives.css", "meaning.css", "component.css", "report.css"].map(readAsset).join("\n") + "\n" + readFileSync(join(SITE, "site.css"), "utf8");
-  for (const m of css.matchAll(/url\(([^)]*)\)/g)) if (!/^'fonts\/[A-Za-z-]+\.woff2'$/.test(m[1]!)) throw new Error(`site.css refers to ${m[1]}, which isn't one of the fonts.`);
+  const css = webStylesheet([join(SITE, "site.css")], "site.css");
   files.push(
     ["site/site.css", css],
     ["site/theme.js", readAsset("theme.js")],

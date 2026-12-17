@@ -3,7 +3,7 @@
 // tokens point only at meaning tokens, the report's stylesheet uses tokens only, and every token defined is used.
 // Plus WCAG contrast for every pair the report draws, light and dark.
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const noComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -15,6 +15,14 @@ const VIEWER = noComments(read("src/web/viewer/viewer.css")); // the viewer's ow
 const APP = noComments(read("src/web/app/app.css")); // the app page's own parts, on top of report.css
 const SITE_CSS = noComments(read("site/site.css")); // the public site's own parts, on top of report.css
 const ADMIN = noComments(read("src/web/admin/admin.css")); // the owner portal's own parts, on top of report.css and app.css
+// The website's layer (design-system/README.md, "The website's tokens"): its tokens, and the parts every page shares.
+const WEB_FILE = "design-system/web.css";
+const WEB = existsSync(new URL(`../${WEB_FILE}`, import.meta.url)) ? noComments(read(WEB_FILE)) : "";
+const CONTROLS = existsSync(new URL("../src/web/controls.css", import.meta.url)) ? noComments(read("src/web/controls.css")) : "";
+/** A primitive: the three layers' (--bb-, --swatch-, --viz-) or the website's own (--web-). No stylesheet reads one. */
+const PRIMITIVE = /^--(bb|swatch|viz|web)-/;
+/** Every token a website stylesheet may read: the three layers and the website's. */
+const WEB_DEFINED = () => new Set([...declared(PRIMITIVES), ...declared(MEANING), ...declared(COMPONENT), ...declared(WEB)]);
 const CODE = readdirSync(new URL("../src/report/", import.meta.url)).filter((f) => f.endsWith(".ts") || f.endsWith(".js"))
   .map((f) => read(`src/report/${f}`)).join("\n");
 
@@ -76,9 +84,9 @@ describe("design tokens", () => {
   it("the app's stylesheet follows the same rules: tokens only, every one defined, no primitive, the two widths", () => {
     expect(rawValues(APP)).toEqual([]);
     expect(APP.match(COLOUR)?.[0]).toBeUndefined();
-    const all = new Set([...declared(PRIMITIVES), ...declared(MEANING), ...declared(COMPONENT)]);
+    const all = WEB_DEFINED();
     for (const v of used(APP)) {
-      expect(v, `app.css reads ${v}`).not.toMatch(/^--(bb|swatch|viz)-/);
+      expect(v, `app.css reads ${v}`).not.toMatch(PRIMITIVE);
       expect(all.has(v), `app.css reads ${v}, which no layer defines`).toBe(true);
     }
     const widths = new Set([...APP.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1])));
@@ -89,9 +97,9 @@ describe("design tokens", () => {
   it("the public site's stylesheet follows the same rules: tokens only, every one defined, no primitive, no other width", () => {
     expect(rawValues(SITE_CSS)).toEqual([]);
     expect(SITE_CSS.match(COLOUR)?.[0]).toBeUndefined();
-    const all = new Set([...declared(PRIMITIVES), ...declared(MEANING), ...declared(COMPONENT)]);
+    const all = WEB_DEFINED();
     for (const v of used(SITE_CSS)) {
-      expect(v, `site.css reads ${v}`).not.toMatch(/^--(bb|swatch|viz)-/);
+      expect(v, `site.css reads ${v}`).not.toMatch(PRIMITIVE);
       expect(all.has(v), `site.css reads ${v}, which no layer defines`).toBe(true);
     }
     const widths = [...SITE_CSS.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
@@ -102,9 +110,9 @@ describe("design tokens", () => {
   it("the owner portal's stylesheet follows the same rules: tokens only, every one defined, no primitive, no other width", () => {
     expect(rawValues(ADMIN)).toEqual([]);
     expect(ADMIN.match(COLOUR)?.[0]).toBeUndefined();
-    const all = new Set([...declared(PRIMITIVES), ...declared(MEANING), ...declared(COMPONENT)]);
+    const all = WEB_DEFINED();
     for (const v of used(ADMIN)) {
-      expect(v, `admin.css reads ${v}`).not.toMatch(/^--(bb|swatch|viz)-/);
+      expect(v, `admin.css reads ${v}`).not.toMatch(PRIMITIVE);
       expect(all.has(v), `admin.css reads ${v}, which no layer defines`).toBe(true);
     }
     const widths = [...ADMIN.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
@@ -191,6 +199,102 @@ describe("design tokens", () => {
   });
 });
 
+// The owner (2026-12-17), after the Ansam work: "add a few more tokens to the CSS ... search would be just a lower
+// line and some other items will be not buttons but will be just like text that is less prominent ... tokenize them
+// properly". The website's tokens live in their own file, which the command line's report never loads.
+describe("the website's tokens (design-system/web.css)", () => {
+  /** The bodies of the file's rules, in order, with their selectors. */
+  const rules = () => [...WEB.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }));
+  const decls = (body: string) => new Map([...body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((d) => [d[1]!, d[2]!.trim()]));
+  const layers = () => {
+    const roots = rules().filter((r) => r.selector === ":root").map((r) => decls(r.body));
+    const dark = rules().filter((r) => r.selector === ':root[data-scheme="dark"]').map((r) => decls(r.body));
+    return { primitives: roots[0] ?? new Map<string, string>(), meaning: roots[1] ?? new Map<string, string>(), component: roots[2] ?? new Map<string, string>(), dark: dark[0] ?? new Map<string, string>(), roots: roots.length, rules: rules().length };
+  };
+  /** A value made only of var() references and zeros: no raw size, colour, number, timing or font (D-9). */
+  const onlyTokens = (value: string) => value.replace(/var\(--[a-z0-9-]+\)/g, " ").replace(/(?<![\w.-])0(?![\w.%-])/g, " ").trim() === "";
+
+  it("exists, in three blocks (primitives, meaning, component) and a dark block for the primitives", () => {
+    expect(WEB, `${WEB_FILE} is missing`).not.toBe("");
+    const l = layers();
+    expect(l.roots).toBe(3);
+    expect(l.rules).toBe(4);
+    expect(l.primitives.size).toBeGreaterThan(0);
+    expect(l.meaning.size).toBeGreaterThan(0);
+    expect(l.component.size).toBeGreaterThan(0);
+  });
+
+  it("names its primitives --web-*, keeps every raw value there, and defines nothing the three layers define", () => {
+    const l = layers();
+    for (const name of l.primitives.keys()) expect(name, "a primitive of the website").toMatch(/^--web-/);
+    for (const name of l.dark.keys()) expect(l.primitives.has(name), `${name} is set in dark only`).toBe(true);
+    for (const [name, value] of [...l.meaning, ...l.component]) {
+      expect(name, `${name} looks like a primitive`).not.toMatch(PRIMITIVE);
+      expect(onlyTokens(value), `${name}: ${value} holds a raw value`).toBe(true);
+    }
+    const core = new Set([...declared(PRIMITIVES), ...declared(MEANING), ...declared(COMPONENT)]);
+    for (const name of declared(WEB)) expect(core.has(name), `${name} is already a token of the three layers`).toBe(false);
+  });
+
+  it("reads down the layers only: meaning reads primitives and meaning tokens, a component token is one meaning token", () => {
+    const l = layers();
+    const prims = new Set([...declared(PRIMITIVES), ...l.primitives.keys()]);
+    const meaning = new Set([...declared(MEANING), ...l.meaning.keys()]);
+    for (const [name, value] of l.primitives)
+      for (const v of used(value)) expect(l.primitives.has(v), `${name} reads ${v}, not a primitive of the website`).toBe(true);
+    for (const [name, value] of l.meaning)
+      for (const v of used(value)) expect(prims.has(v) || meaning.has(v), `${name} reads ${v}, below meaning nowhere`).toBe(true);
+    for (const [name, value] of l.component) {
+      const m = /^var\((--[a-z0-9-]+)\)$/.exec(value);
+      expect(m, `${name} is not a single meaning token: ${value}`).not.toBeNull();
+      expect(meaning.has(m![1]!), `${name} points at ${m![1]}, not a meaning token`).toBe(true);
+    }
+  });
+
+  it("uses every one: each primitive is read by a meaning token, each meaning and component token by a website stylesheet", () => {
+    const l = layers();
+    const readers = new Set([...used(WEB)]);
+    for (const name of l.primitives.keys()) {
+      if (/-(light|dark)$/.test(name)) continue; // read through the scheme's own, as --swatch-steel-light and -dark are
+      expect(readers.has(name), `${name} is never read`).toBe(true);
+    }
+    const sheets = new Set([...used(CONTROLS), ...used(APP), ...used(SITE_CSS), ...used(ADMIN)]);
+    const componentReads = new Set([...l.component.values(), ...l.meaning.values()].flatMap((v) => [...used(v)]));
+    for (const name of l.meaning.keys()) expect(sheets.has(name) || componentReads.has(name), `${name} is never used`).toBe(true);
+    for (const name of l.component.keys()) expect(sheets.has(name), `${name} is never used by a website stylesheet`).toBe(true);
+  });
+
+  it("the shared controls (src/web/controls.css) follow the app's rules: tokens only, every one defined, no primitive, the two widths", () => {
+    expect(CONTROLS, "src/web/controls.css is missing").not.toBe("");
+    expect(rawValues(CONTROLS)).toEqual([]);
+    expect(CONTROLS.match(COLOUR)?.[0]).toBeUndefined();
+    const all = WEB_DEFINED();
+    for (const v of used(CONTROLS)) {
+      expect(v, `controls.css reads ${v}`).not.toMatch(PRIMITIVE);
+      expect(all.has(v), `controls.css reads ${v}, which no layer defines`).toBe(true);
+    }
+    const widths = [...CONTROLS.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
+    for (const w of widths) expect([760, 1100]).toContain(w);
+    expect(CONTROLS).not.toMatch(/url\(/);
+  });
+
+  it("draws the parts the owner asked for: a line field, a calm select, a quiet text action, the soft focus ring", () => {
+    for (const part of [".line-field", ".line-label", ".line-input", ".line-select", ".quiet-action"]) expect(CONTROLS, part).toContain(part);
+    const rule = (selector: string) => [...CONTROLS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.split(",").map((s) => s.trim()).includes(selector)).map((m) => m[2]!).join(";");
+    // A line: no box, a bottom line only.
+    expect(rule(".line-input")).toMatch(/border:\s*0/);
+    expect(rule(".line-input")).toMatch(/border-bottom:\s*var\(--field-line-width\) solid var\(--field-line\)/);
+    expect(rule(".line-input")).toMatch(/background:\s*transparent/);
+    // Text, not a button: no border, no background.
+    expect(rule(".quiet-action")).toMatch(/border:\s*0/);
+    expect(rule(".quiet-action")).toMatch(/background:\s*none/);
+    expect(rule(".quiet-action")).toMatch(/color:\s*var\(--quiet-action-label\)/);
+    // The soft ring for keyboard focus, and no motion for a reader who asks for none.
+    expect(CONTROLS).toMatch(/:focus-visible\s*\{[^}]*outline-color:\s*var\(--control-focus-soft\)/);
+    expect(CONTROLS).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+  });
+});
+
 // ---------- Contrast (WCAG 2.2 relative luminance; a translucent colour is composited over its background) ----------
 
 type RGBA = [number, number, number, number];
@@ -210,6 +314,8 @@ const ratio = (fg: RGBA, bg: RGBA) => { const a = lum(over(fg, bg)) + 0.05, b = 
 
 function palette(scheme: "light" | "dark") {
   const vars = new Map([...block(PRIMITIVES, ":root"), ...(scheme === "dark" ? block(PRIMITIVES, ':root[data-scheme="dark"]') : [])]);
+  for (const [k, v] of block(WEB, ":root")) vars.set(k, v); // the website's tokens (design-system/web.css)
+  if (scheme === "dark") for (const [k, v] of block(WEB, ':root[data-scheme="dark"]')) vars.set(k, v);
   for (const [k, v] of block(MEANING, ":root")) vars.set(k, v);
   const resolve = (name: string, depth = 0): string => {
     const v = vars.get(name);
@@ -245,6 +351,15 @@ const PAIRS = [
   ["brand-you", "brand-ground", 3, "the mark"],
   ["data-series-1", "group", 3, "an import arrow, the TypeScript bar"],
   ["data-series-2", "group", 3, "a Supabase-call arrow"],
+  // The website's (design-system/web.css): a field's line, its focused line and label, a quiet action, the soft ring
+  ["outline", "page", 3, "a field's line on the page"],
+  ["outline", "group", 3, "a field's line in a card"],
+  ["outline", "quiet", 3, "a field's line on the request section"],
+  ["focus-ring", "quiet", 3, "a focused field's line on the request section"],
+  ["accent-text", "quiet", 4.5, "a focused field's label on the request section"],
+  ["focus-soft", "page", 3, "the soft focus ring"],
+  ["focus-soft", "group", 3, "the soft focus ring in a card"],
+  ["focus-soft", "quiet", 3, "the soft focus ring on the request section"],
 ] as const;
 
 describe("contrast", () => {

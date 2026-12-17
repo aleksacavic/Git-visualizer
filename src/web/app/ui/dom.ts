@@ -22,7 +22,7 @@ export function el(tag: string, attrs: Attrs = {}, ...children: (Node | string |
 }
 
 export function button(label: string, onClick: () => void, attrs: Attrs = {}): HTMLButtonElement {
-  const b = el("button", { type: "button", class: "app-button", ...attrs }, label) as HTMLButtonElement;
+  const b = el("button", { type: "button", class: "quiet-action", ...attrs }, label) as HTMLButtonElement;
   b.addEventListener("click", onClick);
   return b;
 }

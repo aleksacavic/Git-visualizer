@@ -78,21 +78,24 @@ The map's parts in the viewer (2026-12-17), all from existing tokens:
 ## The website's app (phase 6, step D)
 
 The app page (`src/web/app/app.css`, docs/architecture.md §6) is served with `primitives.css`, `meaning.css`,
-`component.css` and `report.css` before it, as one file (`/app/app.css`); it reuses the report's top bar, theme switch,
-sections, cards, banners and folded detail, and draws its own parts on top: form fields, buttons (a filled primary
-one on `--accent-text`), the commit and saved-scan lists, the progress line, the 50-scan question (a panel over the
+`component.css`, `report.css` and the website's layer (`web.css`, `src/web/controls.css`; below) before it, as one file
+(`/app/app.css`); it reuses the report's top bar, theme switch, sections, cards, banners and folded detail, and the
+website's line fields and quiet text actions, and draws its own parts on top: a page up to `--page-wide-max` (the
+`app-page` body), the scan form in two columns (the fields; the token's note and help; one column at 1100 and below),
+one filled primary button a step on `--accent-text` (as tall as a line field), the commit and saved-scan lists (calm
+rows between hairlines, a ticked one on `--quiet`), the progress line, the 50-scan question (a panel over the
 window), the "access removed" notice, and the report screen (a bar, then the viewer's frame filling the window below
 the top bar). Same rules as the viewer, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token it
-reads defined, layout changes at 760 and 1100 only. It adds no token. Its fonts are the design system's files, served
-beside the stylesheet (`/app/fonts/`), since the page's CSP allows fonts from the site only.
+reads defined, layout changes at 760 and 1100 only. It adds no token to the three layers. Its fonts are the design
+system's files, served beside the stylesheet (`/app/fonts/`), since the page's CSP allows fonts from the site only.
 
 ## The public site (phase 6, step E)
 
 The landing page, privacy, terms, the sample and the server's few pages (`site/site.css`, docs/architecture.md §9) are
-served with `primitives.css`, `meaning.css`, `component.css` and `report.css` before it, as one file
-(`/site/site.css`), with the fonts beside it (`/site/fonts/`) and `theme.js` (`/site/theme.js`). They reuse the report's
+served with `primitives.css`, `meaning.css`, `component.css`, `report.css` and the website's layer before it, as one
+file (`/site/site.css`), with the fonts beside it (`/site/fonts/`) and `theme.js` (`/site/theme.js`). They reuse the report's
 top bar, sections, cards and notes, and draw their own parts on top: the site's links in the bar, a large title, the
-request form (its honeypot field hidden), buttons, and the sample's frame filling the window below the bar. Same rules
+request form (the website's line fields, its honeypot field hidden), buttons, and the sample's frame filling the window below the bar. Same rules
 as the app, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token it reads defined, layout
 changes at 760 and 1100 only.
 
@@ -128,12 +131,42 @@ Inside the app or the sample, which hand their theme to the viewer, the viewer h
 ## The owner portal (phase 6, step F)
 
 The portal (`/admin/`, `src/web/admin/admin.css`, docs/architecture.md §9) is served with `primitives.css`,
-`meaning.css`, `component.css`, `report.css` and the app's `app.css` before it, as one file (`/admin/admin.css`), with the
+`meaning.css`, `component.css`, `report.css`, the website's layer and the app's `app.css` before it, as one file (`/admin/admin.css`), with the
 fonts beside it (`/admin/fonts/`) and `theme.js`. It reuses the report's top bar, navigation, theme switch, sections,
-tiles, tables, badges, banners and folded detail, and the app's fields, buttons and message line; its own stylesheet only
+tiles, tables, badges, banners and folded detail, the website's line field and quiet text actions (Decline, Remove,
+"Rewrite the sign-in list now"), and the app's primary button and message line; its own stylesheet only
 spaces them (the message line, the tiles, the tables, the add form, the list of what removal does) and hides its
 navigation on a phone. Same rules as the app, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token
 it reads defined, layout changes only at 760. It adds no token.
+
+## The website's tokens (2026-12-17)
+
+After the owner's work on Ansam the night before ("search would be just a lower line and some other items will be not
+buttons but will be just like text that is less prominent ... tokenize them properly"), the website has its own layer:
+
+- **`web.css`**, the website's tokens, in three blocks in the layers' order: its primitives (`--web-*`: the soft focus
+  colour, light and dark; `--web-size-1440`; one quick timing and its easing), its meaning tokens (`--focus-soft`,
+  `--control-line`, `--icon-small`, `--layout-page-wide`, `--line-focus`, `--motion-quick`) and its component tokens
+  (`--field-*`, `--quiet-action-*`, `--control-focus-soft`, `--page-wide-max`), each exactly one meaning token.
+- **`src/web/controls.css`**, the parts every page shares, from those tokens only:
+  - **the line field** (`.line-field`, `.line-label`, `.line-box`, `.line-input`, `.line-icon`): the label above, a
+    bottom line in `--field-line` (`--outline`, 3:1 on the page, a card and the quiet ground) and no box; hovered, the
+    line turns `--text`; focused, it takes `--focus-ring` and a second pixel (`--line-focus`), the label and the icon
+    the accent. An icon may sit at the line's start (the link, the token, the email), hidden from screen readers;
+  - **the calm select** (`.line-select` around a `select.line-input`): the same line, the browser's arrow replaced by a
+    small caret; `.line-compact` for a select in a bar;
+  - **the quiet text action** (`.quiet-action`): a secondary action as text in `--text-quiet`, no border, no
+    background, `--text` and the hover tint on hover; on a `<summary>` it carries a caret;
+  - **the soft focus ring**: `:focus-visible` outlines in `--focus-soft`, the steel accent softened but still 3:1 or
+    more on the page, a card and the quiet ground, light and dark (`test/ui-tokens.test.ts`); keyboard focus only.
+
+Only the app, the public site and the portal load it (`src/web/build/styles.ts`), after `report.css` and before their
+own stylesheet. The command line's report and the viewer never do, so the report stays byte for byte the same and the
+three layers' rule, every token used by the report, still holds. The colour change on hover and focus is the one
+motion it has (`--motion-quick`), and none for a reader who asks for reduced motion. `test/ui-tokens.test.ts` checks the
+blocks (raw values only among the `--web-*` primitives, each block reading only the one below or itself, nothing
+defined twice), that every token is used, that `controls.css` follows the app's rules, and the contrast of the new
+pairs.
 
 ## Fonts
 
