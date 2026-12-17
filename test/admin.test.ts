@@ -191,6 +191,30 @@ describe("access requests", () => {
     expect(s.revision()).toBe(0);
   });
 
+  it("a direct add that wins against the request's approval: the losing approval changes nothing, the request stays pending (Codex CR-11)", async () => {
+    const s = await setup();
+    request(s, A, "");
+    const added: number[] = [];
+    // While the request's approval reads the seats, the owner's other tab adds the same person directly.
+    s.cf.beforeRead = async (part) => {
+      if (part === "users" && !added.length) {
+        added.push(0);
+        added[0] = (await s.post("/people/add", { email: A, version: 0 })).status;
+      }
+    };
+    const r = await s.post("/requests/approve", { id: 1, version: 0 });
+    expect(added).toEqual([200]);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "changed" });
+    expect(s.grants()).toEqual([{ email: A, state: "active", version: 1 }]);
+    expect(s.revision()).toBe(1);
+    expect(s.db.rows("SELECT status FROM requests")).toEqual([{ status: "pending" }]); // not marked approved by a batch that lost
+    // The batch itself, against the state the winner left: revision 1 and version 1 are what it would have written.
+    expect(await commitApproval(s.db, { email: A, version: 0, revision: 0, owner: OWNER, allocation: 10, now: new Date(NOW), requestId: 1 })).toBe(false);
+    expect(s.db.rows("SELECT status FROM requests")).toEqual([{ status: "pending" }]);
+    expect(s.revision()).toBe(1);
+  });
+
   it("refuses to approve a request in the owner's name", async () => {
     const s = await setup();
     request(s, OWNER, "");
@@ -443,14 +467,43 @@ describe("seats (§9, §10)", () => {
       expect(await r.json(), name).toEqual({ error: "seats_unknown" });
       expect(s.grants(), name).toEqual([]);
     }
+    // Round 2: pages that add up but aren't distinct users, or whose paging details disagree.
+    type Page = Record<string, unknown> & { result: Record<string, unknown>[]; result_info: Record<string, unknown> };
+    let first: Page | null = null;
+    const keepFirst = (b: Record<string, unknown>, page: number) => {
+      if (page === 1) first = b as Page;
+      return b;
+    };
+    const round2: [string, (b: Record<string, unknown>, page: number) => unknown][] = [
+      ["the second page repeating the first", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: first!.result.slice(0, (b as Page).result.length) } : b)],
+      ["a user on both pages", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: [first!.result[0], ...(b as Page).result.slice(1)] } : b)],
+      ["a user without an id", (b, page) => (page === 2 ? { ...b, result: (b as Page).result.map((u, i) => (i === 0 ? { ...u, id: undefined } : u)) } : b)],
+      ["the second page numbered 1", (b, page) => (page === 2 ? { ...b, result_info: { ...(b as Page).result_info, page: 1 } } : b)],
+      ["no page number", (b) => ({ ...b, result_info: { ...(b as Page).result_info, page: undefined } })],
+      ["total_pages changing between pages", (b, page) => (page === 2 ? { ...b, result_info: { ...(b as Page).result_info, total_pages: 3 } } : b)],
+      ["a count that isn't the page's length", (b, page) => (page === 2 ? { ...b, result_info: { ...(b as Page).result_info, count: 99 } } : b)],
+      ["total_pages that disagrees with the total and the page size", (b) => ({ ...b, result_info: { ...(b as Page).result_info, total_pages: 3 } })],
+    ];
+    const seen: [string, number, number][] = [];
+    for (const [name, answer] of round2) {
+      const s = await setup({ ACCOUNT_SEATS: "500" }, 120);
+      first = null;
+      s.cf.usersAnswer = answer;
+      seen.push([name, (await s.add(A)).status, s.grants().length]);
+    }
+    expect(seen).toEqual(round2.map(([name]) => [name, 503, 0]));
     // A single page needs its details too.
     const s = await setup();
     s.cf.usersAnswer = (b) => ({ ...b, result_info: undefined });
     expect((await s.add(A)).status).toBe(503);
     // And the complete answer passes.
-    const ok = await setup({ ACCOUNT_SEATS: "500" }, 120);
+    const ok = await setup({ ACCOUNT_SEATS: "500" }, 250); // three pages, every user once, with its own id
+    const ids: unknown[] = [];
+    ok.cf.usersAnswer = (b) => (ids.push(...(b.result as { id: unknown }[]).map((u) => u.id)), b);
     expect((await ok.add(A)).status).toBe(200);
-    expect((await ok.people()).seats).toMatchObject({ used: 121 });
+    expect(ids).toHaveLength(251);
+    expect(new Set(ids).size).toBe(251);
+    expect((await ok.people()).seats).toMatchObject({ used: 251 });
   });
 
   it("the allocation lowered below current membership: a removal succeeds, approvals stay refused", async () => {

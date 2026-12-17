@@ -200,6 +200,65 @@ describe("the middleware: the Access token, in full", () => {
     expect(s.jwks.calls).toBe(4);
   });
 
+  /** A gate per JWKS call: the call's answer waits until the test opens it. */
+  const gates = () => {
+    const open = new Map<number, () => void>();
+    s.jwks.hold = (n) => new Promise<void>((r) => open.set(n, r));
+    return { release: (n: number) => open.get(n)!(), asked: (n: number) => expect.poll(() => open.has(n)).toBe(true) };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  const at = () => Math.floor(s.clock.now / 1000);
+
+  it("lets valid requests that arrive during one key refresh wait for it: one fetch, all let in (Codex CR-10)", async () => {
+    expect((await s.call("/api/me")).status).toBe(200);
+    expect(s.jwks.calls).toBe(1);
+    // The cached keys expire; two approved visitors arrive while the one refresh is held.
+    s.clock.now += KEYS_MAX_AGE_MS;
+    const g = gates();
+    const [t1, t2] = [await sign(key, claimsFor(OWNER, at())), await sign(key, claimsFor(OWNER, at()))];
+    const first = s.call("/api/me", { token: t1 });
+    await g.asked(2);
+    const second = s.call("/api/me", { token: t2 });
+    await settle();
+    g.release(2);
+    expect([(await first).status, (await second).status]).toEqual([200, 200]);
+    expect(s.jwks.calls).toBe(2);
+    // An unknown key's refresh, held, doesn't take the fresh keys away from a known one meanwhile.
+    s.clock.now += 11_000;
+    const unknown = s.call("/api/me", { token: await sign(other, claimsFor(OWNER, at())) });
+    await g.asked(3);
+    const known = s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) });
+    expect((await known).status).toBe(200);
+    g.release(3);
+    expect((await unknown).status).toBe(403);
+    expect(s.jwks.calls).toBe(3);
+    s.jwks.hold = null;
+  });
+
+  it("never lets an older key answer that arrives last bring back a withdrawn key (Codex CR-6, round 2)", async () => {
+    expect((await s.call("/api/me")).status).toBe(200);
+    s.clock.now += KEYS_MAX_AGE_MS;
+    const g = gates();
+    // Refresh A is asked while key-1 is still published, and its answer is held.
+    const a = s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) });
+    await g.asked(2);
+    // Access withdraws key-1; past the refresh floor, refresh B is asked and answers first.
+    s.jwks.keys = [other];
+    s.clock.now += 11_000;
+    const b = s.call("/api/me", { token: await sign(other, claimsFor(OWNER, at())) });
+    await g.asked(3);
+    g.release(3);
+    expect((await b).status).toBe(200);
+    // A's older answer arrives last: it doesn't replace B's keys, and the withdrawn key stays refused.
+    g.release(2);
+    expect((await a).status).toBe(403);
+    s.jwks.hold = null;
+    expect((await s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) })).status).toBe(403);
+    s.clock.now += 11_000;
+    expect((await s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) })).status).toBe(403);
+    expect((await s.call("/api/me", { token: await sign(other, claimsFor(OWNER, at())) })).status).toBe(200);
+  });
+
   it("refuses when the keys can't be read, or the team or audience isn't set", async () => {
     s.jwks.failing = true;
     await refused(await sign(key, claims()));

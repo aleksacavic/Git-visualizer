@@ -79,7 +79,8 @@ export class FakeCloudflare {
       if (this.failing.has("users")) return fail(403);
       const page = Number(url.searchParams.get("page") ?? "1");
       const per = Number(url.searchParams.get("per_page") ?? "25");
-      const slice = this.users.slice((page - 1) * per, page * per).map((u, i) => ({ id: `u${i}`, ...u }));
+      // Each user's id is the user's own, the same on every page and distinct across the account (Codex review 4, round 2).
+      const slice = this.users.slice((page - 1) * per, page * per).map((u, i) => ({ id: `user-${(page - 1) * per + i}`, ...u }));
       const body = { success: true, errors: [], messages: [], result: slice, result_info: { page, per_page: per, count: slice.length, total_count: this.users.length, total_pages: Math.max(1, Math.ceil(this.users.length / per)) } };
       return Response.json(this.usersAnswer ? this.usersAnswer(body, page) : body);
     }

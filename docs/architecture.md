@@ -1019,7 +1019,11 @@ None are in the repository.
   host, path, the Access JWT, owner-only, the D1 check, the response matrix, then the headers), `jwt.ts` (RS256 with
   WebCrypto, the team's JWKS fetched again once on an unknown key, at most once per 10 seconds, so a forged `kid` can't
   flood it; since Codex CR-6 the fetched keys are trusted for ten minutes at most, then fetched again before any is
-  accepted, and refused if they can't be (a key the team withdraws stops working within ten minutes); 60 seconds of leeway on `nbf` and `iat`, none on `exp`), `api.ts` (`/api/me`, `/api/usage`,
+  accepted, and refused if they can't be (a key the team withdraws stops working within ten minutes); since round 2
+  (CR-6, CR-10) one refresh runs at a time per isolate and every request needing it waits for it (let in or refused
+  together), the held keys stay in use meanwhile, each key set carries the time its own answer was asked for, and only
+  the newest refresh may install its answer, so an older answer arriving last never brings back a withdrawn key (a
+  refresh hung past ten seconds may be replaced); 60 seconds of leeway on `nbf` and `iat`, none on `exp`), `api.ts` (`/api/me`, `/api/usage`,
   `POST /request-access`), `store.ts` (every D1 statement), `body.ts` (the capped reader), `headers.ts` (the `_headers`
   parser and the base headers), `pages.ts` (the server's few fixed pages) and `hourly.ts`. `functions/_middleware.ts`
   is the one Pages Function; `worker/index.ts` the hourly Worker; `migrations/0001_init.sql` the D1 schema.
@@ -1108,12 +1112,16 @@ written to Cloudflare in step F; deployment waits on the owner.**
   Cloudflare, where step E saw no Gateway seat). The account's limit can't be read with the
   planned permissions, so it is a setting, `ACCOUNT_SEATS` (50 on the Free plan; not a secret). Missing, the seat data or
   the sign-in list unreadable, or a list holding a rule that isn't one email (it could admit anyone): `seats_unknown`.
-  The seat count uses only a listing shown to be complete (Codex CR-2): every user with both `access_seat` and
-  `gateway_seat` as booleans (a missing flag isn't read as false), every page with `result_info` holding whole
-  `total_count` and `total_pages`, the same total on each page, and the users read adding up to it; otherwise
-  `seats_unknown`. The approval of a request and its `approved` status are one batch, and the grant in it is written
+  The seat count uses only a listing shown to be complete (Codex CR-2, both rounds): every user with an `id` and both
+  `access_seat` and `gateway_seat` as booleans (a missing flag isn't read as false), no id or email twice on any
+  page or across pages; every page's `result_info` numbered as asked, with a `count` equal to its length, and the same
+  `per_page`, `total_count` and `total_pages` as the first page, `total_pages` following from the total and the page
+  size, every page but the last full; and the distinct users read adding up to the total. Otherwise `seats_unknown`
+  (fail closed: untested against Cloudflare's real paging, so a shape it doesn't send would refuse every approval). The approval of a request and its `approved` status are one batch, and the grant in it is written
   only if the request is still pending then (Codex CR-1): a request declined in another tab while the approval read
-  Cloudflare grants nothing, and the approval answers `changed`.
+  Cloudflare grants nothing, and the approval answers `changed`. Each statement after a batch's first also requires
+  SQLite's `changes() = 1` for the statement before it (CR-11), so a batch that lost to another change leaves the
+  request as it was (tested on SQLite through `node:sqlite`; not yet on D1 itself).
 - **No redirects from Cloudflare (Codex CR-7).** Every Cloudflare API call, read or write, is made with
   `redirect: "error"`: a redirect is never followed, so the token and a policy body holding approved emails reach no
   other host; it reads as Cloudflare unreachable (`seats_unknown` for an approval, `failed` for a rewrite).

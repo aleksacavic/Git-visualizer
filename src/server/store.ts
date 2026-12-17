@@ -80,8 +80,9 @@ export async function ownerHash(db: D1Database): Promise<string | null> {
 // conditional batches. Each batch writes the grant first, guarded by the revision read at the start, the person's
 // version as the portal showed it, and (for an approval) the allocation re-checked against the rows as they are now;
 // then advances the revision only if that write happened (the grant's new version is there and the revision is still
-// the one read). Every grant write advances the revision in the same batch, so the second statement can't fire
-// without the first. Nothing is written when any check fails.
+// the one read, and `changes() = 1`: the grant statement just before it, in this batch, wrote a row, Codex CR-11).
+// Every grant write advances the revision in the same batch, so the second statement can't fire without the first.
+// Nothing is written when any check fails.
 
 export type Grant = { email: string; state: "active" | "removed"; version: number; updated: string };
 export type Membership = { revision: number; grants: Grant[] };
@@ -123,17 +124,20 @@ export async function commitApproval(db: D1Database, a: Approval): Promise<boole
       )
       .bind(...binds),
     db
-      .prepare("UPDATE membership SET revision = revision + 1 WHERE id = 1 AND revision = ?1 AND (SELECT version FROM grants WHERE email = ?2 AND state = 'active') = ?3")
+      .prepare("UPDATE membership SET revision = revision + 1 WHERE id = 1 AND revision = ?1 AND (SELECT version FROM grants WHERE email = ?2 AND state = 'active') = ?3 AND changes() = 1")
       .bind(a.revision, a.email, a.version + 1),
   ];
   if (a.requestId !== undefined)
     statements.push(
       db
-        .prepare("UPDATE requests SET status = 'approved' WHERE id = ?1 AND email = ?2 AND status = 'pending' AND (SELECT revision FROM membership WHERE id = 1) = ?3 AND (SELECT version FROM grants WHERE email = ?2) = ?4")
+        .prepare("UPDATE requests SET status = 'approved' WHERE id = ?1 AND email = ?2 AND status = 'pending' AND (SELECT revision FROM membership WHERE id = 1) = ?3 AND (SELECT version FROM grants WHERE email = ?2) = ?4 AND changes() = 1")
         .bind(a.requestId, a.email, a.revision + 1, a.version + 1),
     );
   const r = await db.batch(statements);
-  // All three or none: the request's update can only fail to fire when the grant didn't, as both read the same state.
+  // All three or none (Codex CR-11): each statement after the first also requires `changes() = 1`, SQLite's count of
+  // rows the statement just before it changed, in this batch's transaction. So the revision advances only if this
+  // batch wrote the grant, and the request is marked approved only if this batch advanced the revision: a batch that
+  // lost to another change with the same resulting numbers changes nothing.
   return statements.every((_, i) => (r[i]?.meta?.changes ?? 0) === 1);
 }
 
@@ -146,7 +150,7 @@ export async function commitRemoval(db: D1Database, a: Removal): Promise<boolean
       .prepare("UPDATE grants SET state = 'removed', version = version + 1, updated = ?1 WHERE email = ?2 AND state = 'active' AND version = ?3 AND (SELECT revision FROM membership WHERE id = 1) = ?4")
       .bind(a.now.toISOString(), a.email, a.version, a.revision),
     db
-      .prepare("UPDATE membership SET revision = revision + 1 WHERE id = 1 AND revision = ?1 AND (SELECT version FROM grants WHERE email = ?2 AND state = 'removed') = ?3")
+      .prepare("UPDATE membership SET revision = revision + 1 WHERE id = 1 AND revision = ?1 AND (SELECT version FROM grants WHERE email = ?2 AND state = 'removed') = ?3 AND changes() = 1")
       .bind(a.revision, a.email, a.version + 1),
   ]);
   return (r[0]?.meta?.changes ?? 0) === 1 && (r[1]?.meta?.changes ?? 0) === 1;

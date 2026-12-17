@@ -44,17 +44,28 @@ function json(bytes: Uint8Array | null): Record<string, unknown> | null {
   }
 }
 
+/** A set of keys as one JWKS answer gave them, with when that answer was asked for. */
+type KeySet = { keys: Map<string, CryptoKey>; at: number };
+
 /**
  * The team's signing keys, kept per isolate for at most KEYS_MAX_AGE_MS, and fetched again once when a token names a
  * key that isn't there. Expired keys are never used: if they can't be fetched again, the token is refused (fail closed).
- * Fetches, failed or not, are at most one per REFRESH_FLOOR_MS, so neither a forged `kid` nor an outage floods the JWKS.
+ * Since Codex review 4, round 2 (CR-6, CR-10):
+ * - one refresh at a time: a request that needs fresh keys while one is under way waits for it, and all its waiters
+ *   are let in or refused together; the keys held stay in use for the requests that don't need it;
+ * - each key set carries the time its own answer was asked for, and only the newest refresh may install its answer:
+ *   an older answer that arrives last never replaces a newer one (its waiters get the newest set instead);
+ * - fetches start at most one per REFRESH_FLOOR_MS, so neither a forged `kid` nor an outage floods the JWKS; a refresh
+ *   still under way past that floor (a hung answer) may be replaced by a new one.
  */
 export class AccessKeys {
-  private keys = new Map<string, CryptoKey>();
-  /** When the keys held were fetched (a successful fetch). */
-  private loadedAt = -Infinity;
-  /** When the keys were last asked for, whatever the answer. */
-  private fetchedAt = -Infinity;
+  private current: KeySet | null = null;
+  /** The newest refresh under way, if any, and when it started. */
+  private inflight: { done: Promise<KeySet>; at: number } | null = null;
+  /** The number of the newest refresh started: only its answer may become `current`. */
+  private generation = 0;
+  /** When a refresh last started, whatever its answer. */
+  private triedAt = -Infinity;
   private readonly url: string;
   private readonly fetcher: typeof fetch;
   private readonly now: () => number;
@@ -68,22 +79,57 @@ export class AccessKeys {
   /** The key named `kid`, or null if the team doesn't publish it (after one refresh). Throws if the keys can't be read. */
   async key(kid: string): Promise<CryptoKey | null> {
     const now = this.now();
-    const fresh = now - this.loadedAt < KEYS_MAX_AGE_MS;
-    if (fresh) {
-      const known = this.keys.get(kid);
-      if (known) return known;
-    }
-    if (now - this.fetchedAt < REFRESH_FLOOR_MS) {
+    const fresh = this.fresh(this.current, now);
+    const known = fresh ? this.current!.keys.get(kid) : undefined;
+    if (known) return known;
+    let set: KeySet;
+    if (this.inflight && now - this.inflight.at < REFRESH_FLOOR_MS) set = await this.inflight.done; // wait for the one under way
+    else if (!this.inflight && now - this.triedAt < REFRESH_FLOOR_MS) {
       if (!fresh) throw new Error("keys"); // expired, and the last fetch was just now and failed: refused
       return null;
-    }
-    await this.refresh();
-    return this.keys.get(kid) ?? null;
+    } else set = await this.refresh(now);
+    return set.keys.get(kid) ?? null;
   }
 
-  private async refresh(): Promise<void> {
-    this.fetchedAt = this.now();
-    this.keys = new Map(); // nothing expired survives a failed fetch
+  private fresh(set: KeySet | null, now: number): boolean {
+    return set !== null && now - set.at < KEYS_MAX_AGE_MS;
+  }
+
+  private refresh(now: number): Promise<KeySet> {
+    const generation = ++this.generation;
+    this.triedAt = now;
+    const done = this.load(generation, now);
+    const entry = { done, at: now };
+    this.inflight = entry;
+    const clear = () => {
+      if (this.inflight === entry) this.inflight = null;
+    };
+    done.then(clear, clear);
+    return done;
+  }
+
+  /** One refresh: installs its answer only if no newer refresh has started; otherwise defers to the newest. */
+  private async load(generation: number, at: number): Promise<KeySet> {
+    let set: KeySet;
+    try {
+      set = { keys: await this.fetchKeys(), at };
+    } catch (e) {
+      if (generation !== this.generation) return this.latest();
+      throw e;
+    }
+    if (generation !== this.generation) return this.latest();
+    if (!this.current || this.current.at <= at) this.current = set;
+    return set;
+  }
+
+  /** The newest keys: the refresh under way, else the current set if still fresh. Refused otherwise. */
+  private latest(): Promise<KeySet> {
+    if (this.inflight) return this.inflight.done;
+    if (this.fresh(this.current, this.now())) return Promise.resolve(this.current!);
+    return Promise.reject(new Error("keys"));
+  }
+
+  private async fetchKeys(): Promise<Map<string, CryptoKey>> {
     const res = await this.fetcher(this.url, { redirect: "error", headers: { Accept: "application/json" } });
     if (!res.ok) throw new Error("keys");
     const body = (await res.json()) as { keys?: Jwk[] };
@@ -94,8 +140,7 @@ export class AccessKeys {
       const key = await crypto.subtle.importKey("jwk", { kty: "RSA", n: k.n, e: k.e, alg: "RS256", ext: true }, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
       next.set(k.kid, key);
     }
-    this.keys = next;
-    this.loadedAt = this.fetchedAt;
+    return next;
   }
 }
 
