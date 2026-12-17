@@ -11,8 +11,8 @@ session, to see what changed.
 > table/bucket access, RLS from migrations) and 4 (report.html, compare.html, `undergit open`) are built and
 > independently audited, with every finding fixed (`docs/audits/`). Phase 5 (the owner's own repositories) has run:
 > what it showed UnderGit getting wrong is fixed and audited (`docs/audits/phase-5.md`); the owner's validation is next.
-> Phase 6, a public website with the analysis in the visitor's browser, is planned in `docs/06-public-site-plan.md`
-> (D-16); not built yet.
+> Phase 6, a website with the same analysis in the visitor's browser, is built to `docs/architecture.md` and is
+> being audited; it is not open to the public yet. Progress: `docs/handover-phase-6.md`.
 > See `docs/04-v0.1-spec.md`.
 
 ```bash
@@ -26,3 +26,7 @@ npm run undergit -- open      # the newest report.html or compare.html, in your 
 
 Each scan writes `report.html` beside `snapshot.json`; each comparison writes `compare.html`. Both are single files
 that open from disk and fetch nothing.
+
+## Licence
+
+UnderGit is free software under the GNU Affero General Public License, version 3 only (`LICENSE`).

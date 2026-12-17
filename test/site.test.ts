@@ -33,6 +33,13 @@ describe("the public site's files", () => {
     expect(ROUTES).toEqual({ version: 1, include: ["/*"], exclude: [] });
   });
 
+  it("links every page to its source code and licence (AGPL-3.0, section 13)", () => {
+    for (const p of PAGES) {
+      expect(read(p), p).toContain('<a href="https://github.com/aleksacavic/Git-visualizer">Source code</a> (AGPL-3.0)');
+    }
+    expect(readFileSync(new URL("../LICENSE", import.meta.url), "utf8")).toMatch(/^GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007/);
+  });
+
   it("holds no inline script or style, so the site's CSP needs no exception", () => {
     for (const p of PAGES) {
       const html = read(p);

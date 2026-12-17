@@ -40,7 +40,7 @@ ${p.script ? `<script type="module" src="${p.script}"></script>\n` : ""}</head>
 <body>
 <header class="top-bar"><div class="top-bar-inner"><a class="site-home" href="/"><span class="monogram" aria-hidden="true">ug</span><span class="top-title">UnderGit</span></a>${nav}</div></header>
 ${p.nav === false ? p.body : `<main class="main site-main">\n${p.body}</main>`}
-<footer class="footer"><div class="main"><p class="note"><a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a></p></div></footer>
+<footer class="footer"><div class="main"><p class="note"><a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="https://github.com/aleksacavic/Git-visualizer">Source code</a> (AGPL-3.0)</p></div></footer>
 </body>
 </html>
 `;
