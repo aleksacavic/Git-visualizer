@@ -1,13 +1,12 @@
 // The folder screen and the live feed, in Node (docs/architecture.md §6, D-24): the page's own tree read (one request
 // per commit; the top level only when GitHub cuts the listing), the folder list for one or two commits, the left-out
-// list and its warnings, the estimate from the scan's own read plan, the feed's cap and pace, and the words for a scan
-// that ran out of time.
+// list and its warnings, the estimate from the scan's own read plan, and the words for a scan that ran out of time (the
+// live feed: test/scan-feed.test.ts).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { estimate, folderList, leftOutOf, leftOutWarnings, readListing, tooManyLeftOut, type Listing } from "../src/web/app/folders.ts";
 import { GitHubError } from "../src/web/app/github/errors.ts";
 import { LIMITS } from "../src/web/app/github/limits.ts";
 import type { TreeEntry } from "../src/web/app/github/tree.ts";
-import { Feed, FEED_EVERY_MS, FEED_LINES, type FeedView } from "../src/web/app/feed.ts";
 import { describeFailure } from "../src/web/app/messages.ts";
 import { jobTimeMs } from "../src/web/app/scan-protocol.ts";
 import { FakeGitHub } from "./helpers/fake-github.ts";
@@ -138,56 +137,6 @@ describe("the page's tree read", () => {
     const gh = new FakeGitHub(repo.dir);
     await expect(readListing({ owner: gh.owner, repo: gh.name, commit: "main", token: null, fetch: gh.fetch })).rejects.toBeInstanceOf(GitHubError);
     expect(gh.requests).toHaveLength(0);
-  });
-});
-
-describe("the live feed", () => {
-  const make = () => {
-    const due: { fn: () => void; at: number }[] = [];
-    let t = 0;
-    const drawn: FeedView[] = [];
-    const feed = new Feed({ schedule: (fn, ms) => due.push({ fn, at: t + ms }), now: () => t, draw: (v) => drawn.push(v), limitMs: 10 * 60_000 });
-    const advance = (ms: number) => {
-      t += ms;
-      for (const d of due.splice(0).filter((x) => x.at <= t)) d.fn();
-    };
-    return { feed, drawn, advance, due };
-  };
-
-  it("keeps at most the last FEED_LINES lines", () => {
-    const { feed } = make();
-    for (let i = 0; i < 500; i++) feed.file(0, { path: `src/f${i}.ts`, state: "fetching" });
-    expect(FEED_LINES).toBe(50);
-    expect(feed.lines).toHaveLength(FEED_LINES);
-    expect(feed.lines.at(-1)!.path).toBe("src/f499.ts");
-    expect(feed.lines[0]!.path).toBe("src/f450.ts");
-  });
-
-  it("draws at most once per FEED_EVERY_MS however many events arrive", () => {
-    const { feed, drawn, advance } = make();
-    for (let i = 0; i < 1000; i++) feed.file(0, { path: `f${i}`, state: "fetching" });
-    expect(drawn).toHaveLength(0);
-    advance(FEED_EVERY_MS);
-    expect(drawn).toHaveLength(1);
-    for (let i = 0; i < 1000; i++) feed.progress(0, 1, { phase: "files", done: i, total: 1000 });
-    advance(FEED_EVERY_MS);
-    expect(drawn).toHaveLength(2);
-    expect(drawn[1]!.counts).toBe("999 of 1,000 files");
-  });
-
-  it("marks a file done on its own line, and shows the phase, counts and time against the limit", () => {
-    const { feed, drawn, advance } = make();
-    feed.progress(1, 2, { phase: "files", done: 1, total: 2804, bytes: 1048576, totalBytes: 3 * 1048576, shared: 12 });
-    feed.file(1, { path: "src/a.ts", state: "fetching" });
-    feed.file(1, { path: "src/b.ts", state: "fetching" });
-    feed.file(1, { path: "src/a.ts", state: "done" });
-    feed.file(1, { path: "docs/", state: "skipped" });
-    advance(62_000);
-    const v = drawn.at(-1)!;
-    expect(v.lines.map((l) => `${l.state} ${l.path}`)).toEqual(["done src/a.ts", "fetching src/b.ts", "skipped docs/"]);
-    expect(v.phase).toBe("Commit 2 of 2. Fetching files");
-    expect(v.counts).toBe("1 of 2,804 files (12 shared with the first commit) · 1.0 MB of 3.0 MB");
-    expect(v.time).toBe("1 minute 2 seconds of 10 minutes");
   });
 });
 

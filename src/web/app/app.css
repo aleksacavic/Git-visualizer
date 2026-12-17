@@ -1,7 +1,7 @@
 /* The app page's own parts (docs/architecture.md §6), on top of the report's stylesheet (src/report/report.css), whose
  * top bar, theme switch, sections, cards, banners and folded detail it reuses, and of the website's shared parts
  * (src/web/controls.css: line fields, the calm select, quiet text actions, the soft focus ring): the wide page, the
- * scan form in two columns, the primary button, the lists, the progress line, the 50-scan question, the "access
+ * scan form in two columns, the time-limit switch, the primary button, the lists, the progress line, bar and feed, the 50-scan question, the "access
  * removed" notice, and the report screen with the viewer's frame filling the window below the bar. Tokens only, as in
  * report.css (design-system/README.md): no raw colour, size, timing or font, and no primitive. test/ui-tokens.test.ts
  * checks it. Layout changes at the report's two widths only, 760 and 1100. */
@@ -33,14 +33,50 @@
 .app-message:empty { display: none; }
 .app-progress { margin: 0; font: var(--type-reading); font-variant-numeric: tabular-nums; }
 
-/* The scan's live feed (D-24): the last files, newest at the bottom, in a box that scrolls. Its height is a website
- * token (design-system/web.css), so the report's stylesheet, and its goldens, don't change. */
-.app-feed { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-0-5); max-height: var(--feed-max-height); overflow-y: auto; font: var(--type-code); }
+/* The time limit (D-28): a radio group drawn as the top bar's theme switch (.segmented), the radios hidden under their
+ * labels, so the arrow keys and a screen reader work as for any radio group; a keyboard focus shows the soft ring. */
+.app-segmented { display: inline-flex; align-self: flex-start; padding: var(--segment-inset); gap: var(--segment-inset); background: var(--segmented-background); border-radius: var(--segmented-radius); }
+.app-segment { position: relative; display: inline-flex; align-items: center; min-height: var(--segmented-option-height); padding: 0 var(--space-3); font: var(--type-small); color: var(--segmented-label); border-radius: var(--segmented-option-radius); cursor: pointer; white-space: nowrap; }
+.app-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.app-segment:hover { box-shadow: var(--state-layer-hover); }
+.app-segment:has(input:checked) { background: var(--segmented-thumb); color: var(--segmented-label-selected); box-shadow: var(--segmented-thumb-shadow); }
+.app-segment:has(input:focus-visible) { outline: var(--focus-width) solid var(--control-focus-soft); }
+
+/* The scan's progress (D-28): a bar like the report's TypeScript share, the counts and the countdown below it. With
+ * under a minute left the countdown says so and takes the warning tone, as the report's warning badge. */
+.app-bar { display: block; width: 100%; height: var(--scan-bar-height); margin: 0; border: 0; border-radius: var(--scan-bar-radius); background: var(--scan-bar-track); color: var(--scan-bar-fill); overflow: hidden; appearance: none; }
+.app-bar::-webkit-progress-bar { background: var(--scan-bar-track); border-radius: var(--scan-bar-radius); }
+.app-bar::-webkit-progress-value { background: var(--scan-bar-fill); border-radius: var(--scan-bar-radius); }
+.app-bar::-moz-progress-bar { background: var(--scan-bar-fill); border-radius: var(--scan-bar-radius); }
+.app-scan-facts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.app-scan-facts .app-item-sub { margin: 0; }
+.app-scan-facts .app-item-sub:empty { display: none; }
+.app-countdown { margin: 0 0 0 auto; padding: 0 var(--space-2); font: var(--type-small-strong); font-variant-numeric: tabular-nums; color: var(--text-quiet); border-radius: var(--radius-pill); }
+.app-countdown[data-near] { background: var(--countdown-near-background); color: var(--countdown-near-label); }
+
+/* The scan's live feed (D-24, D-28): one row per top folder, closed until opened; an open one lists its latest files in
+ * the code type, scrolling past --feed-max-height (a website token, design-system/web.css, so the report's stylesheet,
+ * and its goldens, don't change) so the rows below it stay in view. */
+.app-feed { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; border-top: var(--border-hairline); }
 .app-feed:empty { display: none; }
-.app-feed-line { display: flex; gap: var(--space-2); min-width: 0; }
+.app-feed-group { border-bottom: var(--border-hairline); }
+.app-feed-toggle { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--target-min); margin: 0; padding: var(--space-1) var(--space-2); font: var(--type-small); color: var(--text); text-align: left; background: none; border: 0; border-radius: var(--radius-inner); cursor: pointer; }
+.app-feed-toggle:hover { box-shadow: var(--state-layer-hover); }
+.app-feed-toggle:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: 0; }
+.app-feed-caret { flex: none; border-top: var(--space-1) solid transparent; border-bottom: var(--space-1) solid transparent; border-left: var(--space-1) solid var(--text-quiet); }
+.app-feed-toggle[aria-expanded="true"] .app-feed-caret { transform: rotate(90deg); }
+.app-feed-name { flex: 1; min-width: 0; font: var(--type-small-strong); overflow-wrap: anywhere; }
+.app-feed-count { flex: none; font-variant-numeric: tabular-nums; color: var(--text-quiet); }
+.app-feed-toggle .badge, .app-feed-toggle .app-feed-state { flex: none; }
+.app-feed-group[data-state="left out"] .app-feed-name { color: var(--text-quiet); }
+.app-feed-files { margin: 0; padding: 0 var(--space-2) var(--space-2) var(--space-6); list-style: none; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-0-5) var(--space-2); align-content: start; max-height: var(--feed-max-height); overflow-y: auto; font: var(--type-code); }
+.app-feed-files[hidden] { display: none; }
+.app-feed-line { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-width: 0; }
+.app-feed-more { grid-column: 1 / -1; }
 .app-feed-state { flex: none; color: var(--text-quiet); }
 .app-feed-path { overflow-wrap: anywhere; min-width: 0; }
 .app-feed-line[data-state="skipped"] .app-feed-path { color: var(--text-quiet); }
+.app-feed-more { color: var(--text-quiet); font: var(--type-small); }
 
 /* Buttons */
 .app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }

@@ -3,11 +3,18 @@
 // warnings for what is left out; and the start button, off past LEFT_OUT_MAX. Folder names come from the visitor's
 // repository and are set only as text (`el`). The data is `../folders.ts`.
 import { durationText, estimate, leftOutOf, leftOutWarnings, sizeText, tooManyLeftOut, LEFT_OUT_MAX, type Folder, type FolderList, type Listing } from "../folders.ts";
-import { LIMITS, TIME_CHOICES_MS } from "../github/limits.ts";
+import { LIMITS } from "../github/limits.ts";
 import { $, button, el, say, when } from "./dom.ts";
 
-/** The folder screen: the commits it is for (oldest first), their listings, and the folders unticked so far. */
-export type Choosing = { refs: string[]; listings: Listing[]; list: FolderList; unticked: Set<string> };
+/**
+ * The folder screen: the repository it is for (GitHub's id and the owner and name it was found by; Codex BR-5), the
+ * commits (oldest first), their listings, and the folders unticked so far.
+ */
+export type Choosing = { repo: ChosenRepo; refs: string[]; listings: Listing[]; list: FolderList; unticked: Set<string> };
+export type ChosenRepo = { id: number; owner: string; name: string };
+
+/** Whether a selection was made for this repository: the same GitHub id, owner and name. */
+export const sameRepo = (a: ChosenRepo, b: ChosenRepo) => a.id === b.id && a.owner === b.owner && a.name === b.name;
 
 /** Folders whose sub-folders are shown. */
 const openFolders = new Set<string>();
@@ -55,13 +62,4 @@ export function drawFolders(c: Choosing, token: boolean): void {
   say($("folders-estimate"), text);
   $("folders-warnings").replaceChildren(...leftOutWarnings(c.list, leftOut).map((w) => el("p", { class: "note" }, w)));
   $<HTMLButtonElement>("go").disabled = over;
-}
-
-/** The time limit's choices, 10 minutes chosen. */
-export function fillTimeLimits(select: HTMLSelectElement): void {
-  select.replaceChildren(...TIME_CHOICES_MS.map((ms) => {
-    const o = el("option", { value: String(ms) }, `${ms / 60_000} minutes`) as HTMLOptionElement;
-    o.selected = ms === LIMITS.timeMs;
-    return o;
-  }));
 }

@@ -84,7 +84,7 @@
       <p class="app-progress" id="folders-estimate" role="status"></p>
       <div id="folders-warnings"></div>
       <div class="app-row">
-        <label class="line-field"><span class="line-label">Time limit</span><span class="line-select"><select class="line-input" id="time-limit"></select></span></label>
+        <div class="line-field"><span class="line-label" id="time-limit-label">Time limit</span><div class="app-segmented" id="time-limit" role="radiogroup" aria-labelledby="time-limit-label"></div></div>
         <p class="app-actions"><button type="button" class="app-button app-button-primary" id="go" disabled>Start the scan</button><button type="button" class="quiet-action" id="folders-back">Back</button></p>
       </div>
       <p class="note">The time limit applies to each commit of a comparison. A scan stops when it reaches it; choose a longer one for a large repository.</p>
@@ -93,8 +93,9 @@
 
   <section class="section" id="scanning" hidden>
     <div class="card app-form"><p class="app-progress" id="progress" role="status">Starting…</p>
-      <p class="app-item-sub" id="progress-totals"></p>
-      <ol class="app-feed" id="feed" aria-label="The last files, newest at the bottom"></ol>
+      <progress class="app-bar" id="scan-bar" aria-label="Scan progress"></progress>
+      <div class="app-scan-facts"><p class="app-item-sub" id="progress-totals"></p><p class="app-countdown" id="countdown" role="timer"></p></div>
+      <ul class="app-feed" id="feed" aria-label="Folders being scanned"></ul>
       <p class="app-actions"><button type="button" class="quiet-action" id="stop">Stop</button></p></div>
   </section>
 

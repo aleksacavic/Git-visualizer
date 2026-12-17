@@ -122,12 +122,33 @@ Since D-24 the app also has the folder screen and the live feed, both from the e
 commit list's rows (`.app-item`, `.app-tick`, `.app-item-title`, `.app-item-sub`, between hairlines) with a nested
 list for the folders one level down (`.app-item .app-list`). In `.app-folders` every folder starts ticked, so a ticked
 row keeps the plain ground and an unticked one takes the quiet ground; a tick sits at the top, beside its own name,
-not centred on its open sub-folders. The estimate is the progress line, the warnings are `.note`, the time limit is a
-calm select (`.line-field`, `.line-select`) and Back is a quiet action. The feed (`.app-feed`) is a scrolling list in
+not centred on its open sub-folders. The estimate is the progress line, the warnings are `.note`, the time limit was a
+calm select (`.line-field`, `.line-select`; a switch since D-28) and Back is a quiet action. The feed (`.app-feed`) is a scrolling list in
 the code type, at most `--feed-max-height` tall (`--layout-feed` in `web.css`, so the report's stylesheet and its
 goldens don't change); each line is a state word (`.app-feed-state`, fetching, done or skipped, in the quiet colour; a
-skipped path is quiet too) and the path (`.app-feed-path`), which wraps; the list stays at its newest line unless
-scrolled up.
+skipped path is quiet too) and the path (`.app-feed-path`), which wraps. (Since D-28 the feed is grouped by folder and
+the time limit is a switch: below.)
+
+Since D-28 the Scanning screen has:
+
+- **the feed by folder** (`.app-feed`): rows between hairlines (`.app-feed-group`), each a full-width button
+  (`.app-feed-toggle`, at least `--target-min` tall, the soft focus ring, the hover layer) holding a small caret in
+  `--text-quiet` that turns down when open (`.app-feed-caret`), the folder's name in `--type-small-strong`
+  (`.app-feed-name`; quiet when left out), "done of total" in tabular figures and `--text-quiet` (`.app-feed-count`),
+  and the state: the report's badges for fetching (`.badge-info`), done (`.badge-ok`) and failed (`.badge-fail`), quiet
+  text for waiting and left out. An open row lists its files (`.app-feed-files`) in the code type, two aligned columns
+  (the state word, the path), scrolling past `--feed-max-height` so the rows below stay in view, then "and N more"
+  (`.app-feed-more`, quiet);
+- **the progress bar** (`.app-bar`, a `<progress>`): the report's TypeScript-share bar, through the website's
+  `--scan-bar-height` (`--layout-share-bar`), `--scan-bar-track` (`--data-track`), `--scan-bar-fill`
+  (`--data-series-1`) and `--scan-bar-radius` (`--radius-pill`); no value while a phase isn't counted;
+- **the countdown** (`.app-countdown`): `--type-small-strong`, tabular figures, `--text-quiet`; with under a minute left
+  it says so in words and takes the warning badge's look through `--countdown-near-background` (`--warn-quiet`) and
+  `--countdown-near-label` (`--warn`), never the colour alone;
+- **the time-limit switch** (`.app-segmented`, `.app-segment`), on the folder screen: the theme switch's look (the
+  `--segmented-*` and `--segment-inset` tokens: the quiet ground, the chosen option on `--segmented-thumb` with its
+  shadow), each option a label over an invisible radio button, the soft focus ring on the label when the radio has
+  keyboard focus. It replaces the calm select there; `.line-select` stays for the report bar's "Compare with".
 
 ## The public site (phase 6, step E)
 
@@ -188,8 +209,8 @@ buttons but will be just like text that is less prominent ... tokenize them prop
   colour, light and dark; `--web-size-1440`; one quick timing and its easing), its meaning tokens (`--focus-soft`,
   `--control-line`, `--icon-small`, `--layout-page-wide`, `--line-focus`, `--motion-quick`, since D-26
   `--control-square` and `--type-step`, and since D-24 `--layout-feed`) and its component tokens (`--field-*`,
-  `--quiet-action-*`, `--control-focus-soft`, `--page-wide-max`, `--step-number-*`, `--feed-max-height`), each exactly
-  one meaning token.
+  `--quiet-action-*`, `--control-focus-soft`, `--page-wide-max`, `--step-number-*`, `--feed-max-height`, and since D-28
+  `--scan-bar-*` and `--countdown-near-*`), each exactly one meaning token.
 - **`src/web/controls.css`**, the parts every page shares, from those tokens only:
   - **the line field** (`.line-field`, `.line-label`, `.line-box`, `.line-input`, `.line-icon`): the label above, a
     bottom line in `--field-line` (`--outline`, 3:1 on the page, a card and the quiet ground) and no box; hovered, the

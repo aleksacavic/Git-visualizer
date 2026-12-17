@@ -1,0 +1,186 @@
+// The scan's live feed, in Node (docs/architecture.md §6 "As built for D-28", D-24, D-28): one row per top folder in
+// the folder screen's order, plus one for the files at the top level, each with its files done of the total (the
+// scan's own read plan) and a state; a folder's files only when it is open, the latest FOLDER_LINES of them and "N
+// more"; the open folders kept across drawings; the progress bar's values; the countdown against the chosen limit,
+// counting only the commit being scanned (Codex BR-9), with a fake clock; and the pace of the drawings.
+import { describe, expect, it } from "vitest";
+import { Feed, FEED_EVERY_MS, FOLDER_LINES, NEAR_END_MS, type FeedView } from "../src/web/app/feed.ts";
+
+const MIN = 60_000;
+
+function make(o: { folders?: string[]; totals?: Map<string, number> | null; leftOut?: string[]; limitMs?: number } = {}) {
+  const due: { fn: () => void; at: number }[] = [];
+  let t = 0;
+  const drawn: FeedView[] = [];
+  const feed = new Feed({ schedule: (fn, ms) => due.push({ fn, at: t + ms }), now: () => t, draw: (v) => drawn.push(v), limitMs: o.limitMs ?? 10 * MIN,
+    folders: o.folders ?? [], totals: o.totals ?? null, leftOut: o.leftOut ?? [] });
+  const advance = (ms: number) => {
+    t += ms;
+    for (const d of due.splice(0)) (d.at <= t ? d.fn() : due.push(d));
+  };
+  const at = (ms: number) => (t = ms);
+  return { feed, drawn, advance, at };
+}
+
+const row = (v: FeedView, key: string) => v.groups.find((g) => g.key === key)!;
+
+describe("the live feed, grouped by folder (D-28)", () => {
+  it("has one row per top folder in the folder screen's order, then the top level's files, each with done of total and a state", () => {
+    const totals = new Map([["docs/", 0], ["src/", 3], ["supabase/", 1], ["", 2]]);
+    const { feed } = make({ folders: ["docs/", "src/", "supabase/"], totals, leftOut: ["docs/"] });
+    feed.progress(0, 1, { phase: "files", done: 0, total: 6 });
+    feed.file(0, { path: "docs/", state: "skipped" });
+    feed.file(0, { path: "src/a.ts", state: "fetching" });
+    feed.file(0, { path: "src/lib/b.ts", state: "fetching" });
+    feed.file(0, { path: "src/a.ts", state: "done" });
+    feed.file(0, { path: "package.json", state: "fetching" });
+    feed.file(0, { path: "package.json", state: "done" });
+    feed.file(0, { path: "README.md", state: "fetching" });
+    feed.file(0, { path: "README.md", state: "done" });
+    const v = feed.view();
+    expect(v.groups.map((g) => [g.key, g.name, g.done, g.total, g.state])).toEqual([
+      ["docs/", "docs/", 0, 0, "left out"],
+      ["src/", "src/", 1, 3, "fetching"],
+      ["supabase/", "supabase/", 0, 1, "waiting"],
+      ["", "Files at the top level", 2, 2, "done"],
+    ]);
+    // Collapsed by default: no file lines until a row is opened.
+    expect(v.groups.every((g) => !g.open && g.lines.length === 0 && g.more === 0)).toBe(true);
+  });
+
+  it("opens a folder to show its files with their state (nested folders as paths), and keeps it open across drawings", () => {
+    const { feed, drawn, advance } = make({ folders: ["src/", "web/"], totals: new Map([["src/", 3], ["web/", 1]]) });
+    feed.file(0, { path: "src/a.ts", state: "fetching" });
+    feed.file(0, { path: "src/lib/b.ts", state: "fetching" });
+    feed.file(0, { path: "src/a.ts", state: "done" });
+    feed.file(0, { path: "src/big.bin", state: "skipped" });
+    feed.toggle("src/");
+    advance(FEED_EVERY_MS);
+    feed.file(0, { path: "web/x.ts", state: "fetching" });
+    advance(FEED_EVERY_MS);
+    for (const v of drawn) {
+      expect(row(v, "src/").open).toBe(true);
+      expect(row(v, "src/").lines.map((l) => `${l.state} ${l.path}`)).toEqual(["fetching src/lib/b.ts", "done src/a.ts", "skipped src/big.bin"]);
+      expect(row(v, "web/").open).toBe(false);
+      expect(row(v, "web/").lines).toEqual([]);
+    }
+    feed.toggle("src/");
+    expect(row(feed.view(), "src/").open).toBe(false);
+  });
+
+  it("keeps at most FOLDER_LINES lines for an open folder, the latest, and says how many more", () => {
+    const { feed } = make({ folders: ["src/"], totals: new Map([["src/", 500]]) });
+    for (let i = 0; i < 500; i++) feed.file(0, { path: `src/f${i}.ts`, state: "fetching" });
+    for (let i = 0; i < 300; i++) feed.file(0, { path: `src/f${i}.ts`, state: "done" });
+    feed.toggle("src/");
+    const g = row(feed.view(), "src/");
+    expect(FOLDER_LINES).toBe(50);
+    expect(g.lines).toHaveLength(FOLDER_LINES);
+    expect(g.more).toBe(450);
+    expect(g.lines.at(-1)!.path).toBe("src/f299.ts"); // the newest change last
+    expect([g.done, g.total, g.state]).toEqual([300, 500, "fetching"]);
+  });
+
+  it("without a plan (a cut listing), lists the folders it sees and counts what it has seen", () => {
+    const { feed } = make({ folders: ["b/", "a/"], totals: null });
+    feed.file(0, { path: "c/x.ts", state: "fetching" });
+    feed.file(0, { path: "a/x.ts", state: "fetching" });
+    feed.file(0, { path: "a/x.ts", state: "done" });
+    expect(feed.view().groups.map((g) => [g.key, g.done, g.total, g.state])).toEqual([["b/", 0, 0, "waiting"], ["a/", 1, 1, "done"], ["c/", 0, 1, "fetching"]]);
+  });
+
+  it("marks what was unfinished as failed when the scan fails, and draws at once", () => {
+    const { feed, drawn } = make({ folders: ["src/", "web/"], totals: new Map([["src/", 2], ["web/", 1]]) });
+    feed.progress(0, 1, { phase: "files", done: 1, total: 3 });
+    feed.file(0, { path: "web/a.ts", state: "fetching" });
+    feed.file(0, { path: "web/a.ts", state: "done" });
+    feed.file(0, { path: "src/a.ts", state: "fetching" });
+    feed.fail();
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]!.groups.map((g) => g.state)).toEqual(["failed", "done"]);
+  });
+
+  it("sets text only: a hostile name is a path like any other", () => {
+    const { feed } = make({ folders: ["src/"], totals: new Map([["src/", 1]]) });
+    feed.file(0, { path: "src/<img src=x onerror=alert(1)>.ts", state: "fetching" });
+    feed.toggle("src/");
+    expect(row(feed.view(), "src/").lines[0]!.path).toBe("src/<img src=x onerror=alert(1)>.ts");
+  });
+});
+
+describe("the progress bar", () => {
+  it("is determinate while files are fetched, with the bytes, and a phase otherwise", () => {
+    const { feed } = make();
+    feed.progress(0, 1, { phase: "history", done: 0, total: 1 });
+    expect(feed.view().bar).toEqual({ kind: "phase", text: "Checking the history" });
+    feed.progress(0, 1, { phase: "files", done: 812, total: 2804, bytes: 13 * 1048576, totalBytes: 38 * 1048576 });
+    expect(feed.view().bar).toEqual({ kind: "files", done: 812, total: 2804, text: "812 of 2,804 files · 13.0 MB of 38.0 MB" });
+    feed.progress(0, 1, { phase: "analysis", done: 0, total: 1 });
+    expect(feed.view().bar).toEqual({ kind: "phase", text: "Analysing" });
+  });
+
+  it("names the commit and the files shared with the first in a comparison", () => {
+    const { feed } = make();
+    feed.progress(1, 2, { phase: "files", done: 1, total: 2804, bytes: 1048576, totalBytes: 3 * 1048576, shared: 12 });
+    const v = feed.view();
+    expect(v.phase).toBe("Commit 2 of 2. Fetching files");
+    expect(v.bar).toEqual({ kind: "files", done: 1, total: 2804, text: "1 of 2,804 files (12 shared with the first commit) · 1.0 MB of 3.0 MB" });
+  });
+});
+
+describe("the countdown", () => {
+  it("counts down from the chosen limit as m:ss, and says when under a minute is left", () => {
+    const { feed, at } = make({ limitMs: 5 * MIN });
+    expect(feed.view().countdown).toEqual({ left: "5:00", limit: "5:00", near: false, side: 0, sides: 1 });
+    feed.progress(0, 1, { phase: "repository", done: 0, total: 1 });
+    at(62_400);
+    expect(feed.view().countdown).toMatchObject({ left: "3:58", near: false });
+    at(5 * MIN - NEAR_END_MS + 1);
+    expect(feed.view().countdown).toMatchObject({ left: "1:00", near: true });
+    at(10 * MIN);
+    expect(feed.view().countdown).toMatchObject({ left: "0:00", near: true });
+  });
+
+  it("counts each commit of a comparison on its own clock, including its opening, and not the other's (Codex BR-9)", () => {
+    const { feed, at } = make({ limitMs: 10 * MIN });
+    // Both commits are opened first: 20 seconds each.
+    feed.progress(0, 2, { phase: "repository", done: 0, total: 1 });
+    at(10_000);
+    feed.progress(0, 2, { phase: "tree", done: 0, total: 1 });
+    at(20_000);
+    feed.progress(1, 2, { phase: "repository", done: 0, total: 1 });
+    at(40_000);
+    expect(feed.view().countdown).toMatchObject({ side: 1, sides: 2, left: "9:40" });
+    // Then the first is scanned for 8 minutes; the second's clock is paused meanwhile.
+    feed.progress(0, 2, { phase: "history", done: 0, total: 1 });
+    at(40_000 + 8 * MIN);
+    expect(feed.view().countdown).toMatchObject({ side: 0, left: "1:40", near: false });
+    // Then the second, for 4 minutes: 20 seconds + 4 minutes of its own 10.
+    feed.progress(1, 2, { phase: "history", done: 0, total: 1 });
+    at(40_000 + 12 * MIN);
+    expect(feed.view().countdown).toMatchObject({ side: 1, left: "5:40", near: false });
+  });
+
+  it("stops counting when the scan fails", () => {
+    const { feed, at } = make({ limitMs: 10 * MIN });
+    feed.progress(0, 1, { phase: "files", done: 0, total: 1 });
+    at(30_000);
+    feed.fail();
+    at(90_000);
+    expect(feed.view().countdown.left).toBe("9:30");
+  });
+});
+
+describe("the pace", () => {
+  it("draws at most once per FEED_EVERY_MS however many events arrive", () => {
+    const { feed, drawn, advance } = make({ folders: ["src/"] });
+    for (let i = 0; i < 1000; i++) feed.file(0, { path: `src/f${i}`, state: "fetching" });
+    expect(drawn).toHaveLength(0);
+    advance(FEED_EVERY_MS);
+    expect(drawn).toHaveLength(1);
+    for (let i = 0; i < 1000; i++) feed.progress(0, 1, { phase: "files", done: i, total: 1000 });
+    advance(FEED_EVERY_MS);
+    expect(drawn).toHaveLength(2);
+    expect(drawn[1]!.bar).toMatchObject({ kind: "files", done: 999, total: 1000 });
+  });
+});

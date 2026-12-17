@@ -10,6 +10,9 @@ import { encodeText } from "../../../core/text.ts";
 import type { Client } from "./client.ts";
 import { GitHubError, limitError, NAMES_MESSAGE } from "./errors.ts";
 
+/** A tree over the entry limit: the scan refuses it, and so does the folder screen before building its list. */
+export const tooManyEntries = (max: number) => limitError("tree-entries", `This repository's tree has more than ${max} entries.`);
+
 /** One entry of the tree, as `git ls-tree -r` lists it: blobs (files, symlinks) and gitlinks (submodules). */
 export type TreeEntry = { path: string; mode: string; type: "blob" | "commit"; oid: string; size: number | null };
 
@@ -53,7 +56,7 @@ export async function readTree(client: Client, base: string, rootOid: string): P
       if (full.split("/").length > limits.treeDepth) throw limitError("tree-depth", `This repository's folders are nested more than ${limits.treeDepth} deep.`);
       if (seen.has(full)) throw names(); // the same name twice
       seen.add(full);
-      if (seen.size > limits.treeEntries) throw limitError("tree-entries", `This repository's tree has more than ${limits.treeEntries} entries.`);
+      if (seen.size > limits.treeEntries) throw tooManyEntries(limits.treeEntries);
       const cut = full.lastIndexOf("/");
       const node: Node = { name: full.slice(cut + 1), mode: mode.replace(/^0+/, ""), type, oid: sha, size: type === "blob" ? (size as number) : null };
       parsed.push({ full, parent: cut === -1 ? "" : full.slice(0, cut), node });

@@ -1,6 +1,8 @@
 // The saved scans on the app page (docs/architecture.md §6): the list (open, download, delete, tick two to compare),
 // and the question asked when a 51st scan would be saved: which one to delete, or not to save the new one. Nothing is
 // deleted without the visitor's say. Names and dates are set as text only.
+import { snapshotFileName, snapshotText } from "../snapshot-file.ts";
+import type { Shown } from "./report.ts";
 import type { SavedMeta } from "./saved.ts";
 import { $, button, el, short, show, when } from "./dom.ts";
 
@@ -63,4 +65,12 @@ export function askWhichToDelete(list: SavedMeta[]): Promise<number | null> {
     show(box, true);
     box.scrollIntoView({ block: "start" });
   });
+}
+
+/** Downloads a scan's snapshot as a file named from plain characters only. */
+export function downloadSnapshot(s: Shown): void {
+  const url = URL.createObjectURL(new Blob([snapshotText(s.snapshot)], { type: "application/json" }));
+  const a = el("a", { href: url, download: snapshotFileName(s.snapshot.source.repoName, s.commitSha) });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
