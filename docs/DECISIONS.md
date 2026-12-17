@@ -498,3 +498,29 @@ the session chat:
 
 Consequence: the report's and the viewer's top bar is the window's width less the gutter, the mark at the map's left
 edge; the footer and the reading sections keep their width.
+
+## D-32 · A leaner analysis: each syntax tree is dropped once its facts are taken (2026-12-17)
+
+S0 found that the analysis doesn't fit in a Worker's memory (`docs/DISCUSSION.md`, "Server scan mode doesn't fit in a
+Worker's memory"; `docs/architecture.md` §24.4.1). A prototype of option (c) kept, of each parsed file, only the facts
+the later steps need, with the same snapshots byte for byte. Asked "Make the leaner analysis a proper change and keep
+server mode on track?", the owner, in the session chat:
+
+> "Yeah, I would like to implement that then, but tell me, how do you strip? What do you strip down?"
+
+The answer given: nothing is stripped from the result. Only working memory is freed: each file's syntax tree is dropped
+once its facts are taken, and copies of names are kept so the file's text can be freed. The snapshot stays byte for
+byte the same.
+
+Consequence (`docs/architecture.md` §4 "As built for D-32", §24.4.1 "D-32"):
+- Each code file is parsed, its facts taken (imports, its context marker, whether the Supabase pass can find anything
+  in it), and its tree dropped. The Supabase pass parses again, one file at a time, only the files that create a
+  client, call `.from`, `.rpc` or `.functions.invoke`, or hold a key constant a client reads.
+- Every name read from a tree and kept (import specifiers, table, bucket, RPC, function and environment-variable names)
+  is copied, so it doesn't keep the file's text alive.
+- A second parse that fails, or finds errors the first didn't, reports the file as unparsed, as a failed first parse
+  does: never a crash, never a silent gap.
+- One list (`SUPABASE_CALLS`) says which calls the Supabase pass reads; the check that picks the files to parse again
+  uses the same list.
+- `npm run check:memory` (not part of `npm test`) analyses the owner-like synthetic case within a 96 MB heap.
+- It answers option (c) of the open question. The server mode stays on track; its caps are measured again at S5b.

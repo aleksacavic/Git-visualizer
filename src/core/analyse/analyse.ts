@@ -13,7 +13,7 @@ import { buildGraph, findCycles } from "./graph.ts";
 import { Resolver, type WorkspacePackage } from "./imports.ts";
 import { collectLimitations } from "./limitations.ts";
 import { packageFacts } from "./packages.ts";
-import { parseCodeFiles } from "./parse.ts";
+import { parseCodeFiles, parseTree } from "./parse.ts";
 import { projectFileFacts } from "./project-files.ts";
 import { byId, cycleFindings, DEFAULT_LARGE_FILE_LINES, largeFileFindings } from "./rules.ts";
 import { findWorkspaces } from "./workspaces.ts";
@@ -83,7 +83,16 @@ export function analyse(gathered: Gathered, source: SourceInputs): Snapshot {
   const status = new Map(inventory.map((f) => [f.path, f.status]));
   const workspaces = findWorkspaces([...inventory, ...above]);
   const pkg = packageFacts(workspaces, contentOf, (p) => status.get(p), (w) => w.manifest !== null && status.has(w.manifest));
-  const parsed = parseCodeFiles(inventory, contentOf);
+  // Workspace packages of this repository that use Supabase (`@acme/db`): importing one is using Supabase. Known
+  // before parsing, since each file's Supabase facts are taken while its tree is in memory (parse.ts).
+  const supabasePackages = new Set<string>();
+  for (const [dir, manifest] of pkg.manifests) {
+    const name = manifest["name"];
+    if (typeof name === "string" && name && [...(pkg.declaredByWorkspace.get(dir) ?? [])].some((n) => n.startsWith("@supabase/"))) supabasePackages.add(name);
+  }
+  const isSupabaseWorkspacePackage = (spec: string) => [...supabasePackages].some((n) => spec === n || spec.startsWith(n + "/"));
+  const factOptions = { isSupabaseWorkspacePackage };
+  const parsed = parseCodeFiles(inventory, contentOf, factOptions);
   // The repository's own workspace packages (`@acme/ui`): importing one by name is importing its files. A name two
   // folders share is left to the package manager: UnderGit resolves neither.
   const workspacePackages = new Map<string, WorkspacePackage | null>();
@@ -117,7 +126,7 @@ export function analyse(gathered: Gathered, source: SourceInputs): Snapshot {
     }
     if (reached.size === 0) break;
     for (const path of reached) byPath.get(path)!.category = "source";
-    for (const [path, p] of parseCodeFiles(inventory.filter((f) => reached.has(f.path)), contentOf)) parsed.set(path, p);
+    for (const [path, p] of parseCodeFiles(inventory.filter((f) => reached.has(f.path)), contentOf, factOptions)) parsed.set(path, p);
     graph = buildGraph(parsed, resolver);
   }
   const via: Via = new Map();
@@ -132,24 +141,28 @@ export function analyse(gathered: Gathered, source: SourceInputs): Snapshot {
 
   // Supabase (phase 3). Contexts are final by now. The migrations decide RLS for the whole database, so a scoped scan
   // reads them wherever they are in the repository, as it does the configs above its scope.
-  // Workspace packages of this repository that use Supabase (`@acme/db`): importing one is using Supabase.
-  const supabasePackages = new Set<string>();
-  for (const [dir, manifest] of pkg.manifests) {
-    const name = manifest["name"];
-    if (typeof name === "string" && name && [...(pkg.declaredByWorkspace.get(dir) ?? [])].some((n) => n.startsWith("@supabase/"))) supabasePackages.add(name);
-  }
   const declared = (path: string) =>
     workspaces.some((w) => (w.dir === "." || path.startsWith(w.dir + "/")) && [...(pkg.declaredByWorkspace.get(w.dir) ?? [])].some((n) => n.startsWith("@supabase/")));
+  const inventoryByPath = new Map(inventory.map((f) => [f.path, f]));
   const code = analyseSupabase({
     inventory,
     parsed,
+    // A second parse that fails or finds errors (it didn't the first time) gives null: the file is reported unparsed
+    // below, never read from a guess (D-32).
+    load: (path) => {
+      const f = inventoryByPath.get(path);
+      const content = f ? contentOf(path) : null;
+      const t = f && content ? parseTree(f, content) : null;
+      return t && !t.unparsed ? t.sf : null;
+    },
     resolveLocal: (from, spec) => {
       const r = resolver.resolve(from, spec);
       return r.kind === "local" ? r.path : null;
     },
     declaresSupabase: declared,
-    isSupabaseWorkspacePackage: (spec) => [...supabasePackages].some((n) => spec === n || spec.startsWith(n + "/")),
+    isSupabaseWorkspacePackage,
   });
+  parsed.clear(); // every file's facts are used by now: free them before the snapshot is built and validated
   // A migration that was skipped (too large, a symlink, missing from a partial clone, excluded) was not read: the
   // tables it may change are unknown. Only a filtered one (LFS…) is read, as its pointer, and recognised as such.
   // A file in a left-out folder (in the scope or outside it) is unread in the same way (Codex SR-2).
@@ -162,7 +175,7 @@ export function analyse(gathered: Gathered, source: SourceInputs): Snapshot {
       return { path, text: buf ? decodeText(buf) : null };
     });
   const sb = supabaseResult({ inventory, code, migrations, imports: graph.relationships, via, outsidePaths: new Set([...gathered.outside.paths, ...withheld]) });
-  for (const path of sb.unparsed) {
+  for (const path of [...sb.unparsed, ...code.reparseFailed]) {
     const f = inventory.find((x) => x.path === path);
     if (!f) continue; // outside the scope: not reported; the tables it may change say so in their unknowns
     unparsed.add(path);
@@ -177,6 +190,8 @@ export function analyse(gathered: Gathered, source: SourceInputs): Snapshot {
     ...largeFileFindings(inventory, config.largeFileLines),
     ...sb.findings,
   ];
+  graph.runtime.clear(); // the edges' last use: their memory goes before the snapshot is validated (a copy)
+  graph.eager.clear();
   const leftOut = source.leftOut ?? [];
   const limitations = collectLimitations(limits, leftOut);
 

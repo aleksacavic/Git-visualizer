@@ -14,6 +14,7 @@
     "undergit": "node src/cli.ts",
     "test": "vitest run",
     "golden:update": "node test/golden/record.ts",
+    "check:memory": "node test/memory/check.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/web/tsconfig.json",
     "build": "node src/web/build/build.ts"
   },

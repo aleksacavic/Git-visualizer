@@ -42,6 +42,16 @@ folder on `NODE_PATH`). Without Chromium those suites **fail**, saying why. To r
 without a browser, set `UNDERGIT_SKIP_BROWSER=1`: the browser suites are then skipped, each printing a warning line
 that names it, and the run proves nothing about them.
 
+The memory bound is checked apart from `npm test` (it takes about half a minute):
+
+```bash
+npm run check:memory
+```
+
+It analyses a synthetic repository shaped like the owner's (2,800 files, 40 MB) in a Node process limited to a 96 MB
+heap, with and without Supabase calls in every file, and fails if either run doesn't complete (D-32). Run it after any
+change to the analysis.
+
 ## Licence
 
 UnderGit is free software under the GNU Affero General Public License, version 3 only (`LICENSE`). The website's
