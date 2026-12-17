@@ -472,3 +472,21 @@ to usage alerts, the owner, in the session chat:
 
 Consequence: the limit stays. Server mode's CPU budget (§24.4) stays well below it, so that UnderGit's own use doesn't
 reach it.
+
+## D-31 · The map uses the whole screen (2026-12-17)
+
+The owner, in the session chat:
+
+> "One thing I've noticed is that you shrunk the entire app like in a central panel. Which I guess maybe it's what modern app do, I don't know. But we have this canvas that draws or whatever you use, that draws the model, like connectors and whatever. Uh, the bigger the space, the better. And now it's just like kind of part of the screen in the middle. And it's not giving enough breathing space. So I want to maximize this based on the screen that's there."
+
+Consequence (`docs/architecture.md` §7 "The map on the whole screen", `design-system/README.md`):
+- The viewer's Map tab takes the window's width, less a small gutter, at every size: its tools, legend, canvas, side
+  panel and layer views. The rest of the page (other tabs, the top bar, the footer) keeps its reading width.
+- The map's canvas fills the screen's height under the top bar and the map's own controls (at least 480 px), and is
+  fitted again after a resize if it was fitted. Opening a box makes room inside the canvas instead of making the page
+  taller.
+- The side panel stays beside the map (D-29) at its fixed width; the map takes the rest. On a phone it stays under
+  the map.
+- The command line's `report.html` shares the width: its static map takes the window's width and is never taller than
+  the screen. Its goldens changed in their stylesheet and CSP style hash only (D-22's "unchanged" no longer holds for
+  the report's CSS).

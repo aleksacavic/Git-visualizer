@@ -110,6 +110,7 @@ export class View {
     this.tab = tab;
     for (const p of root().querySelectorAll<HTMLElement>("[data-panel]")) p.hidden = p.dataset.panel !== tab;
     for (const b of root().querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === tab));
+    if (tab === "map") this.map?.resized(); // its canvas had no size while hidden: fitted to it now (D-31)
     history.replaceState(null, "", `#${tab}`);
     if (tell) this.send({ kind: "tab", tab });
   }

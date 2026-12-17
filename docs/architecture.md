@@ -919,7 +919,7 @@ direction-control characters) move to `src/core/report`. They are used by both t
     frame, which has no `allow="fullscreen"` (unchanged), the browser refuses and the card fills the frame's window
     instead, which is the app's whole report area. Escape leaves; the wheel zooms there.
   - **Pan, zoom, Fit**: drag pans; the buttons, the + and - keys, and Ctrl or ⌘ with the wheel (a trackpad's pinch)
-    zoom; outside full screen the plain wheel scrolls the page, since an opened map can be taller than the window;
+    zoom; outside full screen the plain wheel scrolls the page, so the page can still be scrolled past the canvas;
     "Fit" (and 0) shows the whole map.
   - **Search on the Map tab** shows the file, table or edge function on the map (its tier unfolded, its folder
     opened, isolation cleared) and marks it; on any other tab it opens the thing's page as before.
@@ -965,6 +965,26 @@ direction-control characters) move to `src/core/report`. They are used by both t
     new fact or relationship kind, so a `schemaVersion` bump (AGENTS.md P1) that changes every recorded snapshot and
     golden and the comparison of older snapshots, in a reader already near the size limit: not a contained change. The
     database's layer view lists them as "Not read yet" and draws no line between its parts.
+- **The map on the whole screen, as built (D-31, 2026-12-17: "the bigger the space, the better").** In the viewer:
+  - **Width:** the Map tab leaves the report's reading width (`--page-max-width`, 1180 px, less the gutters) for the
+    window's, less the gutter on each side, at every window size: its heading, tools, legend, canvas, side panel and
+    layer views. Every other tab, the top bar and the footer keep the reading width, centred; the map's lead keeps its
+    reading line (`--reading-width`).
+  - **Height:** the map's card (`.map-fill`, set by `map-choose.ts`) runs from under the top bar to the window's foot,
+    `max(--map-fill-min, 100dvh − --top-bar-height − --gutter)`, and the canvas takes what the tools, the hint and the
+    legend leave (a flex column). Opening a box no longer makes the map taller: the map makes room inside the canvas,
+    as in full screen (the box clicked stays put at the same zoom; it zooms out only if what opened doesn't fit). A
+    `ResizeObserver` on the canvas fits the map again after any change of its size (the window, the side panel, full
+    screen, the tab shown) if it was fitted; otherwise the zoom is kept and only the view's shape follows.
+  - **The side panel** stays beside the map at `--cell-note-width` (360 px), as tall as the canvas, scrolling inside;
+    the map takes the rest and is fitted to it. **Layer views** fill the same stage, scrolling inside.
+  - **A phone (760 px and below):** the card grows with its content, the panel under the map; the canvas (or a layer
+    view) is `max(--map-fill-min, 100dvh − 3 × --top-bar-height)` tall, since the viewer's bar wraps to about three
+    rows there.
+  - **The command line's `report.html`** shares the width (`report.css`: everything in `.main` at the reading width
+    but `#map`): its static map takes the window's width and is never taller than the screen under the top bar
+    (`max-height`; the drawing keeps its shape, centred). The goldens were re-recorded on purpose; a script checked that
+    only each page's `<style>` block and its CSP style hash changed, and that the hash matches the new block.
 - **Inside the app (step E):** once the app hands its theme over (its first `theme` message), the viewer marks its page
   `data-embedded` and hides its own logo and theme switch, which the app's bar already shows; its tabs and search stay.
   The sample page (`/sample/`, step E) hands its theme over the same way.

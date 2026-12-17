@@ -107,6 +107,15 @@
 .map-kind:disabled .swatch { background: var(--map-node-border); }
 .map-tool.map-kind-all:disabled { color: var(--text-quiet); cursor: default; box-shadow: none; }
 
+/* D-31: the map takes the whole screen. Its tab leaves the reading width for the window's, less the gutter; its card
+ * runs from under the top bar to the window's foot, and the canvas (or a layer view) takes what the tools leave. */
+#viewer .main > [data-panel="map"] { max-width: none; }
+.map-fill { display: flex; flex-direction: column; height: max(var(--map-fill-min), calc(var(--map-screen-height) - var(--top-bar-height) - var(--gutter))); }
+.map-fill .map-stage { flex: 1; min-height: 0; align-items: stretch; }
+.map-fill .map-live { height: 100%; max-height: none; }
+.map-fill .map-panel, .map-fill .map-layer-scroll { max-height: none; }
+.map-fill .map-layer { overflow: auto; }
+
 /* The map and its side panel, side by side: the map stays on screen */
 .map-stage { display: flex; gap: var(--space-4); align-items: flex-start; }
 .map-stage > .map-scroll, .map-layer { flex: 1; min-width: 0; }
@@ -144,7 +153,7 @@
 .map-layer-title { margin: 0; font: var(--type-heading); letter-spacing: var(--track-heading); }
 .map-layer-open { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); font: var(--type-small); }
 .map-layer-scroll { overflow: auto; max-height: var(--layout-map-min); }
-.map-layer-svg { width: auto; min-width: 0; max-width: none; }
+.map-layer-svg { width: auto; min-width: 0; max-width: none; max-height: none; }
 .map-chips, .map-db-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .map-db-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--column-min), 1fr)); }
 .map-db-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); width: 100%; height: 100%; text-align: left; font: var(--type-small); color: var(--text); background: var(--panel-background); border: var(--chip-border); border-radius: var(--panel-radius); padding: var(--space-3); cursor: pointer; overflow-wrap: anywhere; }
@@ -155,12 +164,9 @@
 
 /* Full screen: the map card takes the whole window (the Fullscreen API's, or the frame's), the map fills what is left */
 .map-full-open { overflow: hidden; }
-.map-card.map-full { position: fixed; inset: 0; z-index: var(--z-top-bar); display: flex; flex-direction: column; border-radius: 0; background: var(--page-background); }
+.map-card.map-full { position: fixed; inset: 0; z-index: var(--z-top-bar); height: auto; border-radius: 0; background: var(--page-background); }
 .map-full .map-scroll { flex: 1; min-height: 0; overflow: hidden; border-radius: var(--panel-radius); background: var(--panel-background); box-shadow: var(--panel-shadow); }
 .map-full .map-svg { height: 100%; min-width: 0; }
-.map-full .map-stage { flex: 1; min-height: 0; align-items: stretch; }
-.map-full .map-panel, .map-full .map-layer-scroll { max-height: none; }
-.map-full .map-layer { overflow: auto; }
 
 @media (max-width: 1100px) {
   .viewer-bar .top-title { margin-right: 0; }
@@ -172,6 +178,10 @@
   .search-input { width: 100%; }
   .map-stage { flex-direction: column; align-items: stretch; }
   .map-panel { width: auto; max-height: none; }
+  /* The card grows with the panel under the map; the canvas keeps the screen less the viewer's bar, which wraps here */
+  .map-fill { height: auto; }
+  .map-fill .map-stage > .map-scroll, .map-fill .map-layer { flex: none; height: max(var(--map-fill-min), calc(var(--map-screen-height) - 3 * var(--top-bar-height))); }
+  .map-full .map-stage > .map-scroll, .map-full .map-layer { flex: 1; height: auto; }
 }
 
 @media print {

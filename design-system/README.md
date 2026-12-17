@@ -8,7 +8,7 @@ plain-CSS build of **Agorium's** design system (theme Courtyard, palette Brand B
 
 | Layer | File | Holds | Read by |
 |---|---|---|---|
-| Primitives | `primitives.css` | Raw values only, and every raw value (D-9): the Brand Board palette roles the report uses (`--bb-*`, light; dark under `data-scheme="dark"`), the one accent (`--swatch-steel`), chart hues (`--viz-1…3`), sizes (`--size-*`, named by their px value), line heights (`--leading-*`), weights (`--weight-*`), letter spacing (`--em-*`), the font stacks (`--family-*`) and the four fonts | `meaning.css` only |
+| Primitives | `primitives.css` | Raw values only, and every raw value (D-9): the Brand Board palette roles the report uses (`--bb-*`, light; dark under `data-scheme="dark"`), the one accent (`--swatch-steel`), chart hues (`--viz-1…3`), sizes (`--size-*`, named by their px value; one, `--size-100dvh`, is the window's height), line heights (`--leading-*`), weights (`--weight-*`), letter spacing (`--em-*`), the font stacks (`--family-*`) and the four fonts | `meaning.css` only |
 | Meaning | `meaning.css` | What a value is for, only as `var()` of a primitive: colour roles (`--page`, `--text`, `--accent-text`, `--focus-ring`, `--success`…), type (`--type-*`, `--font-*`), space, radius, line widths, controls, elevation, layout sizes (`--layout-*`), layers | `component.css` only |
 | Component | `component.css` | What each part of the report uses (`--page-*`, `--panel-*`, `--tile-*`, `--segmented-*`, `--status-*`, `--flag-*`, `--finding-*`, `--chip-*`, `--table-*`, `--banner-*`, `--chart-*`, `--map-*`…), each defined by one meaning token | `src/report/report.css` |
 
@@ -78,8 +78,8 @@ in the same layers (marked `[gv]` in `meaning.css`):
 The viewer (`src/web/viewer/viewer.css`, docs/architecture.md §7) draws its own parts (tabs, search, the large-file
 slider, folding sections, the map's tools and highlight, a page per thing, "Copy as a prompt", the line naming the
 source and the notices) on top of `src/report/report.css`, under the same rules: tokens only, no primitive, every token
-it reads defined, layout changes at 760 and 1100 only (`test/ui-tokens.test.ts`). It adds no token: it reads meaning and
-component tokens that already exist. Its build inlines the same three layers, `report.css` and `viewer.css`, with the
+it reads defined, layout changes at 760 and 1100 only (`test/ui-tokens.test.ts`). It adds no token of its own: it reads
+meaning and component tokens the report uses too (D-31's two map tokens, below, included). Its build inlines the same three layers, `report.css` and `viewer.css`, with the
 fonts as `data:` URLs.
 
 The map's parts in the viewer (2026-12-17), all from existing tokens:
@@ -122,6 +122,25 @@ The architecture map (D-29, 2026-12-17), again from existing tokens only:
   title; a code tier's folders are the map's own boxes and lines (`.map-node`, `.map-edge-imports`, counts from 2); the
   database's tables, functions and buckets are `.map-db-item` buttons in a grid of `--column-min` columns, on
   `--panel-background` with the chip's border, their RLS as the report's badge, their findings in `--flag-warn-label`.
+
+The map on the whole screen (D-31, 2026-12-17). Two tokens were added to the three layers, read by `report.css` and
+the viewer alike, so the command line's report inlines them too (its goldens changed in their stylesheet and CSP
+style hash only):
+
+- **`--map-screen-height`** (`--layout-screen`, the primitive `--size-100dvh`): the window's height as the browser
+  shows it now;
+- **`--map-fill-min`** (`--layout-map-fill-min`, `--size-480`): the map at least, however short the window.
+
+With them, and the existing `--top-bar-height`, `--gutter` and `--cell-note-width`:
+
+- **the page**: everything in `.main` keeps the reading width (`--page-max-width` less two gutters), centred, except
+  the map: `#map` in the report, the Map tab in the viewer, which take the window's width less the gutter;
+- **the report's static map** is never taller than the screen under the top bar (`max-height`, at least
+  `--map-fill-min`), the drawing centred in its box;
+- **the viewer's map card** (`.map-fill`) is a column `max(--map-fill-min, --map-screen-height − --top-bar-height −
+  --gutter)` tall, the stage (canvas, layer view, side panel) taking what the tools and legend leave; the side panel
+  stays `--cell-note-width` wide beside the canvas and as tall; at 760 and below the card grows with its content and
+  the canvas is `max(--map-fill-min, --map-screen-height − 3 × --top-bar-height)` tall, the panel under it.
 
 ## The website's app (phase 6, step D)
 

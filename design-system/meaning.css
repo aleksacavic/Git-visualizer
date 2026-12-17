@@ -77,6 +77,8 @@
   --layout-map-gap-y: var(--size-22);      /* the gap between two boxes, a corridor for arrows that skip a tier */
   --layout-map-head: var(--size-58);       /* the tier names above the boxes */
   --layout-map-line: var(--size-18);       /* one line of the map's text: a tier name, a box's label, a count */
+  --layout-screen: var(--size-100dvh);     /* the window's height (D-31): the map fills it under the top bar */
+  --layout-map-fill-min: var(--size-480);  /* the map at least, however short the window (D-31) */
 
   /* Shape */
   --radius-control: var(--size-12); --radius-control-small: var(--size-10); --radius-card: var(--size-20); --radius-pill: var(--size-999);

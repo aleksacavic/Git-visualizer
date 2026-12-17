@@ -39,6 +39,7 @@ export class Choices {
     this.live = live;
     this.panel = new SidePanel({ pick: (p) => this.pick(p), closed: () => this.unchoose() }, g.line);
     this.layers = new LayerView(s, g, { back: () => this.back(), panel: (c, back) => this.open(c, back) });
+    card.classList.add("map-fill"); // D-31: the map takes the whole screen (viewer.css)
     const stage = h("div", { class: "map-stage" });
     scroll.replaceWith(stage);
     stage.append(scroll, this.layers.el, this.panel.el);

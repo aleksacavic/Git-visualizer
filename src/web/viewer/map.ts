@@ -44,7 +44,6 @@ function listenOnce(): void {
     }
   });
   document.addEventListener("fullscreenchange", () => current?.fullscreenChanged());
-  window.addEventListener("resize", () => current?.resized());
 }
 
 export class LiveMap {
@@ -99,6 +98,7 @@ export class LiveMap {
     this.choices = new Choices(card, scroll, host.s, host.g, { drawn: () => this.drawn(), state: () => this.state,
       change: (n, a, r) => this.change(n, a, r), reveal: (w, k) => this.reveal(w, k), resized: () => this.resized(), light: () => this.light(null) });
     this.wireEvents();
+    new ResizeObserver(() => this.resized()).observe(scroll); // the window, the side panel, full screen, the tab shown
     this.draw();
     this.fit();
   }
@@ -158,11 +158,7 @@ export class LiveMap {
     this.host.saved(next);
     this.draw();
     if (refit || (this.fitted && !anchor)) this.fit();
-    else if (this.fitted && !this.full) {
-      this.fit();
-      const now = anchor ? nodeEl(this.drawn(), anchor)?.querySelector("rect")?.getBoundingClientRect() : undefined;
-      if (box && now) window.scrollBy(0, now.top - box.top);
-    } else this.keep(anchor, box, scale);
+    else this.keep(anchor, box, scale); // the canvas has the screen's height (D-31): the map makes room inside it
     this.stop();
     this.stop = animate(this.drawn(), before);
     if (anchor && focused) nodeEl(this.drawn(), anchor)?.focus({ preventScroll: true });
@@ -328,7 +324,7 @@ export class LiveMap {
     return { x: this.vb.x + ((clientX - r.left) * this.vb.w) / r.width, y: this.vb.y + ((clientY - r.top) * this.vb.h) / r.height };
   }
 
-  /** The whole map in view, at the shape of the space it has (the page's width, or the full screen). */
+  /** The whole map in view, at the shape of its canvas (the screen under the top bar, or the full screen). */
   fit(): void {
     if (!this.svg) return;
     const r = this.svg.getBoundingClientRect(), h = this.home;

@@ -71,6 +71,8 @@
   --chart-label: var(--text-quiet);
   --chart-label-strong: var(--text);
   --map-min-width: var(--layout-map-min);
+  --map-screen-height: var(--layout-screen);
+  --map-fill-min: var(--layout-map-fill-min);
   --map-node-background: var(--page);
   --map-node-data-background: var(--quiet);
   --map-node-border: var(--hairline);

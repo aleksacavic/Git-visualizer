@@ -29,8 +29,9 @@ a { color: var(--link); text-underline-offset: var(--space-0-5); }
 .segmented button:hover { box-shadow: var(--state-layer-hover); }
 .segmented button[aria-pressed="true"] { background: var(--segmented-thumb); color: var(--segmented-label-selected); box-shadow: var(--segmented-thumb-shadow); }
 
-/* Page */
-.main { max-width: var(--page-max-width); margin: 0 auto; padding: 0 var(--gutter) var(--space-12); }
+/* Page: everything at the reading width, centred, but the map, which takes the window's width less the gutter (D-31) */
+.main { padding: 0 var(--gutter) var(--space-12); }
+.main > :not(#map) { max-width: calc(var(--page-max-width) - 2 * var(--gutter)); margin-inline: auto; }
 .hero { padding: var(--space-12) 0 var(--space-8); }
 .eyebrow { margin: 0 0 var(--space-2); font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--accent-text); }
 .hero h1 { margin: 0; font: var(--type-display); letter-spacing: var(--track-display); overflow-wrap: anywhere; }
@@ -123,7 +124,9 @@ table.data { width: 100%; border-collapse: collapse; font: var(--type-cell); }
 .swatch-data { background: var(--map-edge-data); }
 .swatch-invokes { background: var(--map-edge-invokes); }
 .map-scroll { overflow-x: auto; }
-.map-svg { display: block; width: 100%; height: auto; min-width: var(--map-min-width); }
+/* As wide as the window lets it be, and never taller than the screen under the top bar (D-31): the drawing keeps its
+ * shape, centred in what it is given */
+.map-svg { display: block; width: 100%; height: auto; min-width: var(--map-min-width); max-height: max(var(--map-fill-min), calc(var(--map-screen-height) - var(--top-bar-height) - 2 * var(--space-12))); }
 .map-tier { font: var(--type-small-strong); fill: var(--chart-label-strong); }
 .map-tier-note { font: var(--type-chart-tick); fill: var(--chart-label); }
 .map-node rect { fill: var(--map-node-background); stroke: var(--map-node-border); stroke-width: var(--line-width); }
