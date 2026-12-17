@@ -373,3 +373,16 @@ Consequence (`branding/README.md` "Swapped in", `design-system/README.md` "The m
   its 4.5:1. The monogram's tokens are removed.
 - The goldens are re-recorded: each report and comparison changes only in its top bar, its favicon line and its
   stylesheet (and so the CSP's style hash).
+
+## D-27 · Server scans: one admitted at a time, rare leftover overlap accepted (2026-12-17)
+
+Codex review 5 (SR-4) found that "one server scan at a time per person" can promise one admitted scan per person, but
+not that an old scan's leftover work never overlaps a newer one (after Stop or a broken connection, the platform may
+let the old one finish a GitHub request or its analysis; it then sends nothing more, and both were paid for in the
+budget). Asked whether to accept that, the owner, in the session chat:
+
+> "Accept rare overlap"
+
+Consequence (`docs/architecture.md` §24.2, §24.12): the design keeps the one-live-admission guarantee and the lock
+held until it runs out after an unclear end (up to about 6 minutes, browser mode available meanwhile). No strict
+guarantee is built.

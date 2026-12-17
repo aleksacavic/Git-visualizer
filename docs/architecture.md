@@ -1560,7 +1560,7 @@ address and the Access application stay the same.
 
 Status: **approved by Codex (review 5, round 6: verdict=APPROVE on `aa4f534`), not built.** Codex review 5, rounds 1
 to 6 (`docs/reviews/codex-5/review-1.md` to `review-6.md`: SR-1 to SR-27) are answered here and in `answers-1.md` to
-`answers-6.md` beside them. SR-4's weaker one-scan-at-a-time guarantee still waits for the owner's confirmation. Nothing above changes until each step of §24.11 lands; §24.13 lists what each
+`answers-6.md` beside them. SR-4's weaker one-scan-at-a-time guarantee is confirmed by the owner (D-27). Nothing above changes until each step of §24.11 lands; §24.13 lists what each
 built step must then update. The owner's answers to round 1's open questions are D-25.
 
 **Why.** The owner (2026-12-17): "So now can you work on this splitting the code in this server side versus the other
@@ -1825,7 +1825,7 @@ no other way out: no bindings, no secrets (§24.5).
 - **The scanner ends its request right after its terminal line.** Nothing runs after it. That is what lets the
   middleware treat a clean end of the stream as proof that the scan has stopped (§24.4).
 
-**What is guaranteed, and what isn't (SR-4; the owner's to confirm, §24.12).**
+**What is guaranteed, and what isn't (SR-4; confirmed by the owner, D-27).**
 
 - **Guaranteed: one live admission per person.** A person holds at most one unexpired lock, and a new server scan is
   admitted only when they hold none.
@@ -2636,7 +2636,7 @@ repository and token, and S8's deployment (§14).
    site, one at a time per person (§24.4). The billing period's CPU budget (§24.4, SR-1) is added on top as the cost
    bound; it is a setting the owner can raise or lower.
 
-**To confirm with the owner (SR-4, rounds 2 and 3; not answered yet).** What "one server scan at a time per person"
+**Confirmed by the owner (SR-4, D-27, 2026-12-17).** What "one server scan at a time per person"
 can actually guarantee (§24.2):
 
 - **Guaranteed:** each person has at most one server scan admitted at a time.
