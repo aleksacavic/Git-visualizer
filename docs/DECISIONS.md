@@ -351,7 +351,7 @@ Consequence (`docs/architecture.md` §24, designed, not built; Codex reviews it 
 - This supersedes D-21's browser-only choice for this mode, and D-14's "as long as it's serving me only": the server
   mode is for every approved person.
 - The server is preselected the first time; after that each person's last choice is remembered on their device.
-- Caps: 10 server scans a day per person, 200 a day for the site, and one at a time per person. A monthly CPU budget
-  inside Workers Paid's included allowance bounds the cost on top of them (§24.4).
+- Caps: 10 server scans a day per person, 200 a day for the site, and one at a time per person. A CPU budget per
+  billing period, inside Workers Paid's included allowance, bounds the cost on top of them (§24.4).
 - The mode stays switched off on the deployed site (`SERVER_SCAN` = `off`) until the build's last step and its
   privacy checks are done.
