@@ -2,7 +2,7 @@
   "compatibility": {
     "level": "amber",
     "reasons": [
-      "Different scan options (size limits or untracked files).",
+      "Different scan options.",
       "One is a commit, the other the working tree."
     ]
   },

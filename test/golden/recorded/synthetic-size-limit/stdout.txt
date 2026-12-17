@@ -25,7 +25,7 @@ $ undergit compare <out>/default/snapshot.json <out>/large-file-lines-10/snapsho
 undergit compare · size-limit
   A: commit 0d9ef4a
   B: commit 0d9ef4a
-Compatibility: AMBER — Different scan options (size limits or untracked files).
+Compatibility: AMBER — Different scan options.
 Files: +0 added, −0 removed, 0 modified, 0 renamed, 0 converted JS→TS
 TypeScript share of lines: 100% → 100%; JS files remaining: 0 → 0
 Findings: 1 new, 0 resolved, 0 no longer detected, 0 changed
