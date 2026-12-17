@@ -166,7 +166,10 @@ describe("the landing page as the owner asked for it (2026-12-17)", () => {
     for (const e of exts) expect(["ts", "tsx", "js", "jsx", "dts", "sql"], `.${e}`).toContain(languageOf(`x.${e}`));
     for (const thing of ["TypeScript", "JavaScript", "SQL migrations", "row-level security", "policies", "buckets", "RPC", "edge functions", "publishable", "service_role", "import graph", "path aliases"])
       expect(today.toLowerCase(), thing).toContain(thing.toLowerCase());
-    expect(today).toContain("listed and counted by kind, but not read"); // Python, Go, Vue… files: inventory only
+    // Python, Go, Vue… files: fetched and read within the scan's limits for the inventory (kind, lines, binary or
+    // not), never analysed as code. The page must not promise they aren't read (Codex BR-7).
+    expect(today).toContain("are fetched too, within the scan's limits, and counted by kind and by lines; their code isn't analysed.");
+    expect(today).not.toMatch(/but not read|aren't read|are not read/);
   });
 
   it("lists what is coming, each marked as planned, with no dates", () => {

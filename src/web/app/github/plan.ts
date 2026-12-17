@@ -97,3 +97,19 @@ function needsOutside(path: string, scope: string): boolean {
   if (above && (category === "config" || path.endsWith("package.json"))) return true;
   return MIGRATION_PATH.test(path) && (category === "source" || category === "generated");
 }
+
+/**
+ * Requests for `n` files with room for retries: 2% and 2 more. One owner (Codex BR-8): the scan reserves this for each
+ * commit's own files, and the page's estimate counts the same.
+ */
+export const withRetries = (n: number) => n + Math.ceil(n / 50) + 2;
+
+/** What each commit of a job fetches itself: its plan less the blobs an earlier commit fetches first (oldest first). */
+export function ownFetches(plans: readonly ReadonlyMap<string, number>[]): number[] {
+  const seen = new Set<string>();
+  return plans.map((plan) => {
+    const own = [...plan.keys()].filter((oid) => !seen.has(oid)).length;
+    for (const oid of plan.keys()) seen.add(oid);
+    return own;
+  });
+}

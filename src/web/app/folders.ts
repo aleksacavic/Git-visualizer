@@ -10,7 +10,7 @@ import { isRepoPath } from "../../core/schema.ts";
 import { Client, REAL_CLOCK, type FetchLike, type Rate } from "./github/client.ts";
 import { GitHubError } from "./github/errors.ts";
 import { LIMITS } from "./github/limits.ts";
-import { planCommit } from "./github/plan.ts";
+import { ownFetches, planCommit, withRetries } from "./github/plan.ts";
 import { isObject, type TreeEntry } from "./github/tree.ts";
 
 export { LEFT_OUT_MAX };
@@ -126,7 +126,7 @@ export type Estimate = {
   /** Distinct files (git blob ids) the scan's read plan fetches, for a comparison the union of both commits. */
   files: number;
   bytes: number;
-  /** About this many GitHub requests: the files with room for retries, plus each commit's metadata. */
+  /** About this many GitHub requests: each commit's own files with room for retries, as the scan reserves them, plus each commit's metadata. */
   requests: number;
   /** About this long at the paced rate. */
   seconds: number;
@@ -145,11 +145,12 @@ const PER_COMMIT = 3;
 export function estimate(listings: readonly Listing[], leftOut: readonly string[], token = true): Estimate | null {
   if (listings.some((l) => l.entries === null)) return null;
   const gather: GatherOptions = { scope: ".", excludePrefixes: [OUTPUT_DIR + "/"], leftOut: [...leftOut], ...GATHER_DEFAULTS };
+  const plans = listings.map((l) => planCommit(l.entries!, gather).fetch);
   const union = new Map<string, number>();
-  for (const l of listings) for (const [oid, size] of planCommit(l.entries!, gather).fetch) union.set(oid, size);
+  for (const plan of plans) for (const [oid, size] of plan) union.set(oid, size);
   const files = union.size;
   const bytes = [...union.values()].reduce((n, s) => n + s, 0);
-  const requests = files + Math.ceil(files / 50) + 2 + PER_COMMIT * listings.length;
+  const requests = ownFetches(plans).reduce((n, own) => n + withRetries(own), 0) + PER_COMMIT * listings.length; // Codex BR-8
   // The lowest count GitHub gave in the current window (the last listing's, normally).
   const rates = listings.map((l) => l.rate).filter((r) => r.remaining !== null);
   const remaining = rates.length ? Math.min(...rates.map((r) => r.remaining!)) : null;

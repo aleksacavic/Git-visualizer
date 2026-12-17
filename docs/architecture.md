@@ -442,28 +442,49 @@ CSP (§9). One public repository (UnderGit's own), no token.
   budgets give what is skipped, what is read, the outside files, what is withheld and the distinct blobs to fetch. The
   scan and the page's estimate both use it (Codex SR-13).
 - **The pool** (`github.ts`): 8 requests in flight (`LIMITS.concurrency`); a new one starts as soon as one ends, and
-  the first failure stops the rest. **The pace** (`client.ts`): at most 12 requests start in any one second
-  (`LIMITS.perSecond`, 80% of GitHub's secondary limit of 900 a minute), every request counted, metadata included. A
-  wait for the pace that won't fit before the time limit is the `time` limit failure.
+  the first failure stops the rest: no queued file starts, and the requests still out are aborted. **The pace**
+  (`client.ts`): at most 12 requests start in any one second (`LIMITS.perSecond`, 80% of GitHub's secondary limit of
+  900 a minute), every request counted, metadata included, and for a comparison both commits' requests together (the
+  job's `Shared` window, Codex BR-2). A wait for the pace that won't fit before the time limit is the `time` limit
+  failure.
 - **Requests:** 4,500 a scan with a token (was 3,000); 40 without one, unchanged. `ensureAllowance(needed, later)`
-  checks, before the history walk, before the files and before each file, that the scan's cap and GitHub's lowest
-  remaining count cover what is needed now and what is kept in hand for later.
+  checks, before the history walk and before the files, that the scan's cap and GitHub's lowest remaining count cover
+  what is needed now and what is kept in hand for later. **Every attempt, a retry included,** is then admitted just
+  before it starts, with no wait between the admission and the count (Codex BR-3): the scan's own cap (without a
+  token, the anonymous cap with what is kept for later), and GitHub's remaining count less the requests still out
+  without an answer and less what is kept in hand for the comparison's other commit. Lanes retrying together can't all
+  pass the last free request.
+- **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
+  the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
+  the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
 - **A comparison** (`scanGitHubJob`): opens every commit first (the repository, the commit, the first history page,
-  the tree, the read plan), then fetches each in turn with one blob store for the job, so a file the second commit
-  shares with the first (the same blob id) is fetched once. Before the first file, GitHub's remaining count must cover
-  each commit's own files (with 2% and 2 for retries); otherwise it stops with "…doesn't cover the N this comparison
-  needs for both commits. Leave out some folders…". Each commit's files to analyse are at most 64 MiB, so the job's
-  union is at most 128 MiB, a shared file kept once.
+  the tree, the read plan), then walks every commit's history for its identity, each walk checked first against both
+  commits' files, then fetches each in turn with one blob store for the job, so a file the second commit shares with
+  the first (the same blob id) is fetched once. Its commits share GitHub's count as last seen (Codex BR-1): before the
+  first file, the latest remaining count, after both openings and both walks, must cover each commit's own files
+  (with 2% and 2 for retries); otherwise it stops with "…doesn't cover the N this comparison needs for both commits.
+  Leave out some folders…". Each commit keeps its own request cap and time limit. Each commit's files to analyse are
+  at most 64 MiB, so the job's union is at most 128 MiB, a shared file kept once.
 - **The time limit:** 10 minutes unless the visitor chooses 5, 20 or 30 (`TIME_CHOICES_MS`; any other value in the
   start message becomes 10). Each commit of a comparison has its own: the request layer's clock is paused while the
-  other commit is fetched.
+  other commit is fetched. **A request still out when the time runs out is aborted** (Codex BR-4): each attempt has
+  its own signal, aborted by Stop or by an alarm at the commit's deadline (`Clock.alarm`, armed from the deadline as
+  it stands, which pausing and resuming move; no request is out while a commit's clock is paused), and the body's
+  reading ends with it, however the stream stalls. It fails as the `time` limit, Stop as `stopped`. The page's job
+  limit (each commit's limit plus two minutes) stays, for the analysis and a worker that stops answering.
 - **Progress and the feed:** progress for the files carries the bytes done and planned and how many files are shared
   with the first commit; a file event (`fetching`, `done`, `skipped`) names a file or a left-out folder (§6).
 - **Tests:** `test/gather-left-out.test.ts` (the rule; left-out folders dropped and counted, `configHash`; no outside
   fetch; the refusals; SR-2's three migration cases; SR-15's existence cases; the comparison reasons below);
   `test/github-source.test.ts` (8 in flight and never 9; at most 12 starts in any second; the first failure stops the
-  pool; a comparison reads both trees before any file, fetches a shared file once, is refused on the union, uses the
-  same `leftOut` on both sides with a folder only one side has, and gives each side its own time limit);
+  pool, 40 files with 7 held open and the 8th failing: no queued file starts and the 7 are aborted; a comparison reads
+  both trees before any file, fetches a shared file once, is refused on the union, uses the same `leftOut` on both
+  sides with a folder only one side has, and gives each side its own time limit); `test/github-job.test.ts` (Codex
+  review 6: the comparison's allowance checked after both openings, one request short refused before any file; at
+  most 12 starts a second across both commits; both identity walks before the first file; the estimate equal to the
+  worker's need at the boundary; 8 lanes retrying together held to the cap with a token, without one, and to GitHub's
+  remaining count; a request that never answers, a body that stalls, and a comparison's stalled file ended at the
+  time limit; Stop still Stop);
   `test/github-parity.test.ts` runs unpaced (the fake answers at once), as the pace has its own test.
 
 ## 6. The app (`/app/`)
@@ -612,8 +633,8 @@ CSP (§9). One public repository (UnderGit's own), no token.
   button is off. Unticking a folder that holds migrations, a `package.json` or a tsconfig shows a line saying what the
   report loses. Choosing the same commits again (after a failed or stopped scan) keeps the folders as they were.
 - **The estimate** (`estimate`), from the scan's own read plan with the command line's budgets, distinct blob ids and,
-  for a comparison, the union of both plans, labelled "about": files and size, requests (the files with 2% and 2 for
-  retries, plus 3 a commit), time at 12 a second, and whether it fits what GitHub said is left this hour (with the
+  for a comparison, the union of both plans, labelled "about": files and size, requests (each commit's own files with
+  2% and 2 for retries, as the scan reserves them, Codex BR-8, plus 3 a commit), time at 12 a second, and whether it fits what GitHub said is left this hour (with the
   reset time when it doesn't). Without a token, a plan over the 40 anonymous requests says to add a token or untick
   more. None when the listing was cut short.
 - **The time limit:** a select with 5, 10, 20 and 30 minutes, 10 unless changed, kept in the page only. The job's own

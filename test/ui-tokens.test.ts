@@ -205,52 +205,79 @@ describe("design tokens", () => {
 // line and some other items will be not buttons but will be just like text that is less prominent ... tokenize them
 // properly". The website's tokens live in their own file, which the command line's report never loads.
 describe("the website's tokens (design-system/web.css)", () => {
-  /** The bodies of the file's rules, in order, with their selectors. */
-  const rules = () => [...WEB.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }));
-  const decls = (body: string) => new Map([...body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((d) => [d[1]!, d[2]!.trim()]));
-  const layers = () => {
-    const roots = rules().filter((r) => r.selector === ":root").map((r) => decls(r.body));
-    const dark = rules().filter((r) => r.selector === ':root[data-scheme="dark"]').map((r) => decls(r.body));
-    return { primitives: roots[0] ?? new Map<string, string>(), meaning: roots[1] ?? new Map<string, string>(), component: roots[2] ?? new Map<string, string>(), dark: dark[0] ?? new Map<string, string>(), roots: roots.length, rules: rules().length };
+  /** The bodies of a stylesheet's rules, in order, with their selectors. */
+  const rulesOf = (css: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }));
+  /** Every declaration of a rule's body, the last one's semicolon or not: custom properties, and anything else. */
+  const statements = (body: string) => body.split(";").map((d) => d.trim()).filter(Boolean);
+  const CUSTOM = /^(--[a-z0-9-]+)\s*:\s*([\s\S]+)$/;
+  const decls = (body: string) => new Map(statements(body).map((d) => CUSTOM.exec(d)).filter((m) => m !== null).map((m) => [m[1]!, m[2]!.trim()]));
+  const layersOf = (css: string) => {
+    const rules = rulesOf(css);
+    const roots = rules.filter((r) => r.selector === ":root").map((r) => decls(r.body));
+    const dark = rules.filter((r) => r.selector === ':root[data-scheme="dark"]').map((r) => decls(r.body));
+    return { primitives: roots[0] ?? new Map<string, string>(), meaning: roots[1] ?? new Map<string, string>(), component: roots[2] ?? new Map<string, string>(), dark: dark[0] ?? new Map<string, string>(), roots: roots.length, rules: rules.length };
   };
+  const layers = () => layersOf(WEB);
   /** A value made only of var() references and zeros: no raw size, colour, number, timing or font (D-9). */
   const onlyTokens = (value: string) => value.replace(/var\(--[a-z0-9-]+\)/g, " ").replace(/(?<![\w.-])0(?![\w.%-])/g, " ").trim() === "";
 
-  it("exists, in three blocks (primitives, meaning, component) and a dark block for the primitives", () => {
-    expect(WEB, `${WEB_FILE} is missing`).not.toBe("");
-    const l = layers();
-    expect(l.roots).toBe(3);
-    expect(l.rules).toBe(4);
-    expect(l.primitives.size).toBeGreaterThan(0);
-    expect(l.meaning.size).toBeGreaterThan(0);
-    expect(l.component.size).toBeGreaterThan(0);
-  });
-
-  it("names its primitives --web-*, keeps every raw value there, and defines nothing the three layers define", () => {
-    const l = layers();
-    for (const name of l.primitives.keys()) expect(name, "a primitive of the website").toMatch(/^--web-/);
-    for (const name of l.dark.keys()) expect(l.primitives.has(name), `${name} is set in dark only`).toBe(true);
+  /** What breaks the layers' rules in a version of web.css: empty when it keeps them. */
+  function webProblems(css: string): string[] {
+    const out: string[] = [];
+    const l = layersOf(css);
+    // Custom properties only, in every block: an ordinary declaration (color: red) is a raw value outside the layers.
+    for (const r of rulesOf(css)) {
+      if (r.selector !== ":root" && r.selector !== ':root[data-scheme="dark"]') out.push(`a rule for ${r.selector}`);
+      for (const d of statements(r.body)) if (!CUSTOM.test(d)) out.push(`${r.selector}: ${d} is not a token`);
+    }
+    if (l.roots !== 3) out.push(`${l.roots} :root blocks, not 3`);
+    if (l.rules !== 4) out.push(`${l.rules} rules, not 4`);
+    if (!l.primitives.size || !l.meaning.size || !l.component.size) out.push("an empty layer");
+    for (const name of l.primitives.keys()) if (!/^--web-/.test(name)) out.push(`${name}: a primitive of the website not named --web-*`);
+    for (const name of l.dark.keys()) if (!l.primitives.has(name)) out.push(`${name} is set in dark only`);
     for (const [name, value] of [...l.meaning, ...l.component]) {
-      expect(name, `${name} looks like a primitive`).not.toMatch(PRIMITIVE);
-      expect(onlyTokens(value), `${name}: ${value} holds a raw value`).toBe(true);
+      if (PRIMITIVE.test(name)) out.push(`${name} looks like a primitive`);
+      if (!onlyTokens(value)) out.push(`${name}: ${value} holds a raw value`);
     }
     const core = new Set([...declared(PRIMITIVES), ...declared(MEANING), ...declared(COMPONENT)]);
-    for (const name of declared(WEB)) expect(core.has(name), `${name} is already a token of the three layers`).toBe(false);
-  });
-
-  it("reads down the layers only: meaning reads primitives and meaning tokens, a component token is one meaning token", () => {
-    const l = layers();
+    for (const name of declared(css)) if (core.has(name)) out.push(`${name} is already a token of the three layers`);
+    // Down the layers only: a primitive reads primitives of the website, meaning reads primitives and meaning tokens,
+    // a component token is exactly one meaning token.
     const prims = new Set([...declared(PRIMITIVES), ...l.primitives.keys()]);
     const meaning = new Set([...declared(MEANING), ...l.meaning.keys()]);
-    for (const [name, value] of l.primitives)
-      for (const v of used(value)) expect(l.primitives.has(v), `${name} reads ${v}, not a primitive of the website`).toBe(true);
+    // A primitive, and its dark value, reads only primitives of the website.
+    for (const [name, value] of [...l.primitives, ...l.dark])
+      for (const v of used(value)) if (!l.primitives.has(v)) out.push(`${name} reads ${v}, not a primitive of the website`);
     for (const [name, value] of l.meaning)
-      for (const v of used(value)) expect(prims.has(v) || meaning.has(v), `${name} reads ${v}, below meaning nowhere`).toBe(true);
+      for (const v of used(value)) if (!prims.has(v) && !meaning.has(v)) out.push(`${name} reads ${v}, below meaning nowhere`);
     for (const [name, value] of l.component) {
       const m = /^var\((--[a-z0-9-]+)\)$/.exec(value);
-      expect(m, `${name} is not a single meaning token: ${value}`).not.toBeNull();
-      expect(meaning.has(m![1]!), `${name} points at ${m![1]}, not a meaning token`).toBe(true);
+      if (!m) out.push(`${name} is not a single meaning token: ${value}`);
+      else if (!meaning.has(m[1]!)) out.push(`${name} points at ${m[1]}, not a meaning token`);
     }
+    return out;
+  }
+
+  it("exists, in three blocks (primitives, meaning, component) and a dark block for the primitives, each keeping the layers' rules", () => {
+    expect(WEB, `${WEB_FILE} is missing`).not.toBe("");
+    expect(webProblems(WEB)).toEqual([]);
+  });
+
+  // Codex BR-11: the checks must see every declaration of every block, not only the custom properties.
+  it("refuses an ordinary declaration in any block, with or without its last semicolon", () => {
+    const firstRoot = WEB.indexOf(":root {") + ":root {".length;
+    expect(webProblems(WEB.slice(0, firstRoot) + "\n  color: red;" + WEB.slice(firstRoot))).toEqual([":root: color: red is not a token"]);
+    const dark = WEB.indexOf(':root[data-scheme="dark"] {') + ':root[data-scheme="dark"] {'.length;
+    expect(webProblems(WEB.slice(0, dark) + "\n  background: var(--web-focus-soft-dark);" + WEB.slice(dark))).toEqual([':root[data-scheme="dark"]: background: var(--web-focus-soft-dark) is not a token']);
+    const lastClose = WEB.lastIndexOf("}");
+    expect(webProblems(WEB.slice(0, lastClose) + "  --feed-max-height-2: 360px\n" + WEB.slice(lastClose)), "a raw value with no semicolon").toContain("--feed-max-height-2: 360px holds a raw value");
+  });
+
+  it("applies the primitives' rules to the dark block: it reads only the website's primitives", () => {
+    const set = (v: string) => WEB.replace(/(:root\[data-scheme="dark"\] \{\s*--web-focus-soft:)[^;]+;/, `$1 ${v};`);
+    expect(set("var(--web-focus-soft-dark)")).toBe(WEB);
+    expect(webProblems(set("var(--field-line)")), "a component token").toEqual(["--web-focus-soft reads --field-line, not a primitive of the website"]);
+    expect(webProblems(set("var(--focus-ring)")), "a meaning token").toEqual(["--web-focus-soft reads --focus-ring, not a primitive of the website"]);
   });
 
   it("uses every one: each primitive is read by a meaning token, each meaning and component token by a website stylesheet", () => {
