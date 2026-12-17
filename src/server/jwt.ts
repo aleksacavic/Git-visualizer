@@ -55,6 +55,8 @@ type KeySet = { keys: Map<string, CryptoKey>; at: number };
  *   are let in or refused together; the keys held stay in use for the requests that don't need it;
  * - each key set carries the time its own answer was asked for, and only the newest refresh may install its answer:
  *   an older answer that arrives last never replaces a newer one (its waiters get the newest set instead);
+ * - an answer is trusted for KEYS_MAX_AGE_MS from when it was asked for: one that arrives later than that is refused
+ *   and not kept (round 3, CR-12), and a key from a set is checked fresh again just before it is used;
  * - fetches start at most one per REFRESH_FLOOR_MS, so neither a forged `kid` nor an outage floods the JWKS; a refresh
  *   still under way past that floor (a hung answer) may be replaced by a new one.
  */
@@ -88,6 +90,8 @@ export class AccessKeys {
       if (!fresh) throw new Error("keys"); // expired, and the last fetch was just now and failed: refused
       return null;
     } else set = await this.refresh(now);
+    // An answer is trusted for KEYS_MAX_AGE_MS from when it was asked for, however long it took (Codex CR-12).
+    if (!this.fresh(set, this.now())) throw new Error("keys");
     return set.keys.get(kid) ?? null;
   }
 
@@ -118,6 +122,9 @@ export class AccessKeys {
       throw e;
     }
     if (generation !== this.generation) return this.latest();
+    // An answer that arrives after its own lifetime is refused, never installed (Codex CR-12): its waiters fail
+    // closed, and the next request past the refresh floor fetches again.
+    if (!this.fresh(set, this.now())) throw new Error("keys");
     if (!this.current || this.current.at <= at) this.current = set;
     return set;
   }

@@ -477,6 +477,13 @@ describe("seats (§9, §10)", () => {
     const round2: [string, (b: Record<string, unknown>, page: number) => unknown][] = [
       ["the second page repeating the first", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: first!.result.slice(0, (b as Page).result.length) } : b)],
       ["a user on both pages", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: [first!.result[0], ...(b as Page).result.slice(1)] } : b)],
+      // One identity field repeated at a time (Codex CR-13): the id with another email, the email with another id, the
+      // email in another casing and with spaces; and each within one page.
+      ["an id repeated on the next page, with another email", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: (b as Page).result.map((u, i) => (i === 0 ? { ...u, id: first!.result[1]!.id } : u)) } : b)],
+      ["an email repeated on the next page, with another id", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: (b as Page).result.map((u, i) => (i === 0 ? { ...u, email: first!.result[1]!.email } : u)) } : b)],
+      ["an email repeated in another casing, with spaces", (b, page) => (keepFirst(b, page), page === 2 ? { ...b, result: (b as Page).result.map((u, i) => (i === 0 ? { ...u, email: ` ${String(first!.result[1]!.email).toUpperCase()} ` } : u)) } : b)],
+      ["an id repeated within one page", (b, page) => (page === 1 ? { ...b, result: (b as Page).result.map((u, i, all) => (i === 2 ? { ...u, id: all[1]!.id } : u)) } : b)],
+      ["an email repeated within one page", (b, page) => (page === 1 ? { ...b, result: (b as Page).result.map((u, i, all) => (i === 2 ? { ...u, email: all[1]!.email } : u)) } : b)],
       ["a user without an id", (b, page) => (page === 2 ? { ...b, result: (b as Page).result.map((u, i) => (i === 0 ? { ...u, id: undefined } : u)) } : b)],
       ["the second page numbered 1", (b, page) => (page === 2 ? { ...b, result_info: { ...(b as Page).result_info, page: 1 } } : b)],
       ["no page number", (b) => ({ ...b, result_info: { ...(b as Page).result_info, page: undefined } })],

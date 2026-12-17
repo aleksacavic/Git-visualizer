@@ -259,6 +259,24 @@ describe("the middleware: the Access token, in full", () => {
     expect((await s.call("/api/me", { token: await sign(other, claimsFor(OWNER, at())) })).status).toBe(200);
   });
 
+  it("refuses a key from an answer that arrives after its own ten minutes, and takes the next refresh's keys (Codex CR-12)", async () => {
+    expect((await s.call("/api/me")).status).toBe(200);
+    s.clock.now += KEYS_MAX_AGE_MS;
+    const g = gates();
+    // An assertion valid throughout: signed now, for an hour.
+    const old = s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) });
+    await g.asked(2); // the refresh asks while key-1 is published; its answer is held
+    s.jwks.keys = [other]; // Access withdraws key-1
+    s.clock.now += KEYS_MAX_AGE_MS + 1_000; // no other request meanwhile
+    g.release(2);
+    expect((await old).status).toBe(403);
+    s.jwks.hold = null;
+    // The expired answer wasn't kept: the next request fetches again, and the replacement key is let in.
+    expect((await s.call("/api/me", { token: await sign(other, claimsFor(OWNER, at())) })).status).toBe(200);
+    expect(s.jwks.calls).toBe(3);
+    expect((await s.call("/api/me", { token: await sign(key, claimsFor(OWNER, at())) })).status).toBe(403);
+  });
+
   it("refuses when the keys can't be read, or the team or audience isn't set", async () => {
     s.jwks.failing = true;
     await refused(await sign(key, claims()));

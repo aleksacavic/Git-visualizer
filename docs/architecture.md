@@ -1023,7 +1023,9 @@ None are in the repository.
   (CR-6, CR-10) one refresh runs at a time per isolate and every request needing it waits for it (let in or refused
   together), the held keys stay in use meanwhile, each key set carries the time its own answer was asked for, and only
   the newest refresh may install its answer, so an older answer arriving last never brings back a withdrawn key (a
-  refresh hung past ten seconds may be replaced); 60 seconds of leeway on `nbf` and `iat`, none on `exp`), `api.ts` (`/api/me`, `/api/usage`,
+  refresh hung past ten seconds may be replaced); since round 3 (CR-12) the ten minutes run from when the answer was
+  asked for, so an answer arriving after them is refused and not kept, and a set's freshness is checked again just
+  before a key from it is used; 60 seconds of leeway on `nbf` and `iat`, none on `exp`), `api.ts` (`/api/me`, `/api/usage`,
   `POST /request-access`), `store.ts` (every D1 statement), `body.ts` (the capped reader), `headers.ts` (the `_headers`
   parser and the base headers), `pages.ts` (the server's few fixed pages) and `hourly.ts`. `functions/_middleware.ts`
   is the one Pages Function; `worker/index.ts` the hourly Worker; `migrations/0001_init.sql` the D1 schema.
