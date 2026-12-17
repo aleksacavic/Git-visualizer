@@ -40,4 +40,4 @@
     reaching the database directly, or a table without clear RLS. Clicking a row highlights that file in the map.
     A modal pop-up was rejected: it hides the map. Unfolding the line into all its links on the map itself was
     rejected as the default: it clutters past a dozen links (possible later as "show on map").
-  Waiting for the owner's choice.
+  Settled by D-29.

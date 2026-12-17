@@ -424,3 +424,15 @@ budget). Asked whether to accept that, the owner, in the session chat:
 Consequence (`docs/architecture.md` §24.2, §24.12): the design keeps the one-live-admission guarantee and the lock
 held until it runs out after an unclear end (up to about 6 minutes, browser mode available meanwhile). No strict
 guarantee is built.
+
+## D-29 · Architecture map: layer views, clickable lines in a side panel, everything clickable (2026-12-17)
+
+The proposal in `docs/DISCUSSION.md` ("Architecture map"): a system map across layers, a layer view inside one, and a
+line's links in a side panel that keeps the map on screen. The owner, in the session chat:
+
+> "Okay, agreed, agreed. And as well, you have these lines, different colors like import, Supabase codes and stuff. They should be clickable to isolate, I think, right?"
+
+> "Everything should be actually clickable."
+
+Consequence: the side panel as proposed; each kind of line in the legend (imports, Supabase calls and the rest) is
+clickable and isolates that kind on the map; every box, line, count and legend entry does something when clicked.
