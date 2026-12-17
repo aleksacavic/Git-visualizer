@@ -495,6 +495,10 @@ CSP (§9). One public repository (UnderGit's own), no token.
   than the one seen). An answer from an older window is ignored whole; one with no reset, while a window is known, can
   only lower the count; so answers arriving in any order never give back allowance already spent
   (`test/github-rate.test.ts`, both orders and the real client).
+  **Round 4 (BR-37):** the window the count is from (`countWindow` in `github/rate.ts`) is kept apart from the newest
+  reset seen. An answer with a newer reset and no count moves the newest reset but leaves the count tied to its own
+  window, so the new window's first count replaces it (a count with no reset is taken as of the newest window seen).
+  Tested in both arrival orders.
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -769,6 +773,12 @@ switch.** Replaces D-24's list of the last 50 files and its select.
   `main.ts` under 400 lines. Tests: `test/app-opening.test.ts` in Chromium (Open, Compare and Load refused while a held
   scan runs, its Stop kept, then its own report; a held IndexedDB read released after a newer scan began; a failing
   IndexedDB read, the report still opening with the message).
+- **Round 4 (BR-35, BR-36, BR-44).** The "couldn't read the saved scans" line is on the report's own screen
+  (`#report-message`, under its bar), set only when that opening draws, so a stale opening never shows it; a comparison
+  clears it. Back invalidates every opening still being read (`Opener.cancel`), so a "compare with" whose snapshot
+  read comes back later doesn't reopen over Home. "A scan is under way…" under the saved scans is cleared when that
+  scan ends, stopped, failed or finished (`Opener.scanEnds`). Tests: `test/app-opening.test.ts` (the message seen on the
+  report screen and in its accessibility tree; a held snapshot read released after Back; Stop and completion).
 - **The time limit** (`ui/time-picker.ts`): four radio buttons (one name, in `role="radiogroup"` labelled "Time
   limit"), each inside a label drawn as an option of the theme switch (`.app-segmented`, `.app-segment`, the
   `--segmented-*` tokens; the radio itself invisible over its label). The browser gives it Tab, the arrow keys and the
@@ -1629,12 +1639,38 @@ from "As built for D-33" above, this replaces it.**
   motion while the page is open stops everything and leaves the finished drawing. Its sizes are tokens read at start.
 - **Tablets** (BR-28): from 1100 px down the phone drawing is used, at most `--hero-phone-max` wide and centred, its
   readout sticky; checked at 768 × 1024 and 1024 × 768 (labels drawn at 11 px or more, none clashing, no sideways
-  scroll).
+  scroll). Round 4 (BR-40) moves this switch to 1360 px (`NARROW` in `hero-motion.ts`, the graph's own switch in
+  `site-hero.css`, not a page layout width): the wide drawing is 1404 units across with 12-unit labels, so it is used
+  only where it is drawn 1287 px wide or more, with room for a scrollbar, and its height is at least `--hero-graph-min`
+  (`--layout-hero-legible`, 500 px), so a short window no longer shrinks it. Measured: 768 × 1024, 1024 × 768,
+  1101 × 1024, 1280 × 720 and 1360 × 900 draw the phone drawing at 13.1 px; 1361 × 768 to 1600 × 900, short windows
+  included, the wide one at 11.3 px; 1920 × 1080 at 13.7 px.
 - **The theme** (BR-23): the sample page hands each choice to its open viewer; on a phone the device's setting is
   shown without overwriting the stored choice (`site/theme-narrow.js`, appended to the site's `theme.js`).
 - **Tests:** `test/landing-sample.test.ts`, `test/hero-tokens.test.ts`, `test/site-hero-access.test.ts` (Chromium),
   and `test/site-hero.test.ts` made stricter (independent scans, exact line multiset, the finding's references,
   hostile names through the whole page, every legend switch in both drawings on both layouts; BR-33).
+
+**Codex review 6 round 4 (2026-12-17), where it differs from the above** (`docs/reviews/codex-6/answers-4.md`):
+
+- **The sample's reads are anchored** (BR-34, `src/node/anchored.ts`). Node has no `openat`, so every folder and file
+  is pinned by identity (device and inode): the walk opens each folder without following a symlink and checks through
+  the descriptor that it is the folder it listed, still reached from the root without a symlink; a read checks every
+  folder on the way (none a symlink, each the folder the walk found), opens the file without following a symlink or
+  waiting on a FIFO, and checks through the descriptor, before a byte is read, that it is the file the walk found. A
+  folder swapped for a symlink, or a file for another, after the walk stops the build unread. `scanSample(dir, hooks)`
+  has two test seams (after the walk; just before each open). Tests: `test/landing-sample-race.test.ts`, which records
+  every read by the file it came from.
+- **Evidence by target** (BR-38, `map-lines.ts`): a table or bucket link's operations and calls are the access facts its
+  file makes to that very table or bucket, and an RPC link's the call sites its function's fact keeps (`Row.callsAt`);
+  so a source line that touches two tables gives each its own operations, and two calls on one line count as two. The
+  viewer's map panel and the landing readout share it. Where the snapshot keeps only distinct places (imports, edge
+  function calls), the readout counts "places".
+- **Motion** (BR-39, BR-41): `site.ts` reads the reduced-motion query each time it would start an animation, and on the
+  change cancels the counters' pending frames and shows their numbers; a box the keyboard reaches during the sweep has
+  its reveal finished at once, so its focus ring isn't dimmed.
+- **Words** (BR-42): the tour's Code panel says what the Code view holds (files and lines by kind, where application
+  code runs, the TypeScript conversion) and that the Files view lists every file, its kind, language and size.
 
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**

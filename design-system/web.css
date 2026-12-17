@@ -26,7 +26,7 @@
      ground under it, its tiers' bands, its boxes, and how strongly its lines glow. Light and dark are each chosen:
      paper with a cool wash and quiet glows by day, a deep night with brighter glows by night */
   --web-size-40: 40px; --web-size-52: 52px; --web-size-64: 64px; --web-size-84: 84px; --web-size-104: 104px;
-  --web-size-188: 188px; --web-size-212: 212px; --web-size-420: 420px; --web-size-1600: 1600px;
+  --web-size-188: 188px; --web-size-212: 212px; --web-size-420: 420px; --web-size-500: 500px; --web-size-1600: 1600px;
   --web-graph-dot-light: rgba(23,23,23,.10); --web-graph-dot-dark: rgba(238,232,222,.08);
   --web-graph-dot: var(--web-graph-dot-light);
   --web-graph-band-lit-light: rgba(42,79,134,.07); --web-graph-band-lit-dark: rgba(158,189,235,.09);
@@ -82,6 +82,7 @@
   --layout-hero-callout-gap: var(--size-12); --layout-hero-inset: var(--size-12); --layout-hero-icon: var(--size-16);
   --layout-hero-line: var(--size-16); --layout-hero-radius: var(--size-10); --layout-hero-arrow: var(--size-8);
   --layout-hero-max: var(--web-size-1600);           /* the graph's width at most, on a very wide screen */
+  --layout-hero-legible: var(--web-size-500);        /* the wide drawing's height at least: its labels at 11 px or more (BR-40) */
   --layout-phone-pad: var(--size-8); --layout-phone-head: var(--web-size-40); --layout-phone-row: var(--size-44);
   --layout-phone-gap-y: var(--size-8); --layout-phone-tier-gap: var(--size-20); --layout-phone-width: var(--web-size-212);
   --layout-phone-lane: var(--size-10); --layout-phone-arc-pad: var(--size-12); --layout-phone-port: var(--size-6);
@@ -198,7 +199,7 @@
   --hero-graph-pulse: var(--graph-pulse);
   --hero-graph-halo-width: var(--line-width-halo);
   --hero-graph-above: var(--layout-hero-above);
-  --hero-graph-min: var(--layout-map-fill-min);
+  --hero-graph-min: var(--layout-hero-legible);
   /* Its lines, one colour per kind, and the keyboard's focus: a ring of its own around a box, apart from the box's
      own outline, which shows a box lit or pressed (BR-25) */
   --hero-edge-imports: var(--graph-edge-imports);

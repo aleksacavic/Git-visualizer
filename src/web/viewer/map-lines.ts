@@ -24,8 +24,13 @@ export function linesOf(m: MapModel, a: string, b: string, kind: EdgeKind): stri
   return m.edges.filter((e) => e.kind === kind && ((e.from === a && e.to === b) || (e.from === b && e.to === a))).flatMap((e) => e.rels ?? []).sort();
 }
 
-/** One link: `ops` are the operations at all its places together, `opsAt` each place's own (by `where`'s order). */
-export type Row = { kind: RelKind; word: string; target: string; to: Ref | null; certainty: Relationship["certainty"]; ops: string[]; where: string[]; opsAt: string[][] };
+/**
+ * One link: `ops` are the operations at all its places together, `opsAt` each place's own (by `where`'s order), and
+ * `callsAt` each place's calls to this link's own target, each named by its operation (a table or bucket call) or the
+ * link's word (an RPC call) (Codex BR-38: a source line can hold calls to two tables, or two calls to one). Null where
+ * the snapshot keeps only the distinct places (imports, edge function calls).
+ */
+export type Row = { kind: RelKind; word: string; target: string; to: Ref | null; certainty: Relationship["certainty"]; ops: string[]; where: string[]; opsAt: string[][]; callsAt: string[][] | null };
 export type Group = { file: string; rows: Row[] };
 export type Flag = { finding: number; tone: string; word: string; name: string; title: string };
 export type Side = { label: string; title: string; ref: Ref | null };
@@ -65,11 +70,7 @@ export function reportOf(s: Snapshot, ids: readonly string[]): Report {
   const want = new Set(ids);
   const rels = s.relationships.filter((r) => want.has(r.id));
   const context = new Map(s.inventory.map((f) => [f.path, f.context]));
-  // A table or bucket call's operations: the access facts made on the same lines.
-  const ops = new Map<string, Set<string>>();
-  for (const f of s.facts)
-    if (f.kind === "supabase.table-access" || f.kind === "supabase.bucket-access")
-      for (const e of f.evidence) ops.set(where(e), (ops.get(where(e)) ?? new Set()).add(f.data.operation));
+  const calls = callsOf(s);
   const byFile = new Map<string, Row[]>();
   const froms: Side[] = [], tos: Side[] = [];
   const fromAt = new Map<string, number>(), toAt = new Map<string, number>();
@@ -78,7 +79,11 @@ export function reportOf(s: Snapshot, ids: readonly string[]): Report {
     const file = r.from.type === "file" ? r.from.path : r.from.id;
     const target = targetOf(s, r);
     const at = r.evidence.map(where);
-    const row: Row = { kind: r.kind, word: KIND_OF.get(r.kind)!.one, target, to: r.to, certainty: r.certainty, ops: [...new Set(at.flatMap((w) => [...(ops.get(w) ?? [])]))].sort(), where: at, opsAt: at.map((w) => [...(ops.get(w) ?? [])].sort()) };
+    const mine = calls(r); // this link's own calls, by place: never another target's on the same line (BR-38)
+    const opsAt = at.map((w) => [...new Set((mine?.get(w) ?? []).filter((op): op is string => op !== null))].sort());
+    const word = KIND_OF.get(r.kind)!.one;
+    const callsAt = mine ? at.map((w) => (mine.get(w) ?? []).map((op) => op ?? word).sort()) : null;
+    const row: Row = { kind: r.kind, word, target, to: r.to, certainty: r.certainty, ops: [...new Set(opsAt.flat())].sort(), where: at, opsAt, callsAt };
     byFile.set(file, [...(byFile.get(file) ?? []), row]);
     if (!fromAt.has(file)) fromAt.set(file, froms.push({ label: file, title: file, ref: r.from }) - 1);
     if (!toAt.has(target)) toAt.set(target, tos.push({ label: target, title: target, ref: r.to }) - 1);
@@ -98,6 +103,31 @@ export function reportOf(s: Snapshot, ids: readonly string[]): Report {
     rest: { froms: Math.max(0, froms.length - MAX_SIDE), tos: Math.max(0, tos.length - MAX_SIDE) },
     flags: flagsOf(s, (f) => f.relationshipIds.some((id) => want.has(id)) || (f.ruleId === "SB-RLS-BROWSER" && f.refs.some((x) => x.type === "fact" && targets.has(x.id)))),
     direct: rels.some((r) => DATA.has(r.kind) && r.from.type === "file" && context.get(r.from.path) === "browser"),
+  };
+}
+
+/**
+ * Each data link's calls, by place (`file:line`), each call its operation (null for an RPC): a table or bucket link's
+ * are the access facts its file makes to that very table or bucket, an RPC link's the call sites its function's fact
+ * keeps from that file. Null for a link whose calls the snapshot doesn't keep one by one (imports, edge functions).
+ */
+function callsOf(s: Snapshot): (r: Relationship) => Map<string, (string | null)[]> | null {
+  const facts = new Map(s.facts.map((f) => [f.id, f]));
+  const access = new Map<string, Map<string, (string | null)[]>>(); // `${file}\0${kind}\0${target}` → place → ops
+  const add = (key: string, at: string, op: string | null) => {
+    const m = access.get(key) ?? access.set(key, new Map()).get(key)!;
+    m.set(at, [...(m.get(at) ?? []), op]);
+  };
+  for (const f of s.facts) {
+    if (f.kind === "supabase.table-access") for (const e of f.evidence) add(`${e.file}\0table\0${f.data.table}`, where(e), f.data.operation);
+    if (f.kind === "supabase.bucket-access") for (const e of f.evidence) add(`${e.file}\0bucket\0${f.data.bucket}`, where(e), f.data.operation);
+    if (f.kind === "supabase.rpc") for (const e of f.evidence) add(`${e.file}\0rpc\0${f.id}`, where(e), null);
+  }
+  return (r) => {
+    if (!DATA.has(r.kind) || r.from.type !== "file" || r.to?.type !== "fact") return null;
+    const t = facts.get(r.to.id);
+    const key = t?.kind === "supabase.table" ? `table\0${t.data.schema}.${t.data.name}` : t?.kind === "supabase.bucket" ? `bucket\0${t.data.name}` : t?.kind === "supabase.rpc" ? `rpc\0${t.id}` : null;
+    return key === null ? null : (access.get(`${r.from.path}\0${key}`) ?? new Map());
   };
 }
 

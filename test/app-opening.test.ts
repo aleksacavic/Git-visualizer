@@ -1,7 +1,9 @@
 // Opening a report or a comparison in Chromium (docs/architecture.md §6, Codex review 6 round 3): while a scan runs,
 // no saved scan's Open, comparison of two saved scans or loaded file takes the screen from its feed and its Stop
 // (BR-19); a scan's report whose saved-scan reads finish after a newer scan began shows nothing over that scan
-// (BR-19); and a scan whose saved-scan reads fail still opens, without the previous scan, and says why (BR-20).
+// (BR-19); a scan whose saved-scan reads fail still opens, without the previous scan, and says why on the report's
+// screen (BR-20, BR-35); Back is not undone by a comparison still being read (BR-36); and "a scan is under way" goes
+// when that scan ends, stopped or finished (BR-44).
 // Fails without Chromium unless UNDERGIT_SKIP_BROWSER=1.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { scan } from "../src/node/scan.ts";
@@ -62,16 +64,16 @@ describe.skipIf(skipBrowser("opening reports"))("opening a report or a compariso
    * The saved-scan list's reads (IndexedDB `getAll` in a read-only transaction) from now on: held until `openReads()`
    * is called in the page, or failing. Writes are left alone.
    */
-  const gateReads = (page: any, how: "hold" | "fail") => page.evaluate((how: string) => {
+  const gateReads = (page: any, how: "hold" | "fail", method: "getAll" | "get" = "getAll") => page.evaluate(([how, method]: [string, string]) => {
     const g = globalThis as any;
-    const real = g.IDBObjectStore.prototype.getAll;
+    const real = g.IDBObjectStore.prototype[method];
     g.readMode = how;
     g.readsHeld = 0;
     const gate = new Promise<void>((r) => (g.openReads = () => {
       g.readMode = null;
       r();
     }));
-    g.IDBObjectStore.prototype.getAll = function (...a: unknown[]) {
+    g.IDBObjectStore.prototype[method] = function (...a: unknown[]) {
       const r = real.apply(this, a);
       const mode = g.readMode;
       if (!mode || this.transaction.mode !== "readonly") return r;
@@ -88,7 +90,7 @@ describe.skipIf(skipBrowser("opening reports"))("opening a report or a compariso
       };
       return fake;
     };
-  }, how);
+  }, [how, method]);
 
   it("opens no saved scan, comparison or loaded file over a running scan: its feed and Stop stay, and the visitor is told why (BR-19)", async () => {
     const context = await app.context();
@@ -173,10 +175,74 @@ describe.skipIf(skipBrowser("opening reports"))("opening a report or a compariso
     await page.waitForSelector("#report:not([hidden])", { timeout: 20_000 });
     const frame = await viewerFrame(page);
     expect(await frame.textContent(".top-title")).toBe("shop");
-    expect(await page.textContent("#saved-message")).toMatch(/couldn't read the saved scans/);
+    // Said where the visitor is: on the report's screen, seen and in the accessibility tree (BR-35), not only as text.
+    expect(await page.locator("#report").getByText(/couldn't read the saved scans/).isVisible()).toBe(true);
+    expect(await page.locator("#report").ariaSnapshot()).toMatch(/couldn't read the saved scans/);
     expect(console.filter((m) => m.startsWith("pageerror"))).toEqual([]);
     await context.close();
   }, 120_000);
+
+  /** A page with two saved scans of the repository (a loaded file and a scan), showing the scan's report. */
+  async function twoSaved() {
+    const context = await app.context();
+    const { page, console } = await app.page(context);
+    await page.waitForSelector("#home:not([hidden])");
+    await connect(page, { token: "ghp_test" });
+    await page.setInputFiles("#load", { name: "first.snapshot.json", mimeType: "application/json", buffer: file });
+    await viewerFrame(page);
+    await page.click("#back");
+    await scanSha(page);
+    await viewerFrame(page);
+    return { context, page, console };
+  }
+
+  it("keeps Home after Back when a comparison's saved-scan read comes back later (BR-36)", async () => {
+    const { context, page, console } = await twoSaved();
+    await page.waitForSelector("#compare-with-go:not([hidden])");
+    await gateReads(page, "hold", "get");
+    await page.click("#compare-with-go");
+    await page.waitForFunction(() => (globalThis as any).readsHeld > 0);
+    await page.click("#back");
+    await page.waitForSelector("#home:not([hidden])");
+    await page.evaluate(() => (globalThis as any).openReads());
+    await page.waitForTimeout(700);
+    expect(await page.isVisible("#home")).toBe(true);
+    expect(await page.isVisible("#report")).toBe(false);
+    expect(console.filter((m) => m.startsWith("pageerror"))).toEqual([]);
+    await context.close();
+  }, 120_000);
+
+  it("clears 'a scan is under way' when the scan it was about is stopped, or finishes (BR-44)", async () => {
+    const { context, page, console } = await twoSaved();
+    await page.click("#back");
+    const busy = async (what: string) => {
+      await page.click("#saved-list [data-saved] >> nth=0 >> text=Open");
+      await page.waitForFunction(() => /A scan is under way/.test(document.getElementById("saved-message")?.textContent ?? ""));
+      expect(await stopShown(page), what).toBe(true);
+    };
+    // Stopped.
+    let release = hold(4);
+    await scanSha(page);
+    await filesDone(page, 4);
+    await busy("Stop");
+    await page.click("#stop");
+    await page.waitForSelector("#scanning", { state: "hidden" });
+    expect(await page.textContent("#saved-message"), "after Stop").not.toMatch(/A scan is under way/);
+    release();
+    // Finished: its report opens; back on Home, the saved scans no longer say a scan is under way.
+    release = hold(4);
+    await scanSha(page);
+    await filesDone(page, 4);
+    await busy("finish");
+    release();
+    await viewerFrame(page);
+    await page.click("#back");
+    await page.waitForSelector("#home:not([hidden])");
+    expect(await page.textContent("#saved-message"), "after the scan finished").not.toMatch(/A scan is under way/);
+    expect(console.filter((m) => m.startsWith("pageerror"))).toEqual([]);
+    app.inject = null;
+    await context.close();
+  }, 180_000);
 });
 
 void chromium;

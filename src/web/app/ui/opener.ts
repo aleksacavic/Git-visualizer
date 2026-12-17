@@ -1,8 +1,10 @@
-// Which report or comparison may take the screen (docs/architecture.md §6, Codex review 6 round 3, BR-19 and BR-20).
+// Which report or comparison may take the screen (docs/architecture.md §6, Codex review 6 rounds 3 and 4: BR-19, BR-20,
+// BR-35, BR-36, BR-44).
 // Every way of opening one (a scan's own result, a saved scan's Open, comparing two saved scans, loading a file,
 // "compare with") holds a ticket; a scan starting takes one too. Only the newest ticket may change the screen, and only
 // while no scan runs and nothing has halted the page: an opening whose reads (IndexedDB, a file) finish after a newer
-// one began, or after a scan started, shows nothing, so it can never hide a running scan's feed and its Stop.
+// one began, after a scan started, or after the visitor went Back, shows nothing, so it can never hide a running scan's
+// feed and its Stop, nor undo Back.
 import type { Snapshot } from "../../../core/schema.ts";
 import { previousOf } from "../previous.ts";
 import { $, say, show } from "./dom.ts";
@@ -35,6 +37,16 @@ export class Opener {
       return null;
     }
     return ++this.#ticket;
+  }
+
+  /** The scan has ended, stopped, failed or finished: what the saved scans said about it goes (Codex BR-44). */
+  scanEnds(): void {
+    if ($("saved-message").textContent === OPEN_BUSY) say($("saved-message"), "");
+  }
+
+  /** The visitor went Back to Home: whatever was still being opened shows nothing now (Codex BR-36). */
+  cancel(): void {
+    ++this.#ticket;
   }
 
   /** Whether the opening holding `ticket` may change the screen now. Asked again after every wait. */

@@ -7,11 +7,10 @@
 // make. From it the build draws the graph (landing-graph.ts) and hands the hero's script what it says about each box
 // and line (site/hero-data.ts), every text set as text.
 // Deterministic: the files are sorted and the scan's time and commit are fixed, so the page is the same on every build.
-// Read as a scan reads a repository (AGENTS.md: following a symlink out of the scan root is P0; Codex BR-17): a symlink
-// anywhere, the sample's own folder included, or anything that is neither a file nor a folder stops the build, and
-// each file is read through the command line's guarded reader (src/node/files.ts), which won't follow a last-moment
-// symlink or wait on a FIFO.
-import { lstatSync, readdirSync, realpathSync } from "node:fs";
+// Read as a scan reads a repository (AGENTS.md: following a symlink out of the scan root is P0; Codex BR-17, BR-34): a
+// symlink anywhere, the sample's own folder included, or anything that is neither a file nor a folder stops the build,
+// and each file is read anchored to what the walk found (src/node/anchored.ts): a folder swapped for a symlink, or a
+// file swapped for another, after the walk is refused before a byte of it is read, and a FIFO is never waited on.
 import { join, resolve } from "node:path";
 import type { Finding, Snapshot } from "../../core/schema.ts";
 import { analyse, DEFAULTS } from "../../core/analyse/analyse.ts";
@@ -20,7 +19,7 @@ import { blobId } from "../../core/analyse/content.ts";
 import { TIERS, TIER_INDEX, buildMap, type EdgeKind, type MapModel, type Node as MapNode } from "../../report/draw-map.ts";
 import { plural } from "../../report/labels.ts";
 import { reportOf, linesOf } from "../viewer/map-lines.ts";
-import { isInside, readNoFollow } from "../../node/files.ts";
+import { readAnchored, walkAnchored } from "../../node/anchored.ts";
 import type { HeroData } from "../../../site/hero-data.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
@@ -28,29 +27,8 @@ const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 export const SAMPLE_REPO = join(ROOT, "site", "sample-repo");
 export const SAMPLE_NAME = "acme-billing";
 
-/** The sample's regular files, by path, sorted; any symlink (the folder itself too) or special file is refused. */
-function walk(root: string): string[] {
-  if (!lstatSync(root).isDirectory()) throw new Error(`The sample (${root}) must be a folder of its own, not a symlink or a file.`);
-  const files: string[] = [];
-  const visit = (dir: string, pre: string) => {
-    for (const n of readdirSync(dir).sort()) {
-      const st = lstatSync(join(dir, n));
-      if (st.isSymbolicLink()) throw new Error(`The sample holds a symlink, which a scan never follows: ${pre}${n}`);
-      if (st.isDirectory()) visit(join(dir, n), `${pre}${n}/`);
-      else if (st.isFile()) files.push(`${pre}${n}`);
-      else throw new Error(`The sample holds something that is neither a file nor a folder: ${pre}${n}`);
-    }
-  };
-  visit(root, "");
-  return files;
-}
-
-/** One file of the sample, read without following a symlink, and only from inside the sample's real folder. */
-function readInside(realRoot: string, abs: string, path: string): Uint8Array {
-  const bytes = readNoFollow(abs);
-  if (!bytes || !isInside(realRoot, abs)) throw new Error(`The sample's file ${path} couldn't be read as a regular file inside it.`);
-  return new Uint8Array(bytes);
-}
+/** Test seams: called after the walk, and just before each file is opened, its folders checked (BR-34's races). */
+export type SampleHooks = { afterWalk?: () => void; beforeOpen?: (path: string) => void };
 
 let cached: Snapshot | null = null;
 
@@ -58,10 +36,11 @@ let cached: Snapshot | null = null;
 export const sampleSnapshot = (): Snapshot => (cached ??= scanSample());
 
 /** A scan of the sample (or of `dir`, for the tests): its files, read as one repository by the core's analysis. */
-export function scanSample(dir: string = SAMPLE_REPO): Snapshot {
-  const real = realpathSync(dir);
-  const files: GatheredFile[] = walk(dir).map((p) => {
-    const bytes = readInside(real, join(dir, p), p);
+export function scanSample(dir: string = SAMPLE_REPO, hooks: SampleHooks = {}): Snapshot {
+  const walked = walkAnchored(dir, "The sample");
+  hooks.afterWalk?.();
+  const files: GatheredFile[] = walked.files.map((p) => {
+    const bytes = readAnchored(walked, p, hooks.beforeOpen);
     return { path: p, size: bytes.length, bytes, blobId: blobId(bytes) };
   });
   return analyse({ files, skipped: [], dirty: false, outside: NO_OUTSIDE }, {
@@ -79,10 +58,11 @@ export type ShowNode = { id: string; tier: number; label: string; detail: string
 /** A place where a line's links are made: what the code does there, and its file and line (`path:line`). */
 export type Evidence = { what: string; at: string };
 /**
- * A line: its two boxes (indexes into nodes), its kind, how many links it carries, the ids of those links, and the
- * places they are made, one per import or call site (Codex BR-22: a line of 2 links can hold 3 calls).
+ * A line: its two boxes (indexes into nodes), its kind, how many links it carries, the ids of those links, and its
+ * evidence: one entry per Supabase call, each matched to its own target, when `calls` (Codex BR-22, BR-38: a line of 2
+ * links can hold 3 calls, and one source line two); else one per place (imports, edge function calls).
  */
-export type ShowEdge = { from: number; to: number; kind: EdgeKind; count: number; rels: string[]; evidence: Evidence[] };
+export type ShowEdge = { from: number; to: number; kind: EdgeKind; count: number; rels: string[]; evidence: Evidence[]; calls: boolean };
 /** The finding the graph ends on: the most urgent the scan raised on a box of the graph. */
 export type ShowFinding = { node: number; status: Finding["status"]; ruleId: string; title: string };
 export type Showcase = { nodes: ShowNode[]; edges: ShowEdge[]; finding: ShowFinding | null; data: HeroData; model: MapModel; left: string[] };
@@ -100,7 +80,7 @@ export function showcase(s: Snapshot = sampleSnapshot()): Showcase {
     id: n.id, tier: TIER_INDEX.get(n.tier)!, label: n.label, title: n.title, files: n.files ?? [],
     detail: n.group === RPC ? "RPC function" : n.detail, tone: n.tone ?? null, // a table's RLS tone, as the report has it (BR-29)
   }));
-  const edges = model.edges.map((e): ShowEdge => ({ from: index.get(e.from)!, to: index.get(e.to)!, kind: e.kind, count: e.count, rels: e.rels ?? [], evidence: evidenceOf(s, model, e.from, e.to, e.kind) }));
+  const edges = model.edges.map((e): ShowEdge => ({ from: index.get(e.from)!, to: index.get(e.to)!, kind: e.kind, count: e.count, rels: e.rels ?? [], ...evidenceOf(s, model, e.from, e.to, e.kind) }));
   // Every line of the model is drawn: none touches a box left out, since a box is left out only when it has no line.
   if (edges.some((e) => e.from === undefined || e.to === undefined)) throw new Error("The sample's graph lost an end of a line.");
   const tableOf = new Map(nodes.map((n, i) => [n.id.replace(/^supabase:/, ""), i]));
@@ -112,14 +92,25 @@ export function showcase(s: Snapshot = sampleSnapshot()): Showcase {
   return { nodes, edges, finding, data: heroData(nodes, edges), model, left: drawn.filter((n) => !linked.has(n.id)).map((n) => n.title) };
 }
 
-/** Every place the links of a line are made, as the viewer's panel reads them (map-lines.ts), each with its own doing. */
-function evidenceOf(s: Snapshot, model: MapModel, from: string, to: string, kind: EdgeKind): Evidence[] {
-  return reportOf(s, linesOf(model, from, to, kind)).groups.flatMap((g) => g.rows).flatMap((x) => x.where.map((at, k) => ({
-    at, what: kind === "imports" ? `imports ${base(x.target)}` : kind === "invokes" ? "invoked" : x.opsAt[k]!.join(", ") || x.word,
-  })));
+/**
+ * The evidence of a line, as the viewer's panel reads it (map-lines.ts): a data line's every call, one entry each with
+ * its operation, matched to the link's own table, bucket or RPC (Codex BR-38: calls on a shared source line go to their
+ * own targets, and two calls on one line are two); an import or edge function line's distinct places, which is all the
+ * snapshot keeps of those. `calls`: whether every entry is a call (else the entries are places).
+ */
+function evidenceOf(s: Snapshot, model: MapModel, from: string, to: string, kind: EdgeKind): { evidence: Evidence[]; calls: boolean } {
+  const rows = reportOf(s, linesOf(model, from, to, kind)).groups.flatMap((g) => g.rows);
+  const calls = kind === "data" && rows.every((x) => x.callsAt !== null);
+  const evidence = rows.flatMap((x) => x.where.flatMap((at, k): Evidence[] => {
+    if (kind === "imports") return [{ at, what: `imports ${base(x.target)}` }];
+    if (kind === "invokes") return [{ at, what: "invoked" }];
+    return calls ? x.callsAt![k]!.map((what) => ({ at, what })) : [{ at, what: x.opsAt[k]!.join(", ") || x.word }];
+  }));
+  return { evidence, calls };
 }
 
-const KIND_WORD: Record<EdgeKind, [string, string]> = { imports: ["import", "imports"], data: ["Supabase call", "Supabase calls"], invokes: ["edge function call", "edge function calls"] };
+/** What a line's count is of: Supabase calls, where the snapshot keeps each one; else places, all it keeps (BR-38). */
+const countWords = (e: ShowEdge): [string, string] => (e.calls ? ["Supabase call", "Supabase calls"] : ["place", "places"]);
 /** The legend's words for each kind, as the report's legend has them. */
 export const KIND_WORDS: Record<EdgeKind, string> = { imports: "imports", data: "Supabase calls", invokes: "edge function calls" };
 export const kindCount = (edges: ShowEdge[], kind: EdgeKind): number => edges.filter((e) => e.kind === kind).length;
@@ -128,15 +119,16 @@ export const kindCount = (edges: ShowEdge[], kind: EdgeKind): number => edges.fi
 const base = (where: string) => where.slice(where.lastIndexOf("/") + 1);
 
 /**
- * What the readout under the graph says about each box and line: plain sentences, set as text by the script. A line
- * counts its places, each import or call once, so "3 Supabase calls" lists three call sites (Codex BR-22).
+ * What the readout under the graph says about each box and line: plain sentences, set as text by the script. A data
+ * line counts its Supabase calls, each once, so "3 Supabase calls" lists three calls (Codex BR-22, BR-38); an import or
+ * edge function line counts its places, since the snapshot keeps only those.
  */
 function heroData(nodes: ShowNode[], edges: ShowEdge[]): HeroData {
   const lineSay = edges.map((e) => {
     const said = new Map<string, string[]>();
     for (const x of e.evidence) said.set(x.what, [...(said.get(x.what) ?? []), base(x.at)]);
     const how = [...said].map(([verb, where]) => `${verb} in ${where.join(", ")}`).join("; ");
-    return `${nodes[e.from]!.label} → ${nodes[e.to]!.label} · ${plural(e.evidence.length, KIND_WORD[e.kind][0], KIND_WORD[e.kind][1])} · ${how}`;
+    return `${nodes[e.from]!.label} → ${nodes[e.to]!.label} · ${plural(e.evidence.length, ...countWords(e))} · ${how}`;
   });
   const nodeSay = nodes.map((n, i) => {
     const out = edges.filter((e) => e.from === i).map((e) => nodes[e.to]!.label);

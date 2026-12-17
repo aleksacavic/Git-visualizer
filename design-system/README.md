@@ -29,7 +29,9 @@ Costing-model's test of the same name):
 - Every pair of colours the report draws meets WCAG contrast (4.5:1 text, 3:1 marks and the focus ring), light and dark.
   The one exception is the logo's amber dot (below, "The mark").
 - Dark mode is written once: `theme.js` sets `data-scheme` on `<html>` before first paint, and the palette switches on
-  that alone. The layout changes at two widths only: 760 (a phone) and 1100.
+  that alone. The layout changes at two widths only: 760 (a phone) and 1100. The landing page's graph alone also
+  switches drawing at 1360 (Codex BR-40: below it the wide drawing's labels would fall under 11 px); that is the
+  graph's own switch, in `site/site-hero.css` only, checked against `NARROW` in `site/hero-motion.ts`.
 
 `theme.js` is Costing-model's, with its storage key renamed (`gv-theme`), its global renamed to `window.gvTheme`, and
 the accent choice removed: the report has one accent, steel.
@@ -200,7 +202,7 @@ file (`/site/site.css`), with the fonts beside it (`/site/fonts/`) and `theme.js
 top bar, sections, cards and notes, and draw their own parts on top: the site's links in the bar, a large title, the
 request form (the website's line fields, its honeypot field hidden), buttons, and the sample's frame filling the window below the bar. Same rules
 as the app, checked by `test/ui-tokens.test.ts`: tokens only, no primitive, every token it reads defined, layout
-changes at 760 and 1100 only.
+changes at 760 and 1100 only (the landing graph also switches drawing at 1360, below).
 
 The landing page (redone 2026-12-17, D-23, after the owner's PreCon Intelligence) adds, from existing tokens:
 
@@ -337,6 +339,12 @@ strength while the pointer traces another box. The animation's sizes are tokens 
 for rises, the pulse's length and speed and the finding's strokes; `--site-motion-rise`, `--site-motion-dialog`;
 BR-31). From 1100 down, a tablet included, the graph is the phone drawing, at most `--hero-phone-max` wide and centred
 (BR-28). The legend counts lines; the table adds each link's evidence and the finding (BR-22, BR-24).
+
+Round 4 (2026-12-17): from 1360 down, a narrow desktop window included, the graph is the phone drawing (BR-40), and
+the wide drawing is at least `--hero-graph-min` tall, now `--layout-hero-legible` (the primitive `--web-size-500`; it
+was `--layout-map-fill-min`), so its labels are drawn at 11 px or more on a short window too. The app's report screen
+has a message line under its bar (`.app-report-message`, `--type-caption`), for what the app has to say about the
+report shown (BR-35).
 
 ## The owner portal (phase 6, step F)
 

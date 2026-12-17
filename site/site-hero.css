@@ -118,10 +118,12 @@
 .site-graph-evidence { margin: 0; padding: 0; list-style: none; }
 .site-graph-rows tfoot td { color: var(--text); border-bottom: 0; }
 
-/* ---------- A tablet and a phone: the rows and arcs drawing, near its own size, its readout kept in sight while it says
- * something (Codex BR-28: the five columns shrunk to a tablet's width drew 6 px labels). The same width as hero-motion.ts's
- * NARROW and the site's other layout change ---------- */
-@media (max-width: 1100px) {
+/* ---------- Up to 1360 (a phone, a tablet, a narrow desktop window): the rows and arcs drawing, near its own size, its
+ * readout kept in sight while it says something. The wide drawing is 1404 units across with 12-unit labels, so below
+ * this width it would draw them under 11 px (Codex BR-28, BR-40; 1360 leaves room for a scrollbar and the gutters); its
+ * height is kept at --hero-graph-min or more, so a short window doesn't shrink them either. The same width as
+ * hero-motion.ts's NARROW: the graph's own switch, not one of the page's layout widths (760, 1100) ---------- */
+@media (max-width: 1360px) {
   .site-graph-wide { display: none; }
   .site-graph-phone { display: block; max-width: var(--hero-phone-max); margin: 0 auto; }
   .site-graph-readout { display: none; }

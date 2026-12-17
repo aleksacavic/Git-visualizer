@@ -13,12 +13,14 @@
 export type Rate = { limit: number | null; remaining: number | null; resetAt: number | null };
 
 /**
- * What a job's clients share: GitHub's rate headers as last seen, when the requests of the last second started (the
- * pace), how many requests are out without an answer, how many have started (each request's number), the requests that
- * ended without a count (each kept as the number the next request to start would have), and who waits for an answer.
+ * What a job's clients share: GitHub's rate headers as last seen, the window (reset) the count in them is from (Codex
+ * BR-37: the newest reset seen can be newer than the count, when an answer brought a reset and no count), when the
+ * requests of the last second started (the pace), how many requests are out without an answer, how many have started
+ * (each request's number), the requests that ended without a count (each kept as the number the next request to start
+ * would have), and who waits for an answer.
  */
-export type Shared = { rate: Rate; starts: number[]; out: number; started: number; uncounted: number[]; waiting: (() => void)[] };
-export const newShared = (): Shared => ({ rate: { limit: null, remaining: null, resetAt: null }, starts: [], out: 0, started: 0, uncounted: [], waiting: [] });
+export type Shared = { rate: Rate; countWindow: number | null; starts: number[]; out: number; started: number; uncounted: number[]; waiting: (() => void)[] };
+export const newShared = (): Shared => ({ rate: { limit: null, remaining: null, resetAt: null }, countWindow: null, starts: [], out: 0, started: 0, uncounted: [], waiting: [] });
 
 /** What GitHub's latest count leaves once the requests that ended without a count are taken off; null if it never said. */
 export function leftOf(s: Shared): number | null {
@@ -66,26 +68,29 @@ export const hasCount = (h: Headers) => whole(h.get("x-ratelimit-remaining")) !=
 
 /**
  * Reads the rate headers of the answer to request number `id`. Answers in flight together arrive in any order, so a
- * count raises what was seen only on positive evidence of a newer window: a reset later than the one seen (Codex
- * review 6 round 3, BR-18). Within the window seen, or with no reset to say which window it is, the lowest count is
- * the truth; a count from an older window is ignored, and the window never moves back.
+ * count raises what was seen only on positive evidence of a newer window: a reset later than the window the count
+ * seen is from (Codex review 6 rounds 3 and 4, BR-18 and BR-37). That window is tracked apart from the newest reset
+ * seen, so an answer with a newer reset and no count doesn't tie the old count to the new hour: the new hour's first
+ * count replaces it, in whichever order the two arrive. Within the count's window, or with no reset to say which window
+ * it is (taken as the newest seen), the lowest count is the truth; a count from an older window than the newest seen is
+ * ignored, and the window never moves back.
  */
 export function observe(s: Shared, id: number, h: Headers): void {
   const limit = whole(h.get("x-ratelimit-limit"));
   const remaining = whole(h.get("x-ratelimit-remaining"));
   const reset = whole(h.get("x-ratelimit-reset"));
   const rate = s.rate;
-  // Newer only against a window seen: before any reset, a count is only ever lowered.
-  const newer = reset !== null && rate.resetAt !== null && reset > rate.resetAt;
-  const older = reset !== null && rate.resetAt !== null && reset < rate.resetAt;
-  if (older) return; // an answer from an hour already over says nothing about this one
+  if (reset !== null && rate.resetAt !== null && reset < rate.resetAt) return; // an hour already over says nothing about this one
   if (limit !== null) rate.limit = limit;
+  if (reset !== null && (rate.resetAt === null || reset > rate.resetAt)) rate.resetAt = reset;
   if (remaining !== null) {
+    // Newer only against the count's own known window: before any reset, a count is only ever lowered.
+    const newer = reset !== null && s.countWindow !== null && reset > s.countWindow;
     rate.remaining = newer || rate.remaining === null ? remaining : Math.min(rate.remaining, remaining);
+    s.countWindow = reset ?? rate.resetAt;
     // A request started after one that ended without a count: its count includes that one.
     s.uncounted = s.uncounted.filter((after) => after > id);
   }
-  if (reset !== null && (rate.resetAt === null || newer)) rate.resetAt = reset;
 }
 
 export function whole(v: string | null): number | null {

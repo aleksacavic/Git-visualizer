@@ -247,6 +247,7 @@ async function scan(): Promise<void> {
     return;
   } finally {
     live.end();
+    opener.scanEnds();
     if ($("pick-message").textContent === BUSY) say($("pick-message"), ""); // the scan it was about has ended
   }
   report({ kind: results.length > 1 ? "compare" : "scan", errorKind: null, files: sum(results.map((r) => r.snapshot.inventory.length)), bytes: sum(results.map((r) => r.meta.bytes)), ms: performance.now() - started });
@@ -267,13 +268,13 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 /**
  * Opens a report, with the previous scan of the same repository if the saved scans say which. Shown only if `ticket`
  * is still the newest opening and no scan runs (BR-19). Saved scans that can't be read don't keep it from opening:
- * it opens without the previous scan, and the visitor is told (BR-20).
+ * it opens without the previous scan, and the report's screen says so (BR-20, BR-35).
  */
 async function showReport(s: Shown, ticket: number): Promise<void> {
   if (!opener.may(ticket)) return;
   const { list, previous, unread } = await readAround(saved, s);
-  if (unread) say($("saved-message"), UNREAD);
-  opener.open(ticket, () => screen.report(s, previous, othersOf(list, s)));
+  // Said on the report's own screen, and only if this opening shows (BR-35).
+  opener.open(ticket, () => screen.report(s, previous, othersOf(list, s), unread ? UNREAD : ""));
 }
 
 /** Opens a comparison, the older first, if `ticket` may still take the screen (BR-19). */
@@ -340,6 +341,7 @@ async function load(input: HTMLInputElement): Promise<void> {
 // Wiring
 
 screen.onBack = () => {
+  opener.cancel(); // a comparison still being read doesn't undo Back (BR-36)
   screen.close();
   show($("home"), true);
 };

@@ -1,7 +1,7 @@
 // The landing page graph's motion (D-34), only for a reader who hasn't asked for reduced motion (hero.ts checks):
 // - the scan: a beam sweeps across the drawing, from the screens to the database (down the rows on a phone); each tier
-//   lights as it passes, its boxes come up, the lines leaving it draw themselves to their heads; the graph ends on its
-//   finding, under its box;
+//   lights as it passes, its boxes come up (at once, if the keyboard reaches one first: BR-41), the lines leaving it
+//   draw themselves to their heads; the graph ends on its finding, under its box;
 // - then the pulses: a short light travels each line its way, tier after tier, so the app's requests are seen flowing
 //   from the screens through the server to the database, again and again.
 // Everything is the Web Animations API, paused while the drawing is off screen or the tab is hidden, and only the
@@ -15,10 +15,11 @@ const EASE = "cubic-bezier(0.33, 1, 0.68, 1)";
 const MS = { lead: 500, sweep: 2600, rise: 420, draw: 520, settle: 700, cycle: 5200 } as const;
 
 /**
- * The query that picks the narrow drawing (rows and arcs): a phone and a tablet (Codex BR-28). site-hero.css switches
- * the drawings at the same width; test/site-hero-access.test.ts checks the two agree.
+ * The query that picks the narrow drawing (rows and arcs): a phone, a tablet and a desktop window too narrow for the
+ * wide drawing's labels to reach 11 px (Codex BR-28, BR-40). site-hero.css switches the drawings at the same width;
+ * test/site-hero-access.test.ts checks the two agree.
  */
-export const NARROW = "(max-width: 1100px)";
+export const NARROW = "(max-width: 1360px)";
 
 /** The motion's sizes (Codex BR-31): the website's tokens (design-system/web.css), as the page resolves them. */
 function sizes() {
@@ -53,7 +54,10 @@ function scan(svg: SVGSVGElement, axis: Axis, length: number, z: Sizes): Promise
   }
   for (const n of svg.querySelectorAll<SVGGElement>("g.g-node")) {
     const box = n.querySelector<SVGGraphicsElement>(".g-box")!.getBBox() as DOMRect;
-    all.push(n.animate([{ opacity: 0.15, transform: axis.move(-z.rise) }, { opacity: 1, transform: axis.move(0) }], { duration: MS.rise, delay: at(axis.pos(box)), easing: EASE, fill: "backwards" }));
+    const a = n.animate([{ opacity: 0.15, transform: axis.move(-z.rise) }, { opacity: 1, transform: axis.move(0) }], { duration: MS.rise, delay: at(axis.pos(box)), easing: EASE, fill: "backwards" });
+    all.push(a);
+    // A box the keyboard reaches before the beam is shown whole at once, so its focus ring isn't dimmed (Codex BR-41).
+    n.addEventListener("focus", () => (a.playState === "running" || a.playState === "paused") && a.finish(), { once: true });
   }
   for (const e of svg.querySelectorAll<SVGGElement>("g.g-edge")) {
     const line = e.querySelector<SVGPathElement>(".g-line");

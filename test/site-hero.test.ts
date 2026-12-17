@@ -49,6 +49,20 @@ describe("the landing page's graph, as built (D-34)", () => {
     expect(heroGraph(showcase(a)).figure.text).toBe(heroGraph(g).figure.text);
   });
 
+  it("draws in each SVG exactly the model's lines: the rendered ends and kinds, as a multiset (BR-43)", () => {
+    const fig = heroGraph(g).figure.text;
+    const decode = (t: string) => t.replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n))).replace(/&amp;/g, "&");
+    const model = g.model.edges.map((e) => [g.model.nodes.find((n) => n.id === e.from)!.label, g.model.nodes.find((n) => n.id === e.to)!.label, e.kind].join(" | ")).sort();
+    for (const id of ["hg", "hp"]) {
+      const svg = new RegExp(`<svg[^>]*id="${id}"[\\s\\S]*?</svg>`).exec(fig)![0];
+      // Each box by its rendered name, as the reader sees it; each line by the boxes it says it joins, and its kind.
+      const names = new Map([...svg.matchAll(/<g class="g-node[^"]*" data-node="(\d+)"[\s\S]*?<text class="g-label"[^>]*>([^<]*)<\/text>/g)].map((m) => [m[1]!, decode(m[2]!)]));
+      expect(names.size, id).toBe(g.nodes.length);
+      const drawn = [...svg.matchAll(/<g class="g-edge[^"]*" data-line="\d+" data-from="(\d+)" data-to="(\d+)" data-kind="(\w+)"/g)].map((m) => [names.get(m[1]!), names.get(m[2]!), m[3]].join(" | ")).sort();
+      expect(drawn, id).toEqual(model);
+    }
+  });
+
   it("puts the graph in the hero under a short headline, labelled as a sample, with the same lines as a table", () => {
     const html = read("index.html");
     const hero = html.slice(html.indexOf('id="hero"'), html.indexOf('id="tour"'));

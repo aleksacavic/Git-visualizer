@@ -94,9 +94,13 @@ export class ReportScreen {
     if (tellViewer) this.frame?.setTheme(t);
   }
 
-  /** A report, with the previous scan of the same repository for "since the last scan". */
-  report(s: Shown, previous: Snapshot | null, others: SavedMeta[]): void {
+  /**
+   * A report, with the previous scan of the same repository for "since the last scan", and what the app has to say
+   * about it (the saved scans couldn't be read: Codex BR-35), on the report's own screen.
+   */
+  report(s: Shown, previous: Snapshot | null, others: SavedMeta[], message = ""): void {
     this.shown = s;
+    $("report-message").textContent = message;
     $("report-title").textContent = `${s.fullName} · ${short(s.commitSha)}`;
     $("report-note").textContent = [s.repoIdReason === "history-too-long" ? "First commit unknown: the history was too long to check, so comparisons are marked uncertain." : "", leftOutNote(s)].filter(Boolean).join(" ");
     show($("download"), true);
@@ -107,6 +111,7 @@ export class ReportScreen {
   /** A comparison of two snapshots, the older first. */
   compare(a: Shown, b: Shown): void {
     this.shown = null;
+    $("report-message").textContent = "";
     $("report-title").textContent = `${b.fullName} · ${short(a.commitSha)} → ${short(b.commitSha)}`;
     const uncertain = a.repoIdReason !== null || b.repoIdReason !== null;
     $("report-note").textContent = [uncertain ? "First commit unknown on one side: the history was too long to check." : "", leftOutCompareNote(a, b)].filter(Boolean).join(" ");

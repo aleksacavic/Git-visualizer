@@ -2,12 +2,14 @@
 // reads only the sample's own regular files (BR-17), every count says what it counts (BR-21, BR-22), the table under
 // the graph holds every line's evidence and the finding (BR-24), repository text survives the page's assembly
 // exactly (BR-26), a table's RLS tone is the report's own (BR-29), and the landing page's words are true (BR-30).
+// Round 4: calls that share a source line go to their own tables and are each counted (BR-38).
 import { afterAll, describe, expect, it } from "vitest";
 import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync, execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { SAMPLE_REPO, sampleSnapshot, scanSample, showcase, type Showcase } from "../src/web/build/landing-sample.ts";
 import { heroGraph } from "../src/web/build/landing-graph.ts";
+import { reportOf } from "../src/web/viewer/map-lines.ts";
 import { tourArt } from "../src/web/build/landing-art.ts";
 import { fillLanding } from "../src/web/build/site.ts";
 import { compareSnapshots, filesChanged } from "../src/core/compare/compare.ts";
@@ -101,6 +103,43 @@ describe("every count says what it counts (BR-21, BR-22)", () => {
   });
 });
 
+describe("a shared source line's calls go to their own tables, each counted (BR-38)", () => {
+  /** The sample, with one line that inserts into and selects from invoices and updates payments. */
+  const shared = () => {
+    const { repo } = copySample();
+    writeFileSync(join(repo, "apps", "api", "src", "routes", "refunds.server.ts"), 'import { db } from "../lib/db.server";\nexport const refund = (id: string) => Promise.all([db.from("invoices").insert({ id }), db.from("invoices").select("id"), db.from("payments").update({ id })]);\n');
+    return scanSample(repo);
+  };
+  const lineOf = (x: Showcase, to: string) => x.data.lines[x.edges.findIndex((e) => x.nodes[e.from]!.label === "api/routes" && x.nodes[e.to]!.label === to)]!;
+
+  it("gives each table only its own operations, and counts both invoice calls", () => {
+    const x = showcase(shared());
+    const invoices = lineOf(x, "invoices"), payments = lineOf(x, "payments");
+    expect(invoices).toMatch(/^api\/routes → invoices · 5 Supabase calls · /);
+    expect(invoices).toMatch(/insert in [^;]*refunds\.server\.ts:2/);
+    expect(invoices).toMatch(/select in [^;]*refunds\.server\.ts:2/);
+    expect(invoices).not.toMatch(/update in [^;]*refunds\.server\.ts:2/);
+    expect(payments).toMatch(/update in [^;]*refunds\.server\.ts:2/);
+    expect(payments).not.toMatch(/(insert|select) in [^;]*refunds\.server\.ts:2/);
+  });
+
+  it("gives the viewer's panel the same: each place's operations and calls for that link's own table", () => {
+    const s = shared();
+    const rows = reportOf(s, s.relationships.filter((r) => r.from.type === "file" && r.from.path.endsWith("refunds.server.ts")).map((r) => r.id)).groups.flatMap((gr) => gr.rows);
+    const row = (t: string) => rows.find((r) => r.target === `table ${t}`)!;
+    expect(row("invoices")).toMatchObject({ where: ["apps/api/src/routes/refunds.server.ts:2"], opsAt: [["insert", "select"]], callsAt: [["insert", "select"]] });
+    expect(row("payments")).toMatchObject({ where: ["apps/api/src/routes/refunds.server.ts:2"], opsAt: [["update"]], callsAt: [["update"]] });
+  });
+
+  it("counts imports and edge function calls as places, since the snapshot gives only their distinct places", () => {
+    g.edges.forEach((e, k) => {
+      const said = g.data.lines[k]!;
+      if (e.kind === "data") expect(said, said).toMatch(/ · \d+ Supabase calls? · /);
+      else expect(said, said).toMatch(/ · \d+ places? · /);
+    });
+  });
+});
+
 describe("the table under the graph holds what the drawing shows (BR-24)", () => {
   it("lists each line's evidence, with what it does at each place, and the finding", () => {
     const fig = heroGraph(g).figure.text;
@@ -174,3 +213,19 @@ describe("the landing page claims only what the code does (BR-30)", () => {
     expect(text).toMatch(/You can download each scan as a file\./);
   });
 });
+
+describe("the Code panel describes the Code view, and sends the inventory to Files (BR-42)", () => {
+  it("promises in Code only what the viewer's Code tab holds", () => {
+    const panel = /<div class="site-panel" id="tour-code"[\s\S]*?<\/figure>/.exec(LANDING)![0];
+    const copy = /<div class="site-panel-copy">([\s\S]*?)<\/div>/.exec(panel)![1]!.replace(/<[^>]+>/g, "");
+    const lead = /<p>([\s\S]*?)<\/p>/.exec(panel)![1]!;
+    // The Code tab: files and lines by kind, where application code runs, the TypeScript conversion and the JavaScript
+    // files left, then frameworks and dependencies, tests, Docker and CI (src/web/viewer/view.ts, draw-report.ts).
+    expect(lead).not.toMatch(/every file|its kind, language and size/i);
+    expect(lead).toMatch(/by kind/);
+    expect(lead).toMatch(/JavaScript to TypeScript/);
+    // Each file's kind, language and size: the Files view, named as such.
+    expect(copy).toMatch(/Files view[^.]*every file, its kind, language and size/i);
+  });
+});
+

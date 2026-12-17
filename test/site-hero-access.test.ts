@@ -2,17 +2,24 @@
 // review 6 round 3): the table reached from the keyboard holds every line's evidence and the finding (BR-24); a
 // focused box keeps a ring of its own while the pointer traces another (BR-25); the motion follows the drawing that is
 // shown and on screen, and stops when reduced motion is asked for (BR-27); a tablet gets a readable drawing (BR-28);
-// and the sample's viewer follows the page's theme (BR-23). Every legend switch in both layouts: site-hero.test.ts.
+// and the sample's viewer follows the page's theme (BR-23). Round 4: nothing new moves once reduced motion is asked
+// for, the counters included (BR-39); a box reached by the keyboard mid-sweep is shown whole, its ring at full
+// strength (BR-41); the drawing is chosen so its labels are 11 px or more at every window size measured (BR-40).
+// Every legend switch in both layouts: site-hero.test.ts.
 // Fails without Chromium unless UNDERGIT_SKIP_BROWSER=1.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { buildSite } from "../src/web/build/build.ts";
 import { showcase } from "../src/web/build/landing-sample.ts";
 import { StaticSite, SITE } from "./helpers/static-site.ts";
 import { tempDir } from "./helpers/repo.ts";
 import { chromium, skipBrowser, type Browser } from "./helpers/viewer-browser.ts";
 
-declare const document: any, getComputedStyle: any, window: any, localStorage: any;
+declare const document: any, getComputedStyle: any, window: any, localStorage: any, Element: any;
+
+/** The query hero-motion.ts picks the narrow drawing by (read as text: the file is typed for the browser). */
+const NARROW = /export const NARROW = "([^"]+)"/.exec(readFileSync(join(import.meta.dirname, "..", "site", "hero-motion.ts"), "utf8"))![1]!;
 
 const dist = tempDir("undergit-hero-access-");
 const g = showcase();
@@ -130,8 +137,74 @@ describe.skipIf(skipBrowser("the landing page's graph, access and motion"))("the
     await context.close();
   });
 
-  for (const [w, h] of [[768, 1024], [1024, 768]] as const)
-    it(`draws a readable graph on a tablet, ${w}×${h}: labels at 11 px or more, clear of each other, no sideways scroll`, async () => {
+  /** Records every element the page animates (Element.animate), and holds every animation frame until `step`. */
+  const recorder = (context: any) => context.addInitScript(() => {
+    const w = window as any;
+    const real = Element.prototype.animate;
+    w.animated = [];
+    Element.prototype.animate = function (this: any, ...a: any[]) {
+      w.animated.push(this.id || this.getAttribute("class") || this.tagName);
+      return real.apply(this, a as any);
+    };
+    w.frames = new Map();
+    let n = 0;
+    w.requestAnimationFrame = (cb: (t: number) => void) => (w.frames.set(++n, cb), n);
+    w.cancelAnimationFrame = (id: number) => w.frames.delete(id);
+    w.step = () => {
+      const due = [...w.frames.values()];
+      w.frames.clear();
+      for (const cb of due) cb(performance.now());
+    };
+  });
+
+  it("starts nothing new once reduced motion is asked for, and stops the counters where they end (BR-39)", async () => {
+    const { context, page, console } = await open({}, "/", recorder);
+    await page.waitForFunction(() => (window as any).frames.size > 0); // the counters have begun
+    await page.evaluate(() => void ((window as any).changed = new Promise((r) => window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", r, { once: true }))));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.evaluate(() => (window as any).changed); // the page's own listeners, made earlier, have heard it
+    await page.evaluate(() => ((window as any).animated = []));
+    // The counters: no frame left to run, each showing its own number.
+    for (let i = 0; i < 3; i++) await page.evaluate(() => (window as any).step());
+    const counts = await page.evaluate(() => [...document.querySelectorAll("[data-count]")].map((d: any) => [d.textContent, d.getAttribute("data-count")]));
+    expect(counts.length).toBeGreaterThan(0);
+    for (const [shown, end] of counts) expect(shown).toBe(end);
+    expect(await page.evaluate(() => (window as any).frames.size)).toBe(0);
+    // Request access and the tour's tabs open still.
+    await page.click(".top-bar [data-rq]");
+    await page.waitForSelector("#request-dialog[open]");
+    await page.keyboard.press("Escape");
+    await page.click("#tour .site-tabs [role=tab] >> nth=1");
+    expect(await page.evaluate(() => (window as any).animated)).toEqual([]);
+    expect(console).toEqual([]);
+    await context.close();
+  });
+
+  it("finishes a box's reveal when the keyboard reaches it during the sweep, so its ring is at full strength (BR-41)", async () => {
+    const { context, page, console } = await open();
+    // The sweep under way, held where it is: the last tier's boxes not yet revealed.
+    await page.waitForFunction(() => document.querySelector("#hg")?.classList.contains("is-scanning"));
+    await page.evaluate(() => document.getAnimations().forEach((a: any) => a.pause()));
+    const last = Math.max(...g.nodes.map((n) => n.tier));
+    const target = g.nodes.findIndex((n) => n.tier === last);
+    const node = `#hg g.g-node[data-node="${target}"]`;
+    expect(Number(await page.evaluate((sel: string) => getComputedStyle(document.querySelector(sel)).opacity, node))).toBeLessThan(1);
+    await page.focus('#hero-map .site-legend-item[data-kind="invokes"]');
+    for (let i = 0; i < 40 && (await page.evaluate(() => document.activeElement?.getAttribute("data-node"))) !== String(target); i++) await page.keyboard.press("Tab");
+    const s = await page.evaluate((sel: string) => {
+      const n = document.querySelector(sel), ring = n.querySelector(".g-focus");
+      return { focused: document.activeElement === n, visible: n.matches(":focus-visible"), opacity: getComputedStyle(n).opacity, ring: getComputedStyle(ring).stroke };
+    }, node);
+    expect(s).toMatchObject({ focused: true, visible: true, opacity: "1" });
+    expect(s.ring).not.toBe("none");
+    expect(console).toEqual([]);
+    await context.close();
+  });
+
+  // Tablets (BR-28), just above the old switch at 1100, either side of the new one, short desktop windows and wide
+  // ones (round 4, BR-40): the drawing is chosen by the scale it would be drawn at, in both dimensions.
+  for (const [w, h] of [[768, 1024], [1024, 768], [1101, 1024], [1280, 720], [1360, 900], [1361, 768], [1440, 900], [1440, 700], [1600, 900], [1920, 1080]] as const)
+    it(`draws a readable graph at ${w}×${h}: labels at 11 px or more, clear of each other, no sideways scroll`, async () => {
       const { context, page, console } = await open({ viewport: { width: w, height: h }, reducedMotion: "reduce" });
       const m = await page.evaluate(() => {
         const svg = [...document.querySelectorAll(".site-graph-svg")].find((s: any) => getComputedStyle(s).display !== "none");
@@ -147,6 +220,8 @@ describe.skipIf(skipBrowser("the landing page's graph, access and motion"))("the
         return { id: svg.id, text: px, clash, page: document.documentElement.scrollWidth, right: Math.max(...labels.map((r: any) => r.right)) };
       });
       expect(m.text, m.id).toBeGreaterThanOrEqual(11);
+      // The motion moves the drawing that is shown (hero-motion.ts's NARROW agrees with the stylesheet's switch).
+      expect(m.id).toBe(await page.evaluate((q: string) => (window.matchMedia(q).matches ? "hp" : "hg"), NARROW));
       expect(m.clash).toBe(0);
       expect(m.page).toBeLessThanOrEqual(w);
       expect(m.right).toBeLessThanOrEqual(w);

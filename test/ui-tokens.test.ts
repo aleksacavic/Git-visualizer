@@ -94,7 +94,10 @@ describe("design tokens", () => {
       expect(all.has(v), `site.css reads ${v}, which no layer defines`).toBe(true);
     }
     const widths = [...SITE_CSS.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
-    for (const w of widths) expect([760, 1100]).toContain(w);
+    // The landing graph's own switch of drawing (BR-40), at hero-motion.ts's NARROW, in its own stylesheet only.
+    const graph = Number(/export const NARROW = "\(max-width:\s*(\d+)px\)"/.exec(read("site/hero-motion.ts"))![1]);
+    for (const w of widths) expect([760, 1100, graph]).toContain(w);
+    expect(noComments([read("site/site.css"), read("site/site-landing.css")].join("\n"))).not.toMatch(new RegExp(`width:\\s*${graph}px`));
     expect(SITE_CSS).not.toMatch(/url\(/);
   });
 

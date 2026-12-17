@@ -126,7 +126,9 @@ Don't:
 | `kit/social-card.svg`, `kit/social-card.png` | 1200 × 630 on paper: the lockup, the landing page's own title and line, the URL, and the mark large with its surface running off the edge |
 | `kit/social-card-dark.svg`, `kit/social-card-dark.png` | The same on night |
 
-Every text in the SVGs is outlined from the design system's fonts, so the files look the same anywhere.
+Every text in the SVGs is outlined into paths, so the files look the same anywhere: the name and the social card's
+title from the kit's own face in `fonts/` (Bricolage Grotesque Bold), the rest from the design system's fonts in
+`design-system/fonts/`.
 
 ## How the files are made
 

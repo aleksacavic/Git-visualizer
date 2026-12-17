@@ -1,7 +1,8 @@
 // GitHub's hourly allowance as a job sees it (src/web/app/github/rate.ts; Codex review 6 round 3, BR-18): an older
 // observation never gives back allowance already spent. A count without a reset header can't raise the count, a reset
 // older than the one seen is ignored, and only a newer reset (a new hour) raises it. Both orders of two answers, with
-// the real client and a fake GitHub that counts each request on arrival. Offline.
+// the real client and a fake GitHub that counts each request on arrival. A newer reset that comes without a count
+// doesn't tie the old count to the new hour: the new hour's first count replaces it (round 4, BR-37). Offline.
 import { describe, expect, it } from "vitest";
 import { Client } from "../src/web/app/github/client.ts";
 import { GitHubError } from "../src/web/app/github/errors.ts";
@@ -91,5 +92,40 @@ describe("an older observation can't restore spent allowance (BR-18)", () => {
     expect((third as GitHubError).kind).toBe("rate-limit");
     expect(sent).toBe(3);
     expect(refused).toBe(0);
+  });
+});
+
+describe("a newer reset without a count doesn't carry the old count into the new window (BR-37)", () => {
+  /** Three left in this hour; then, in the next hour, an answer with only a reset and one with a count. */
+  const headersOnly = (reset: number) => new Headers({ "x-ratelimit-reset": String(reset) });
+  for (const order of [["reset", "count"], ["count", "reset"]] as const) {
+    it(`takes the new window's first count, ${order.join(" then ")}`, () => {
+      const s = newShared();
+      observe(s, begin(s), headers(3, R));
+      end(s, true);
+      const a = begin(s), b = begin(s);
+      const answers = { reset: () => observe(s, a, headersOnly(R + 3600)), count: () => observe(s, b, headers(4998, R + 3600)) };
+      for (const k of order) {
+        answers[k]();
+        end(s, true);
+      }
+      expect(s.rate).toMatchObject({ remaining: 4998, resetAt: R + 3600 });
+      // A scan that needs four requests isn't refused on the old hour's three.
+      for (let i = 0; i < 4; i++) begin(s);
+      expect(admit(s, 0)).toBe("yes");
+    });
+  }
+
+  it("still keeps the lower count within the new window", () => {
+    const s = newShared();
+    observe(s, begin(s), headers(3, R));
+    end(s, true);
+    observe(s, begin(s), headersOnly(R + 3600));
+    end(s, true);
+    observe(s, begin(s), headers(4998, R + 3600));
+    end(s, true);
+    observe(s, begin(s), headers(4999, R + 3600)); // a late answer of the same hour
+    end(s, true);
+    expect(s.rate).toMatchObject({ remaining: 4998, resetAt: R + 3600 });
   });
 });

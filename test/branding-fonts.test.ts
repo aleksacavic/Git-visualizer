@@ -49,3 +49,16 @@ describe("the brand kit's fonts (BR-32)", () => {
     expect(using).toEqual([]);
   });
 });
+
+describe("the kit's summary names where its text is outlined from (BR-45)", () => {
+  it("names each folder the outline tool reads, beside the kit's file list", () => {
+    const readme = read("branding/README.md");
+    const summary = /^Every text in the SVGs is outlined[^\n]*(?:\n(?!\n)[^\n]*)*/m.exec(readme)?.[0] ?? "";
+    expect(summary).not.toBe("");
+    for (const dir of new Set(outlined().map((l) => relative(ROOT, l.dir).split("\\").join("/")))) {
+      const named = dir === "branding/fonts" ? /`fonts\/`|`branding\/fonts\/?`/ : new RegExp(`\`${dir}\/?\``);
+      expect(summary, dir).toMatch(named);
+    }
+  });
+});
+

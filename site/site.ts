@@ -7,11 +7,12 @@
 // site's motion is here (the Web Animations API): the design system has no timing token, and its stylesheets carry
 // none; its sizes are the website's tokens (design-system/web.css, `--site-motion-*`, Codex BR-31), read when it runs.
 // A reader who asks for reduced motion sees every part at once, finished, with nothing moving, and one who asks while
-// the page is open sees what moves stop (BR-27).
+// the page is open sees what moves stop, the counters at their own numbers, and nothing new start (BR-27, BR-39).
 
 import { markThemeButtons, themeButtons } from "../src/web/app/ui/theme-cycle.ts";
 
-const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+const still = () => reduced?.matches ?? false;
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
 // The site's motion: four durations (ms) and one easing, used only here.
@@ -21,9 +22,9 @@ const RISE = (px: number): Keyframe[] => [{ opacity: 0, transform: `translateY($
 /** A size of the site's motion, from its token. */
 const size = (name: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
 
-/** Plays an animation, unless the reader asked for reduced motion or the browser can't. */
+/** Plays an animation, unless the reader asks for reduced motion now (read each time: BR-39) or the browser can't. */
 function play(el: Element, frames: Keyframe[], duration: number, more: KeyframeAnimationOptions = {}): Animation | null {
-  if (still || typeof el.animate !== "function") return null;
+  if (still() || typeof el.animate !== "function") return null;
   return el.animate(frames, { duration, easing: EASE, ...more });
 }
 
@@ -108,8 +109,11 @@ function pulses(): void {
 
 // ---------- Counters ----------
 
+/** Each counter still counting, by its next frame. */
+const counting = new Map<HTMLElement, number>();
+
 function counters(): void {
-  if (still) return;
+  if (still()) return;
   for (const dt of document.querySelectorAll<HTMLElement>("[data-count]")) {
     const end = Number(dt.getAttribute("data-count"));
     if (!(end > 0)) continue;
@@ -117,10 +121,20 @@ function counters(): void {
     const frame = (now: number) => {
       const k = Math.min(1, (now - t0) / (MS.reveal + MS.medium));
       dt.textContent = String(Math.round(end * (1 - (1 - k) ** 3)));
-      if (k < 1) requestAnimationFrame(frame);
+      if (k < 1) counting.set(dt, requestAnimationFrame(frame));
+      else counting.delete(dt);
     };
-    requestAnimationFrame(frame);
+    counting.set(dt, requestAnimationFrame(frame));
   }
+}
+
+/** Reduced motion asked for mid-count: each counter's next frame is cancelled, and it shows its own number (BR-39). */
+function stopCounters(): void {
+  for (const [dt, id] of counting) {
+    cancelAnimationFrame(id);
+    dt.textContent = dt.getAttribute("data-count") ?? dt.textContent;
+  }
+  counting.clear();
 }
 
 themeButtons();
@@ -130,7 +144,10 @@ requestDialog();
 tour();
 counters();
 pulses();
-// Reduced motion asked for while the page is open: the dots and the flow stop (the graph stops itself, hero.ts).
-window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener("change", (e) => {
-  if (e.matches) for (const a of document.getAnimations()) if (!(a.effect as KeyframeEffect | null)?.target?.closest("#hero-map")) a.cancel();
+// Reduced motion asked for while the page is open: the dots, the flow and the counters stop (the graph stops itself,
+// hero.ts), and `play` starts nothing more, since it reads the preference each time.
+reduced?.addEventListener("change", (e) => {
+  if (!e.matches) return;
+  for (const a of document.getAnimations()) if (!(a.effect as KeyframeEffect | null)?.target?.closest("#hero-map")) a.cancel();
+  stopCounters();
 });
