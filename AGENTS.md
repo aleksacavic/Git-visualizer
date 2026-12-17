@@ -14,11 +14,15 @@ from GitHub, with the app behind Cloudflare Access. The command line stays as it
 - **Nothing from a scanned repository ever runs:** not in the command line, the browser, a worker or the server.
 - **The website's browser code** (app, scan worker, viewer) may reach only the GitHub API (`api.github.com`) and
   UnderGit's own endpoints. The viewer reaches nothing.
-- **The website's server** may reach only the Cloudflare services of `docs/architecture.md` §9.
+- **The website's server** may reach only the Cloudflare services of `docs/architecture.md` §9, and, from the scanner
+  Worker only (`undergit-scanner`, §24.4) and for `/api/scan` only, GitHub's API (`api.github.com`) and its archive
+  host (`codeload.github.com`), as `docs/architecture.md` §24.2 sets out (D-25). No other part of the server reaches
+  GitHub, and the scanner reaches nothing else.
 - **Tests:** ordinary tests (`npm test`) stay offline, or mock the network. A check that goes to the real network
   is a live check: it lives in `test/live/`, says so in its first lines, and `npm test` never runs it.
-- **GitHub's archive host** (`codeload.github.com`) may be reached only by the live feasibility checks of steps A0 and
-  B. The site's CSP allows it only if those checks show the archive works from a browser.
+- **GitHub's archive host** (`codeload.github.com`) may be reached only by the scanner Worker (above) and by live
+  checks (steps A0, B and S0). The browser code never reaches it: the archive can't be read from a browser (step A0),
+  so no CSP of the site allows it.
 
 ## Severity
 

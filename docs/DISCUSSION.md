@@ -41,3 +41,14 @@
     A modal pop-up was rejected: it hides the map. Unfolding the line into all its links on the map itself was
     rejected as the default: it clutters past a dozen links (possible later as "show on map").
   Settled by D-29.
+- **Server scan mode doesn't fit in a Worker's memory (raised by S0, 2026-12-17).** Measured in a Worker on the owner's
+  account (`docs/architecture.md` §24.4.1): the analysis needs about 25 MB of memory per MB of TS/JS it parses, on top of
+  about 25 MB, against 128 MB per isolate. 3.9 MB of TS/JS reached 125 MB; the owner-like case (2,800 files, 12 MB of
+  TS/TSX, 40 MB in all) and 10,000 small files were both ended for memory. The design's caps (48 MiB of content, 16 MiB
+  of parsed code) can't hold; the measured starting caps are 2 MiB of parsed code and 8 MiB of content, which leave the
+  owner's repository out of server mode. Nothing has been redesigned. Options, for the coordinator and then the owner:
+  (a) keep the server mode with the small caps, for small repositories, the browser for the rest; (b) run the scanner
+  where there is more memory (Cloudflare Containers or another host), more cost and machinery; (c) make the analysis
+  keep less in memory (for example, not every syntax tree at once), a change to the core that the browser would share;
+  (d) stop the server mode. **Recommendation:** decide before S1; first measure what (c) could save, since it would
+  help both modes, and keep (a) as the fallback.
