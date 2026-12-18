@@ -13,8 +13,10 @@
 // GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_COMMON_DIR, GIT_NAMESPACE, GIT_CONFIG_* and the rest), and Git may not look for
 // a repository above that folder, so a folder that isn't one is refused rather than read as the repository around it.
 // Git runs offline, with the safeguards the CLI's own Git has (src/node/git.ts; round 8, BR-65): no lazy fetch from a
-// partial clone's promisor remote, no transport at all, no prompt, and no replacement refs (BR-66). A file a partial
-// clone doesn't hold is refused, clearly, rather than fetched. The output is a diff to read before committing; test/landing-sample-source.test.ts checks that the module is exactly
+// partial clone's promisor remote, no transport at all (round 9, BR-71: an empty GIT_ALLOW_PROTOCOL, which no
+// configuration overrides; `protocol.allow=never` is only a default that a user's `protocol.<name>.allow` outranks), no
+// prompt, and no replacement refs (BR-66). A file a partial clone doesn't hold is refused, clearly, rather than fetched.
+// The output is a diff to read before committing; test/landing-sample-source.test.ts checks that the module is exactly
 // HEAD's sample.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -33,7 +35,8 @@ const REGULAR = new Set(["100644", "100755"]);
 /**
  * The environment Git runs with: the caller's, less every GIT_* variable (any of which may choose another repository,
  * work tree, index, object store or configuration), with Git kept from looking above `repo` for a repository, and
- * offline (round 8, BR-65): no lazy fetch of a missing object, no transport a user's settings allow, no prompt, no
+ * offline (round 8, BR-65): no lazy fetch of a missing object, no transport whatever a user's settings allow (round 9,
+ * BR-71: GIT_ALLOW_PROTOCOL set and empty allows none, and wins over any `protocol.*` setting), no prompt, no
  * replacement refs (BR-66), no optional lock.
  */
 export function gitEnv(repo: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
@@ -42,6 +45,7 @@ export function gitEnv(repo: string, env: NodeJS.ProcessEnv = process.env): Node
   return Object.assign(out, {
     GIT_CEILING_DIRECTORIES: dirname(resolve(repo)),
     GIT_NO_LAZY_FETCH: "1",
+    GIT_ALLOW_PROTOCOL: "",
     GIT_PROTOCOL_FROM_USER: "0",
     GIT_TERMINAL_PROMPT: "0",
     GIT_NO_REPLACE_OBJECTS: "1",
@@ -51,7 +55,8 @@ export function gitEnv(repo: string, env: NodeJS.ProcessEnv = process.env): Node
 
 /**
  * Runs Git in `repo` (`-C`, with `gitEnv`), with arguments (no shell); its output as bytes. Replace refs are ignored
- * (the tree is the commit's) and no transport is allowed, so nothing is fetched (BR-65).
+ * (the tree is the commit's) and no transport is allowed (`gitEnv`; the `-c` below is a second, weaker default), so
+ * nothing is fetched (BR-65, BR-71).
  */
 function git(repo: string, args: string[]): Buffer {
   const at = resolve(repo);

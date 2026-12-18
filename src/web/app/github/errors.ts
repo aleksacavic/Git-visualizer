@@ -6,7 +6,7 @@ export const ERROR_KINDS = [
   "input", // the repository, branch or scope as given can't be used
   "rate-limit", // GitHub's hourly allowance is used up, or wouldn't cover the scan
   "secondary-limit", // GitHub's secondary throttling, still there after the waits
-  "permission", // 401, or a 403 / 404 saying the token lacks access
+  "permission", // 401, a 403 with no sign of a rate limit (BR-70), or a 404 saying the token lacks access
   "not-found", // the repository or commit isn't there (or isn't visible without a token)
   "token-needed", // a scan without a token wouldn't fit the anonymous allowance
   "redirect", // GitHub answered with a redirect, which is never followed

@@ -331,12 +331,15 @@ received, never against sizes a server declared. Base64 overhead counts.
     token). The page says so before starting, instead of promising every repository under the file cap.
 - **Failures are classified by the status, the headers GitHub exposes cross-origin, and a bounded read (at most 4 KB)
   of GitHub's error message:**
-  - **primary rate limit used up:** `x-ratelimit-remaining` is `0`; the reset time is shown;
+  - **primary rate limit used up:** the answer's own `x-ratelimit-remaining` is `0`, or its message says the rate
+    limit is exceeded; the reset time is shown. Each refusal is read from its own answer, never from a count an
+    earlier answer gave (Codex review 6 round 9, BR-70);
   - **secondary throttling:** `403` or `429` whose message says so, or that carries `Retry-After`. It waits for
     `Retry-After` when present, otherwise at least one minute (GitHub's documented minimum). It retries at most
     twice, and only if the time budget and Stop allow;
-  - **permission or authentication:** `401`, or a `403` / `404` whose message says the token lacks access, even when
-    rate headers show allowance left;
+  - **permission or authentication:** `401`; a `403` with no sign of a rate limit in it (none of the above: since
+    round 9 it is never a plain failure, nor a rate limit from an earlier count, BR-70); or a `404` whose message says
+    the token lacks access, even when rate headers show allowance left;
   - **not found:** `404` otherwise;
   - **anything ambiguous:** one cautious retry, then a plain failure;
   - **a network failure:** retried twice, then stopped.
@@ -566,6 +569,36 @@ CSP (§9). One public repository (UnderGit's own), no token.
   (no longer excused by a newer reset); once everything is in, it fails a floor below what a fresh hour proves; and it
   fails a refused probe when the answers prove room (the fresh hour, or a dated opening count less the three
   requests). The review's replays of BR-63 (both orders) and BR-64 run through the real client.
+  **Round 9 (BR-68 to BR-70): only counts GitHub reported, and a probe; it replaces round 8's fresh hour.** Round 8
+  worked out a fresh hour's allowance from `x-ratelimit-limit`; a late answer could leave the limit unknown and strand
+  the scan (BR-68), and on a quota someone else also spends, the estimate overrode a count GitHub had just reported
+  and sent a request GitHub refused (BR-69). The tracker no longer infers any count: `x-ratelimit-limit` is shown,
+  never counted on, and admission rests only on the counts GitHub reported, each charged for every request that may
+  have followed it (round 6's proof, with round 7's hour). When an answer names a reset newer than the hour of the
+  counts kept, and a count kept came with that hour's own reset (a count without one may be the newer hour's), the
+  old hour is over and its counts say nothing of what the newer hour holds beyond them: once they are spent, one
+  request at a time may go as a **probe**, whose answer brings the newer hour's count (BR-63's case: it is sent, in
+  both orders, as the probe). While anything is out, other requests wait (BR-64). The check before the files doesn't
+  refuse on such an old hour's counts either; the probe settles it. **What this guarantees, and what it assumes:**
+  with the quota the job's alone (no other program using the token, no other client on the address without one, as
+  the proof has assumed since round 6) and a limit that doesn't drop within an hour, GitHub never refuses a request the
+  tracker admits, but for two documented exceptions: requests started before any count (the startup exception above)
+  and a probe sent after an earlier probe of the same hour came back without a count (its answer lost, or without
+  rate headers), which may find the hour spent by it. When someone else spends the quota, nothing can see it until a
+  count made after it comes back: GitHub may then refuse a request admitted on an earlier count, or the probe; the
+  scan stops with `rate-limit`, read from that refusal's own answer. A `403` without any sign of a rate limit (its
+  own count above zero or absent, no `Retry-After`, no rate-limit message) is a `permission` failure, whatever earlier
+  answers counted (BR-70: the old hour's 0 had turned a "Resource not accessible" 403 into "allowance used up").
+  `test/github-rate-orders.test.ts` (the model now in `test/helpers/rate-model.ts`) leaves the limit header out of
+  answers on their own (each order with one of the sixteen ways to leave it out of the three answers and the opening,
+  every form meeting every way), checks that every probe the tracker sends fits, and fails a refusal a single probe
+  could have unblocked (a dated count named the old hour, an answer the new one, none of the new hour's counts is in,
+  and GitHub has room); round 8's floor-below-the-fresh-hour check is gone with the estimate.
+  `test/github-rate-shared.test.ts` runs the model with another client spending one request at any point, and
+  excuses a refusal only when that spending came after the arrival of a count of the newest hour the tracker held (or
+  hit a probe); both sweeps run in about 25 seconds each. The review's replays of BR-68 (both delivery orders, with
+  and without the limit on the old hour's answer), BR-69 and BR-70 run through the real client
+  (`test/github-rate-replays.test.ts`, with round 8's).
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -1822,6 +1855,24 @@ from "As built for D-33" above, this replaces it.**
   splits on either separator and compares components in any case, so `site/sample-repo` is caught however it is
   spelled; a path that reaches the folder through a symlink is caught by its real path too. Tested through the mocked
   `node:fs`, `fs.promises` and `node:fs/promises` with eight spellings, and paths merely near the folder let through.
+
+**Codex review 6 round 9 (2026-12-18), where it differs from the above** (`docs/reviews/codex-6/answers-9.md`):
+
+- **No transport, whatever a user's settings allow** (BR-71): round 8's `-c protocol.allow=never` is only a default,
+  which a user's `protocol.<name>.allow=always` outranks (even with `GIT_PROTOCOL_FROM_USER=0`); round 8 overstated it
+  above as "no transport". Both readers (the generator, `gitEnv` in `sample-bundle.ts`, and the test's HEAD check)
+  and the command line's Git (`src/node/git.ts`) now also set an empty `GIT_ALLOW_PROTOCOL`, which allows no transport
+  and wins over every `protocol.*` setting. The partial-clone fixture's clone runs with none of the caller's Git
+  settings (`HOME` and `XDG_CONFIG_HOME` an empty temporary folder, `GIT_CONFIG_NOSYSTEM=1`,
+  `GIT_CONFIG_GLOBAL=/dev/null`) and `GIT_ALLOW_PROTOCOL=file`, so a user's `url.*.insteadOf` can't turn its
+  `file://` source into a network address, and a rewrite would be refused, not followed. Tested with a user's settings
+  that rewrite `file://` to `https://127.0.0.1:9/` and allow every transport: the fixture still clones from its local
+  source, and every reader is refused the transport before any connection (`test/landing-sample-git.test.ts`,
+  `test/cli-git-offline.test.ts`).
+- **The trap resolves before it normalises** (BR-72): the trap gives the system's own realpath the path as written,
+  so a symlink followed by `..` (`alias/../sample-repo/README.md`, the alias pointing at `site/pages`) is resolved as
+  `fs` would read it, and only then are the components matched. `test/landing-sample-source.test.ts` was split in two
+  (the generator's Git now in `test/landing-sample-git.test.ts`; the trap and Git helpers in `test/helpers/`).
 
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**

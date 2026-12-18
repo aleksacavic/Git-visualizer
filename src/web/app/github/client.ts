@@ -5,17 +5,18 @@
 // paces requests: at most `perSecond` start in any one second (GitHub's secondary limit, docs/architecture.md §24.7).
 // The pace and GitHub's hourly count are a job's, shared by both commits of a comparison (`Shared`, Codex BR-1, BR-2);
 // every attempt, a retry included, is admitted against the caps just before it starts (BR-3), against what GitHub may
-// really have left (`rate.ts`: each count charged for every request that may have reached GitHub after it, a lost
-// answer's for good, a fresh hour holding the limit less the requests that may be in it, and a request waits rather
-// than fails while an answer is still out; Codex review 6 rounds 2 and 6 to 8, BR-3, BR-12, BR-52, BR-57, BR-63,
-// BR-64). The time limit counts
+// really have left (`rate.ts`: only the counts GitHub reported, each charged for every request that may have reached
+// GitHub after it, a lost answer's for good; a request waits rather than fails while an answer is still out; once an
+// answer names a newer hour whose count isn't in, one probe at a time; Codex review 6 rounds 2 and 6 to 9, BR-3, BR-12,
+// BR-52, BR-57, BR-64, BR-68, BR-69). A refusal is read from its own answer, never from what earlier answers said
+// (BR-70). The time limit counts
 // only while the scan is running: a comparison opens both commits first, and each side's clock is paused while the
 // other side works; a request still out when it runs out is aborted, its body too (BR-4). `fetch` and the clock are
 // given, so tests can serve a fake GitHub.
 import { decodeText } from "../../../core/text.ts";
 import { GitHubError, limitError } from "./errors.ts";
 import type { Limits } from "./limits.ts";
-import { admit, answered, begin, end, leftOf, newShared, observe, whole, type Rate, type Shared } from "./rate.ts";
+import { admit, answered, begin, end, leftOf, newShared, observe, stale, whole, type Rate, type Shared } from "./rate.ts";
 
 export { newShared, type Rate, type Shared };
 
@@ -124,10 +125,12 @@ export class Client {
    * Before the files and before each request: the scan stops, before asking, if the requests it still needs wouldn't
    * fit its own cap, or if they and `later` (what a comparison's other commit still needs) wouldn't fit what GitHub
    * said is left of the hour's allowance (AR-8). The cap is this scan's own; the hour's allowance is the token's,
-   * shared by both commits of a comparison, and without a token GitHub's 60 an hour are shared too.
+   * shared by both commits of a comparison, and without a token GitHub's 60 an hour are shared too. Once an answer
+   * has named a newer hour whose count isn't in yet (`stale`), the old hour's counts say nothing of what it holds, so
+   * they refuse nothing here: the admission's probe brings the newer hour's count (round 9).
    */
   ensureAllowance(needed: number, later = 0): void {
-    const left = leftOf(this.#shared); // the requests that ended without a count still counted (BR-3)
+    const left = stale(this.#shared) ? null : leftOf(this.#shared); // the requests that ended without a count still counted (BR-3)
     if (this.anonymous && this.requests + needed + later > this.cap)
       throw new GitHubError("token-needed", `Without a token, GitHub allows only a few requests an hour; this ${later ? "comparison" : "scan"} needs about ${this.requests + needed + later}. Add a token to scan it.`);
     if (!this.anonymous && this.requests + needed > this.cap)
@@ -147,8 +150,9 @@ export class Client {
    * Starts a request, once the pace allows it and the caps do: at most `perSecond` started in any one second of the
    * job, this scan's own cap, and what GitHub may really have left of the hour (`rate.ts`) less what is kept in hand.
    * The admission and the count happen together, with no wait between them, so lanes in flight together (retries
-   * included) can't all pass the last free request (BR-3). While an answer is still out (it may prove room, or open a
-   * fresh hour), it waits for one and looks again (BR-12, BR-57, BR-64). Returns the request's number.
+   * included) can't all pass the last free request (BR-3). While an answer is still out (it may prove room, or name a
+   * newer hour), it waits for one and looks again (BR-12, BR-57, BR-64); once a newer hour is named and its count isn't
+   * in, one request at a time goes as the probe that brings it (round 9). Returns the request's number.
    */
   private async start(): Promise<number> {
     const s = this.#shared;
@@ -172,7 +176,7 @@ export class Client {
       this.ensureAllowance(1, this.#later); // the scan's own cap, and without a token the anonymous one
       s.starts.push(now);
       this.requests++;
-      return begin(s);
+      return begin(s, may === "probe");
     }
   }
 
@@ -262,9 +266,10 @@ export class Client {
         at.end();
       }
       const status = res.status;
+      // Classified from this answer alone: its own count, Retry-After and text (BR-70), never an earlier answer's.
       const retryAfter = seconds(res.headers.get("retry-after"));
       const throttled = /secondary rate limit|abuse/.test(message);
-      const usedUp = this.rate.remaining === 0 || /api rate limit exceeded/.test(message);
+      const usedUp = whole(res.headers.get("x-ratelimit-remaining")) === 0 || /api rate limit exceeded/.test(message);
       if ((status === 403 || status === 429) && usedUp && !throttled)
         throw new GitHubError("rate-limit", "GitHub's hourly allowance of requests is used up.", { resetAt: this.resetIso() });
       if (status === 429 || (status === 403 && (retryAfter !== null || throttled))) {
@@ -273,7 +278,9 @@ export class Client {
         continue;
       }
       if (status === 401) throw new GitHubError("permission", "GitHub refused the token (it may be wrong or expired).");
-      if ((status === 403 || status === 404) && /not accessible|access|permission|saml|sso|credential/.test(message))
+      if (status === 403) // no sign of a rate limit in it: GitHub refuses access (BR-70)
+        throw new GitHubError("permission", this.anonymous ? "GitHub refused access to this repository: a private repository needs a token." : "The token doesn't give access to this repository.");
+      if (status === 404 && /not accessible|access|permission|saml|sso|credential/.test(message))
         throw new GitHubError("permission", "The token doesn't give access to this repository.");
       if (status === 404 || status === 409 || status === 422)
         throw new GitHubError("not-found", this.anonymous

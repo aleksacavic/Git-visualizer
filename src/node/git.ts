@@ -12,7 +12,7 @@ const SAFE_CONFIG = [
   "-c", "core.hooksPath=/dev/null",
   "-c", "core.quotePath=false",
   "-c", "log.showSignature=false", // would run gpg.program on signed commits
-  "-c", "protocol.allow=never", // no transport at all, even if something tried to fetch
+  "-c", "protocol.allow=never", // a default only: a user's protocol.<name>.allow outranks it (GIT_ALLOW_PROTOCOL below)
 ];
 
 /**
@@ -26,6 +26,7 @@ Object.assign(ENV, {
   GIT_TERMINAL_PROMPT: "0",
   GIT_NO_REPLACE_OBJECTS: "1",
   GIT_NO_LAZY_FETCH: "1", // a partial clone must not fetch missing objects (and run its remote's commands)
+  GIT_ALLOW_PROTOCOL: "", // no transport at all, whatever any configuration allows (Codex review 6 round 9, BR-71)
 });
 
 export class GitError extends Error {}
