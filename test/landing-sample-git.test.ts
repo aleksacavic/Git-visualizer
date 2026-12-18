@@ -6,12 +6,14 @@
 // text that isn't UTF-8. Both Git readers, the generator and the independent HEAD check (test/helpers/sample-git.ts),
 // run offline (a partial clone's missing file is refused, never fetched; no transport, whatever a user's settings
 // allow) and ignore replacement refs; the partial-clone fixture's own clone ignores the caller's Git settings (BR-71).
-// No test here reaches the network: a transport a rewrite would need is refused before any connection.
+// No test here can reach the network, even with the guard it checks broken (round 10, BR-75): an address rewrite is
+// only looked up (`ls-remote --get-url`, which connects to nothing), and transports are tried only against local
+// `file://` sources. The fixture clones only after checking that its address isn't rewritten.
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
-import { FOLDER, gitIn, headSample, isolatedGit } from "./helpers/sample-git.ts";
+import { FOLDER, gitIn, headEnv, headSample, isolatedGit } from "./helpers/sample-git.ts";
 import { makeRepo, tempDir, type Repo } from "./helpers/repo.ts";
 
 const { trap, trapped, fsMock, fspMock } = await vi.hoisted(() => import("./helpers/sample-trap.ts"));
@@ -178,7 +180,8 @@ describe("the generator refuses what isn't the sample's own text, before reading
  * A partial clone of a sample repository, made over `file://` from a folder beside it (no network): its trees are
  * there, its blobs aren't, and its promisor remote would hand them over if Git were let fetch. Its Git ignores the
  * caller's settings, and may use the file transport only (round 9, BR-71: a user's `url.*.insteadOf` could otherwise
- * turn the source into a network address).
+ * turn the source into a network address). It clones only once its address is known not to be rewritten, and the
+ * file transport alone allowed (round 10, BR-75): were either guard broken, the fixture fails before Git connects.
  */
 function partial() {
   const src = makeRepo({ [`${FOLDER}/README.md`]: "# sample\n", [`${FOLDER}/a.ts`]: "export const a = 1;\n" });
@@ -188,7 +191,10 @@ function partial() {
   const home = tempDir("undergit-partial-home-");
   const dst = join(tempDir("undergit-partial-"), "clone");
   temps.push(home, dirname(dst));
-  execFileSync("git", ["clone", "-q", "--filter=blob:none", "--no-checkout", `file://${src.dir}`, dst], { stdio: "ignore", env: isolatedGit(home, "file") });
+  const env = isolatedGit(home, "file"), url = `file://${src.dir}`;
+  expect(env.GIT_ALLOW_PROTOCOL).toBe("file");
+  expect(execFileSync("git", ["ls-remote", "--get-url", url], { cwd: home, env }).toString("utf8").trim()).toBe(url); // connects to nothing
+  execFileSync("git", ["clone", "-q", "--filter=blob:none", "--no-checkout", url, dst], { cwd: home, stdio: "ignore", env });
   const oids = execFileSync("git", ["-C", dst, "ls-tree", "-r", "--format=%(objectname)", "HEAD"], { env: isolatedGit(home, "") }).toString("utf8").split("\n").filter(Boolean);
   /** Whether the clone holds blob `oid` itself (asked with lazy fetching off and no transport, so asking fetches nothing). */
   const has = (oid: string) => {
@@ -229,7 +235,7 @@ describe("neither reader fetches, nor reads a replacement (round 8, BR-65, BR-66
 });
 
 describe("a user's Git settings reach neither the fixture's clone nor the readers, and no transport is used (round 9, BR-71)", () => {
-  // Should anything ever connect despite the checks, it would reach a closed port on this machine, nothing beyond it.
+  // The address a user's rewrite points at. It is only ever looked up, never cloned or listed (round 10, BR-75).
   const RELAY = "https://127.0.0.1:9/";
   /** A home folder whose Git settings (global and XDG) say `config`. */
   const settings = (config: string) => {
@@ -262,36 +268,43 @@ describe("a user's Git settings reach neither the fixture's clone nor the reader
     }
     throw new Error("expected Git to fail");
   };
-  /** The proxy settings left out, so that a check that went wrong could still reach nothing but this machine. */
-  const unproxied = (env: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(env).filter(([k]) => !/_proxy$/i.test(k)));
 
-  it("the fixture clones from its local source whatever the caller's settings say, and a rewrite to https is refused, not followed", () => {
+  it("the fixture clones from its local source whatever the caller's settings say, and may use the file transport alone", () => {
     const home = rewrite();
     // The settings are live: a Git that reads them rewrites the address (a lookup only: --get-url connects to nothing).
     expect(as(home, () => execFileSync("git", ["ls-remote", "--get-url", "file:///x"], { env: { PATH: process.env["PATH"], HOME: home } }).toString("utf8"))).toMatch(/^https:\/\/127\.0\.0\.1:9\//);
     const empty = tempDir("undergit-empty-home-");
     temps.push(empty);
     expect(as(home, () => execFileSync("git", ["ls-remote", "--get-url", "file:///x"], { env: isolatedGit(empty, "file") }).toString("utf8").trim())).toBe("file:///x");
-    const { oids, has } = as(home, partial);
+    const { oids, has } = as(home, partial); // partial() checks its own address and transports before it clones
     expect(oids.length).toBe(2);
     expect(oids.some(has)).toBe(false);
-    // A rewrite that reached the clone anyway would need https, which it may not use: refused before any connection.
+    // Its Git may use the file transport alone, so a rewrite that reached it anyway would be refused. That is checked as
+    // a value, and Git is shown to honour the setting offline: with no transport allowed, the same isolated Git refuses
+    // a clone from a local source. No https address is ever cloned here (round 10, BR-75).
+    expect(isolatedGit(empty, "file").GIT_ALLOW_PROTOCOL).toBe("file");
     const src = makeRepo({ "a.txt": "a\n" });
     repos.push(src);
     src.commit("a");
-    const err = failure(() => execFileSync("git", ["-c", `url.${RELAY}.insteadOf=file://`, "clone", "-q", `file://${src.dir}`, join(empty, "c")], { stdio: ["ignore", "pipe", "pipe"], env: unproxied(isolatedGit(empty, "file")) }));
-    expect(err).toMatch(/transport 'https' not allowed/);
+    const err = failure(() => execFileSync("git", ["clone", "-q", `file://${src.dir}`, join(empty, "c")], { cwd: empty, stdio: ["ignore", "pipe", "pipe"], env: isolatedGit(empty, "") }));
+    expect(err).toMatch(/transport 'file' not allowed/);
   });
 
-  it("both readers may use no transport at all, even one a user's settings allow, and refuse a rewrite to https", () => {
+  it("both readers may use no transport at all, even one a user's settings allow, so a user's rewrite to https can't be followed", () => {
     const { src } = partial();
-    expect(gitEnv(src).GIT_ALLOW_PROTOCOL).toBe(""); // checked first: a reader with any transport must not go on to ask
+    // Checked first: a reader with any transport must not go on to ask Git anything.
+    expect(gitEnv(src).GIT_ALLOW_PROTOCOL).toBe("");
+    expect(headEnv(src).GIT_ALLOW_PROTOCOL).toBe("");
+    // A user's rewrite reaches both readers' Git (looked up only: --get-url connects to nothing) ...
     const home = rewrite();
-    const generator = (...args: string[]) => execFileSync("git", ["-C", src, "-c", "protocol.allow=never", ...args], { stdio: ["ignore", "pipe", "pipe"], env: unproxied(as(home, () => gitEnv(src))) });
-    expect(failure(() => generator("ls-remote", `file://${src}`))).toMatch(/transport 'https' not allowed/);
-    expect(failure(() => as(home, () => gitIn(src)("ls-remote", `file://${src}`)))).toMatch(/transport 'https' not allowed/);
-    const plain = settings(`[protocol "file"]\n\tallow = always\n`); // no rewrite: the file transport, allowed by the user
-    expect(failure(() => execFileSync("git", ["-C", src, "-c", "protocol.allow=never", "ls-remote", `file://${src}`], { stdio: ["ignore", "pipe", "pipe"], env: as(plain, () => gitEnv(src)) }))).toMatch(/transport 'file' not allowed/);
+    const generator = (env: NodeJS.ProcessEnv, ...args: string[]) => execFileSync("git", ["-C", src, "-c", "protocol.allow=never", ...args], { stdio: ["ignore", "pipe", "pipe"], env });
+    expect(generator(as(home, () => gitEnv(src)), "ls-remote", "--get-url", "file:///x").toString("utf8")).toMatch(/^https:\/\/127\.0\.0\.1:9\//);
+    expect(as(home, () => gitIn(src)("ls-remote", "--get-url", "file:///x")).toString("utf8")).toMatch(/^https:\/\/127\.0\.0\.1:9\//);
+    // ... so what stops it is the empty list of transports, which outranks the user's `protocol.*.allow=always`. Shown
+    // offline, with the local file transport such settings allow (and no rewrite): both readers refuse it (BR-75).
+    const plain = settings(`[protocol "file"]\n\tallow = always\n`);
+    expect(failure(() => generator(as(plain, () => gitEnv(src)), "ls-remote", `file://${src}`))).toMatch(/transport 'file' not allowed/);
+    expect(failure(() => as(plain, () => gitIn(src)("ls-remote", `file://${src}`)))).toMatch(/transport 'file' not allowed/);
   });
 
   it("with a user's settings allowing the file transport, neither reader fetches a partial clone's missing files", () => {

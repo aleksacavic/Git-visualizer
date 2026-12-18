@@ -1,11 +1,13 @@
 // The order model behind test/github-rate-orders.test.ts and test/github-rate-shared.test.ts (src/web/app/github/
-// rate.ts; Codex review 6 rounds 6 to 9). A fake GitHub keeps the true count, window by window: each request it
-// receives costs one in the window it arrives in, and an hour turning gives a fresh allowance of the limit. Three
-// requests after a first answer (a count with its reset, a count alone, a reset alone) or with none; every
+// rate.ts; Codex review 6 rounds 6 to 10). A fake GitHub keeps the true count, window by window: each request it
+// receives costs one in the window it arrives in, and an hour turning gives a fresh allowance of the limit (or, since
+// round 10, of another limit: BR-73). Three requests (four in round 10's startup sweep) after a first answer (a count with its reset, a count alone, a reset alone) or with none; every
 // interleaving of their starts, their arrivals at GitHub, the hour turning and their answers coming back; every form
 // an answer can take (a count with its reset, a count alone, a reset alone, no rate header, an answer lost after
 // GitHub counted it, a request that never reached GitHub). Since round 9 the limit header can be left out of any answer
-// on its own (BR-68), and another client can spend from the same quota at any point ("O", BR-69). Offline.
+// on its own (BR-68), and another client can spend from the same quota at any point ("O", BR-69). Round 10's
+// best-effort mode (BR-73) lets GitHub refuse one request after a probe has gone, read from its own 403, and then
+// checks that the scan stops there: nothing more is admitted, and no other request is refused. Offline.
 import { admit, begin, end, leftOf, newShared, observe, type Shared } from "../../src/web/app/github/rate.ts";
 
 export const R = 1_900_000_000; // the first hour's reset
@@ -41,13 +43,13 @@ export function headersOf(form: Form | "dated", left: number, reset: number, lim
  */
 export type Event = { k: "S" | "P" | "D"; j: number } | { k: "X" } | { k: "O" };
 
-/** Every order of the events of three requests (P only for those that reach GitHub), started in order, the hour turning at most once, with `others` spends by another client. */
+/** Every order of the events of the requests (P only for those that reach GitHub), started in order, the hour turning at most once, with `others` spends by another client. */
 export function interleavings(reach: boolean[], others = 0): Event[][] {
   const out: Event[][] = [];
   const next = reach.map(() => 0); // 0: S next, 1: P (or D if it never reaches GitHub), 2: D, 3: done
   const walk = (seq: Event[], turned: boolean, spent: number) => {
     let any = false;
-    for (let j = 0; j < 3; j++) {
+    for (let j = 0; j < reach.length; j++) {
       const n = next[j]!;
       if (n === 3) continue;
       if (n === 0 && j > 0 && next[j - 1] === 0) continue; // started in order
@@ -65,11 +67,16 @@ export function interleavings(reach: boolean[], others = 0): Event[][] {
   return out;
 }
 
-/** One order: GitHub's limit, what the opening leaves, the opening, each request's form, whether each answer (the three, then the opening) carries the limit header, and the events. */
-export type Case = { limit: number; first: number; opening: Opening; forms: Form[]; withLimit: boolean[]; order: Event[] };
+/**
+ * One order: GitHub's limit, what the opening leaves, the opening, each request's form, whether each answer (the
+ * requests', then the opening's) carries the limit header, and the events. `nextLimit`: the new hour's limit, if it
+ * differs (round 10, BR-73). `bestEffort`: one refusal after a probe has gone is the documented outcome, not a failure,
+ * so long as the scan then stops (round 10, BR-73).
+ */
+export type Case = { limit: number; first: number; opening: Opening; forms: Form[]; withLimit: boolean[]; order: Event[]; nextLimit?: number; bestEffort?: boolean };
 
-/** What the sweeps exercised: probes started, repeated probes GitHub refused (the probe exception), refusals excused by another client's spending. */
-export const stats = { probes: 0, repeats: 0, excused: 0 };
+/** What the sweeps exercised: probes started, repeated probes GitHub refused (the probe exception), refusals excused by another client's spending, best-effort refusals (round 10). */
+export const stats = { probes: 0, repeats: 0, excused: 0, refused: 0 };
 
 /** Starts a request if the tracker admits it ("yes", or "probe" for the probe): its number, or null. */
 export function go(s: Shared): { id: number; probe: boolean } | null {
@@ -87,16 +94,17 @@ export function go(s: Shared): { id: number; probe: boolean } | null {
  */
 export function run(c: Case): string | null {
   const { limit, first, opening, forms, withLimit, order } = c;
+  const n = forms.length;
   const lim = (j: number) => (withLimit[j] ? limit : null);
   const s: Shared = newShared();
   if (opening !== "none") {
     const id0 = begin(s);
     end(s, id0);
-    observe(s, id0, headersOf(opening, first, R, lim(3)));
+    observe(s, id0, headersOf(opening, first, R, lim(n)));
   }
   let window = R, left = first;
   const ids: number[] = [];
-  const answer: (Headers | null)[] = [null, null, null];
+  const answer: (Headers | null)[] = forms.map(() => null);
   const at: number[] = []; // the hour each request reached GitHub in
   const blind = new Set<number>(); // the requests started before any count (admission is optimistic then)
   // Shared quota (BR-69): where each request reached GitHub, the counts in hand (the hour each was made in, and when
@@ -119,6 +127,18 @@ export function run(c: Case): string | null {
   let blankProbe = false;
   // A refusal (`admit` "no") must stand while only answers come in (BR-57), a newer reset seen or not (BR-64).
   let refused = false;
+  // Best effort (round 10, BR-73): the one request GitHub refused, once a probe had gone. Once its 403 is read, the
+  // client throws `rate-limit` (GitHub's message says so, whatever headers it kept) and the scan halts: nothing more is
+  // sent. When the 403 carried its count and reset, as GitHub's do, the tracker must also admit nothing more (an undated
+  // count is placed in the hour seen when its request started, which may be the old one). A 403 whose answer was lost is a
+  // network failure to the client, as in the main sweep: the request is charged for good, and a later probe falls
+  // under the probe exception.
+  let refusal: number | null = null, stopped = false, withCount = false;
+  const unsent = new Set<number>();
+  const more = () => {
+    const v = admit(s, 0);
+    return v === "yes" || v === "probe" ? `admitted a request after GitHub refused request ${refusal}` : null;
+  };
   const premature = (): string | null => {
     const v = admit(s, 0);
     if (v === "no") refused = true;
@@ -129,12 +149,19 @@ export function run(c: Case): string | null {
     const e = order[i]!;
     const p = premature();
     if (p) return p;
+    if (e.k !== "X" && e.k !== "O" && unsent.has(e.j)) continue;
     if (e.k === "X") {
       window = NEXT;
-      left = limit;
+      left = c.nextLimit ?? limit;
     } else if (e.k === "O") {
       if (left > 0) (left--, spends.push(i));
     } else if (e.k === "S") {
+      if (stopped) {
+        const m = withCount ? more() : null;
+        if (m) return m;
+        unsent.add(e.j);
+        continue;
+      }
       if (s.hour === null) blind.add(e.j);
       const started = go(s);
       if (!started) return "skip"; // the client wouldn't start it here; another order has it later
@@ -146,7 +173,16 @@ export function run(c: Case): string | null {
         if (blind.has(e.j)) return "skip";
         if (probes.has(e.j) && blankProbe) return (stats.repeats++, "skip");
         if (spentAfter(countAt[e.j]!, i) || (probes.has(e.j) && spends.length > 0)) return (stats.excused++, "excused");
-        return `request ${e.j} reached GitHub with nothing left`;
+        if (c.bestEffort && refusal === null && probes.size > 0 && window === NEXT) {
+          // GitHub refuses it with a 403 that carries its own count, 0 (the probe, or a request the probe overtook).
+          refusal = e.j;
+          stats.refused++;
+          at[e.j] = window;
+          arrived[e.j] = i;
+          answer[e.j] = headersOf(forms[e.j]!, 0, window, lim(e.j));
+          continue;
+        }
+        return `request ${e.j} reached GitHub with nothing left${refusal !== null ? ` after request ${refusal} was refused` : ""}`;
       }
       left--;
       at[e.j] = window;
@@ -160,8 +196,10 @@ export function run(c: Case): string | null {
         observe(s, ids[e.j]!, answer[e.j]!);
         if (f === "dated" || f === "undated") inHand.push({ hour: at[e.j]!, arrival: arrived[e.j]! });
       }
+      if (e.j === refusal && f !== "lost") (stopped = true), (withCount = f === "dated"); // read: the scan stops
     }
   }
+  if (stopped) return withCount ? more() : null; // the scan stopped at the refusal
   const p = premature();
   if (p) return p;
   if (s.hour === null) return null; // no count yet: nothing is known, admission is optimistic
@@ -178,17 +216,26 @@ export function run(c: Case): string | null {
   const datedOld = opening === "dated" || forms.some((f, j) => f === "dated" && at[j] === R);
   if (v === "no" && datedOld && told(NEXT) && !counted(NEXT) && left >= 1) return `refused with a newer hour named and no count from it, GitHub having ${left}: a probe would have gone through`;
   // ... nor one a dated opening count proves room for (round 8): it, less the three requests, shows one left.
-  const opened = opening === "dated" ? first - 3 : -Infinity;
+  const opened = opening === "dated" ? first - n : -Infinity;
   if (v !== "yes" && v !== "probe" && Math.min(opened, left) >= 1) return `the probe refused with ${opened} proven (GitHub has ${left})`;
   if (late) return null;
   // A request on its own, answered with GitHub's count and reset; after it, the tracker sees GitHub's count, less at
   // most the requests whose answers were lost (round 7, BR-58).
   const lost = forms.filter((f) => f === "lost" || f === "dropped").length;
   let sent = 0;
+  /** Best effort: GitHub refuses request `id` with its own count, 0; the scan stops, and must admit nothing more. */
+  const refuse = (id: number): string => {
+    stats.refused++;
+    refusal = n + sent;
+    end(s, id);
+    observe(s, id, headersOf("dated", 0, window, limit));
+    return more() ?? "stop";
+  };
   const clean = ({ id, probe }: { id: number; probe: boolean }): string | null => {
     if (left <= 0 && probe && blankProbe) return (stats.repeats++, null);
     if (left <= 0 && probe && spends.length > 0) return (stats.excused++, null);
-    if (left <= 0) return `request ${3 + sent} reached GitHub with nothing left`;
+    if (left <= 0 && probe && c.bestEffort && window === NEXT) return refuse(id);
+    if (left <= 0) return `request ${n + sent} reached GitHub with nothing left`;
     left--;
     sent++;
     end(s, id);
@@ -201,23 +248,29 @@ export function run(c: Case): string | null {
   const one = go(s);
   if (one) {
     const r = clean(one);
-    if (r) return r;
+    if (r) return r === "stop" ? null : r;
   }
-  // Then as many requests at once as the tracker admits (a scan's lanes): GitHub must have room for every one.
-  const burst: number[] = [];
-  for (let b = go(s); b && burst.length <= left; b = go(s)) burst.push(b.id);
-  if (burst.length > left) return `a burst of ${burst.length} sent with ${left} left: GitHub refuses the last`;
-  for (const id of burst) {
+  // Then as many requests at once as the tracker admits (a scan's lanes): GitHub must have room for every one (best
+  // effort: but for one, after a probe has gone in the new hour).
+  const burst: { id: number; probe: boolean }[] = [];
+  for (let b = go(s); b && burst.length <= left + 1; b = go(s)) burst.push(b);
+  const over = c.bestEffort && window === NEXT && burst.length === left + 1 && burst.some((b) => b.probe);
+  if (burst.length > left && !over) return `a burst of ${burst.length} sent with ${left} left: GitHub refuses the last`;
+  for (const [k, b] of burst.entries()) {
+    if (over && k === burst.length - 1) {
+      const r = refuse(b.id);
+      return r === "stop" ? null : r;
+    }
     left--;
     sent++;
-    end(s, id);
-    observe(s, id, headersOf("dated", left, window, limit));
+    end(s, b.id);
+    observe(s, b.id, headersOf("dated", left, window, limit));
   }
   // Then requests one at a time, for as long as the tracker admits them.
   let after = 0;
-  for (let n = go(s); n; n = go(s)) {
-    const r = clean(n);
-    if (r) return r;
+  for (let q = go(s); q; q = go(s)) {
+    const r = clean(q);
+    if (r) return r === "stop" ? null : r;
     after++;
   }
   // It stops only when GitHub has no more left than the requests whose answers were lost.
@@ -227,4 +280,4 @@ export function run(c: Case): string | null {
 
 /** An order as text, for a failure's name. */
 export const named = (c: Case) =>
-  `${c.limit} an hour, ${c.first} left (${c.opening}); ${c.forms.map((f, j) => (c.withLimit[j] ? f : `${f} (no limit)`)).join(", ")}; ${c.order.map((e) => (e.k === "X" || e.k === "O" ? e.k : `${e.k}${e.j}`)).join(" ")}`;
+  `${c.limit} an hour${c.nextLimit !== undefined ? `, then ${c.nextLimit}` : ""}, ${c.first} left (${c.opening}); ${c.forms.map((f, j) => (c.withLimit[j] ? f : `${f} (no limit)`)).join(", ")}; ${c.order.map((e) => (e.k === "X" || e.k === "O" ? e.k : `${e.k}${e.j}`)).join(" ")}`;

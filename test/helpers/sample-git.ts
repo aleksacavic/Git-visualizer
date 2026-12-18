@@ -17,12 +17,15 @@ export const FOLDER = "site/sample-repo";
 export const gitIn = (repo: string) => (...args: string[]) =>
   execFileSync("git", ["-C", resolve(repo), "-c", "protocol.allow=never", "--no-replace-objects", ...args], {
     stdio: ["ignore", "pipe", "pipe"],
-    env: {
-      PATH: process.env["PATH"], HOME: process.env["HOME"], GIT_CEILING_DIRECTORIES: dirname(resolve(repo)),
-      GIT_NO_LAZY_FETCH: "1", GIT_PROTOCOL_FROM_USER: "0", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1",
-      GIT_ALLOW_PROTOCOL: "",
-    },
+    env: headEnv(repo),
   });
+
+/** The environment of `gitIn` (exported so a test can check its transports before asking Git anything: BR-75). */
+export const headEnv = (repo: string): NodeJS.ProcessEnv => ({
+  PATH: process.env["PATH"], HOME: process.env["HOME"], GIT_CEILING_DIRECTORIES: dirname(resolve(repo)),
+  GIT_NO_LAZY_FETCH: "1", GIT_PROTOCOL_FROM_USER: "0", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1",
+  GIT_ALLOW_PROTOCOL: "",
+});
 
 /**
  * HEAD's sample in `repo`, read with Git directly, independently of the generator: each file's path and bytes. Names

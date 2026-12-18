@@ -332,8 +332,9 @@ received, never against sizes a server declared. Base64 overhead counts.
 - **Failures are classified by the status, the headers GitHub exposes cross-origin, and a bounded read (at most 4 KB)
   of GitHub's error message:**
   - **primary rate limit used up:** the answer's own `x-ratelimit-remaining` is `0`, or its message says the rate
-    limit is exceeded; the reset time is shown. Each refusal is read from its own answer, never from a count an
-    earlier answer gave (Codex review 6 round 9, BR-70);
+    limit is exceeded; that answer's own reset time is shown, never another answer's, and none when it gives none or
+    when an answer has already named a later hour (its wait is then over: Codex review 6 round 10, BR-74). Each
+    refusal is read from its own answer, never from a count an earlier answer gave (round 9, BR-70);
   - **secondary throttling:** `403` or `429` whose message says so, or that carries `Retry-After`. It waits for
     `Retry-After` when present, otherwise at least one minute (GitHub's documented minimum). It retries at most
     twice, and only if the time budget and Stop allow;
@@ -599,6 +600,27 @@ CSP (§9). One public repository (UnderGit's own), no token.
   hit a probe); both sweeps run in about 25 seconds each. The review's replays of BR-68 (both delivery orders, with
   and without the limit on the old hour's answer), BR-69 and BR-70 run through the real client
   (`test/github-rate-replays.test.ts`, with round 8's).
+  **Round 10 (BR-73, BR-74): the assumptions at the turn of the hour, stated; no new rule.** Round 9's guarantee
+  overstated two things. *Carrying the old hour's counts* assumes the newer hour starts with at least what the old had
+  left: true when GitHub's limit is the same in both hours, which round 9 assumed only within an hour. If the newer
+  hour's limit is below what the old had left, the carried counts can admit requests it can't take, and more than one
+  may be refused at once. *The first probe* is best effort: it fits when the quota is the job's alone, the limit is
+  the same in both hours and every request of the job came after a count of the old hour. It may be refused when the
+  newer hour's limit is lower (the review's case: two left in an hour of four, the next hour's limit two, which A and
+  B spend, naming only its reset; C, the probe, is refused), and when requests started before any count (the startup
+  exception) have already spent the newer hour (the review's case: three an hour, one left; A, B, C and D start before
+  any count; A spends the old hour's last and reports 0, B, C and D spend the new hour's three, naming only its reset;
+  E, started after a count arrived, goes as the probe and is refused). Either way the refusal is one request (the
+  probe, or a request still out that the probe overtook), read from its own `403`: the scan stops with `rate-limit`
+  and sends nothing more. The tracker adds no guess for these cases. `test/github-rate-turn.test.ts` runs the order
+  model in a best-effort mode (one refusal allowed once a probe has gone in the new hour; then nothing more may be
+  sent, no other request refused, and when the `403` carried its count and reset the tracker must admit nothing more):
+  over every interleaving of three requests with the new hour's limit changed (at least what the old had left; five
+  allowances, every form, about 23 seconds) and of four requests started before any count (three an hour, one or two
+  left, the review's forms, about 32 seconds), and the review's two cases through the real client. **A refusal's wait
+  is its own** (BR-74): a `403`'s body can be read after a newer answer came in, and its error took the reset that
+  answer had set, telling the visitor to wait for the end of the newer hour. It now carries the `403`'s own
+  `x-ratelimit-reset`, and none when that hour is already over (a later reset seen) or the `403` gives none.
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -1868,7 +1890,12 @@ from "As built for D-33" above, this replaces it.**
   `file://` source into a network address, and a rewrite would be refused, not followed. Tested with a user's settings
   that rewrite `file://` to `https://127.0.0.1:9/` and allow every transport: the fixture still clones from its local
   source, and every reader is refused the transport before any connection (`test/landing-sample-git.test.ts`,
-  `test/cli-git-offline.test.ts`).
+  `test/cli-git-offline.test.ts`). Round 10 (BR-75) corrects how: those tests cloned and listed the rewritten `https`
+  address, so a broken guard would have made them connect. Now a rewrite is only looked up (`ls-remote --get-url`,
+  which connects to nothing), the transport lists are checked as values before Git is asked anything, and Git's
+  enforcement of them is shown only against local `file://` sources (an empty list refuses even the file transport a
+  user's settings allow). The fixture checks that its own address isn't rewritten, and that it may use the file
+  transport alone, before it clones.
 - **The trap resolves before it normalises** (BR-72): the trap gives the system's own realpath the path as written,
   so a symlink followed by `..` (`alias/../sample-repo/README.md`, the alias pointing at `site/pages`) is resolved as
   `fs` would read it, and only then are the components matched. `test/landing-sample-source.test.ts` was split in two

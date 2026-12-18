@@ -8,8 +8,8 @@
 // really have left (`rate.ts`: only the counts GitHub reported, each charged for every request that may have reached
 // GitHub after it, a lost answer's for good; a request waits rather than fails while an answer is still out; once an
 // answer names a newer hour whose count isn't in, one probe at a time; Codex review 6 rounds 2 and 6 to 9, BR-3, BR-12,
-// BR-52, BR-57, BR-64, BR-68, BR-69). A refusal is read from its own answer, never from what earlier answers said
-// (BR-70). The time limit counts
+// BR-52, BR-57, BR-64, BR-68, BR-69). A refusal is read from its own answer, never from what other answers said
+// (BR-70), its reset too (BR-74). The time limit counts
 // only while the scan is running: a comparison opens both commits first, and each side's clock is paused while the
 // other side works; a request still out when it runs out is aborted, its body too (BR-4). `fetch` and the clock are
 // given, so tests can serve a fake GitHub.
@@ -271,7 +271,7 @@ export class Client {
       const throttled = /secondary rate limit|abuse/.test(message);
       const usedUp = whole(res.headers.get("x-ratelimit-remaining")) === 0 || /api rate limit exceeded/.test(message);
       if ((status === 403 || status === 429) && usedUp && !throttled)
-        throw new GitHubError("rate-limit", "GitHub's hourly allowance of requests is used up.", { resetAt: this.resetIso() });
+        throw new GitHubError("rate-limit", "GitHub's hourly allowance of requests is used up.", { resetAt: this.ownReset(res.headers) });
       if (status === 429 || (status === 403 && (retryAfter !== null || throttled))) {
         if (secondary++ >= SECONDARY_RETRIES) throw new GitHubError("secondary-limit", "GitHub is throttling requests; try again in a few minutes.");
         await this.wait(retryAfter !== null ? retryAfter * 1000 : SECONDARY_WAIT_MS, "secondary-limit");
@@ -298,6 +298,17 @@ export class Client {
       throw limitError("time", "The scan took longer than its time limit.");
     }
     await this.#clock.sleep(ms, this.#signal);
+  }
+
+  /**
+   * When a refusal's allowance comes back: its own reset, never another answer's (BR-74: a 403's body can be read after
+   * a newer answer came in). None when it gives none, or when an answer has already named a later hour: the refused
+   * hour is then over, and its wait no longer applies.
+   */
+  private ownReset(h: Headers): string | null {
+    const own = whole(h.get("x-ratelimit-reset"));
+    const seen = this.#shared.rate.resetAt;
+    return own === null || (seen !== null && seen > own) ? null : new Date(own * 1000).toISOString();
   }
 
   private resetIso(): string | null {

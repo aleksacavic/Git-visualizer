@@ -12,8 +12,10 @@
 // be counted in an hour already over); a count made before any reset was seen has no hour, and stands only until a
 // count with one arrives (it may be the hour before's: BR-58). A count from a newer hour replaces the hour's counts,
 // one from the same hour joins them, one from an older hour is left out. A reset alone changes nothing but the reset
-// shown: until the newer hour has a count of its own, the last hour's counts stand for it (an hour starts afresh with
-// at least what the last had left, so their proof still holds; BR-60).
+// shown: until the newer hour has a count of its own, the last hour's counts stand for it (BR-60). Carrying them is
+// sound only on an assumption: that the newer hour starts with at least what the last had left, as it does when
+// GitHub's limit doesn't change between the hours (round 10, BR-73). If the newer hour's limit is below what the last
+// had left, the carried counts can admit requests it can't take, and more than one may be refused at once.
 //
 // A probe (round 9, BR-68, BR-69; it replaces round 8's fresh hour, which counted on x-ratelimit-limit). The tracker
 // never infers a count: admission rests only on the counts GitHub reported. When an answer names a newer reset than
@@ -21,10 +23,15 @@
 // made in the newer hour), that hour is over: its counts stand for the newer one (it holds at least what the last had
 // left) but say nothing of what it holds beyond them. When they are spent and no count of the newer hour is in yet,
 // one request at a time may go as a probe: its answer brings a count of the hour GitHub is in. The probe is the one
-// request beyond what the counts prove. With the quota this job's alone it fits (a count of the old hour bounds this
-// job's requests after it, and so in the newer hour, below the limit), unless an earlier probe of that hour came back
-// without a count and may have spent the last; with the quota shared, GitHub may refuse it. Either way the refusal is
-// read from its own answer (client.ts, BR-70). test/github-rate-orders.test.ts checks this over every order.
+// request beyond what the counts prove, and it is best effort (round 10, BR-73). It fits when the quota is this job's
+// alone, the limit is the same in both hours, and every request of the job came after a count of the old hour (that
+// count bounds them, and so the job's requests in the newer hour, below the limit). It may be refused when an earlier
+// probe of that hour came back without a count and may have spent the last; when the newer hour's limit is lower;
+// when requests started before any count (the startup exception) have already spent the newer hour, their answers
+// naming only its reset; or when the quota is shared. A refused probe (or a request still out that it overtook) is
+// the one refusal: it is read from its own answer (client.ts, BR-70), the scan stops with `rate-limit`, and nothing
+// more is sent. test/github-rate-orders.test.ts checks the probe over every order; test/github-rate-turn.test.ts the
+// best-effort cases.
 //
 // The floor is the hour's best proof, capped by its lowest count less the requests started after that count's answer
 // came back (the lowest count in the hour is the truth, BR-18: a defence against counts that disagree). Leaving a
@@ -36,8 +43,9 @@
 //
 // What it assumes (docs/architecture.md §5): that no one else spends the quota between a count and the requests it
 // admits (a token used elsewhere, or another client on the same address without one), as the proof always has, and
-// that GitHub's limit doesn't drop within an hour. If another client spends it, GitHub may refuse a request; the
-// refusal is read from that answer's own headers and text, and the scan stops with it.
+// that GitHub's limit doesn't drop within an hour, nor between hours (BR-73). If another client spends it, or the limit
+// drops, GitHub may refuse a request; the refusal is read from that answer's own headers and text, and the scan stops
+// with it.
 
 /**
  * GitHub's rate headers, as last seen: `remaining` is the lowest count of the hour the tracker keeps (until a newer

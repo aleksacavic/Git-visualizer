@@ -1,0 +1,141 @@
+// The turn of the hour beyond the tracker's assumptions (src/web/app/github/rate.ts; Codex review 6 round 10, BR-73).
+// The old hour's counts are carried into the new one on the assumption that it holds at least what the old had left
+// (GitHub's limit doesn't drop between the hours), and the first probe after the turn fits only when no request
+// started before any count has spent the new hour. Neither holds always: the limit can change between hours, and
+// requests started before any count (the startup exception) can exhaust the new hour while their answers name only
+// its reset. The probe is then best effort. These sweeps run the order model (test/helpers/rate-model.ts) in its
+// best-effort mode: GitHub may refuse one request once a probe has gone in the new hour (the probe, or a request still
+// out that the probe overtook), and the scan must then stop with `rate-limit`, read from that 403: nothing more sent,
+// no second refusal. Without that mode, each sweep fails (the refusals are counted below), as the model did before.
+// The review's two cases run through the real client. Offline.
+import { describe, expect, it } from "vitest";
+import { Client } from "../src/web/app/github/client.ts";
+import { GitHubError } from "../src/web/app/github/errors.ts";
+import { LIMITS } from "../src/web/app/github/limits.ts";
+import { FORMS, interleavings, named, NEXT, R, run, stats, type Case, type Event, type Form, type Opening } from "./helpers/rate-model.ts";
+
+/** Runs every case `cases` yields; returns the first failures, the runs, and the refusals the mode let through. */
+function sweep(cases: Iterable<Case>) {
+  const failures = new Map<string, string>();
+  let runs = 0;
+  const before = stats.refused;
+  for (const k of cases) {
+    const r = run(k);
+    runs++;
+    if (r !== null && r !== "skip" && failures.size < 5) failures.set(named(k), r);
+  }
+  return { failures: Object.fromEntries(failures), runs, refused: stats.refused - before };
+}
+
+const OPENINGS: Opening[] = ["dated", "undated", "reset", "none"];
+
+describe("a limit that changes between hours: at most one refusal, then the scan stops (BR-73)", () => {
+  // [the old hour's limit, what GitHub has left of it, the new hour's limit]: the new hour holds at least what the old
+  // had left (the assumption the carried counts rest on), but may be smaller or larger than the old limit.
+  const ALLOWANCES = [[4, 2, 2], [4, 3, 3], [3, 2, 2], [6, 3, 4], [3, 2, 5]] as const;
+  const byReach = new Map<string, Event[][]>();
+  for (const opening of OPENINGS) {
+    it(`over every interleaving of three requests and every form of answer, after the opening "${opening}"`, () => {
+      function* cases(): Generator<Case> {
+        for (const [limit, first, nextLimit] of ALLOWANCES)
+          for (const a of FORMS) for (const b of FORMS) for (const c of FORMS) {
+            const forms = [a, b, c];
+            const key = forms.map((f) => f !== "dropped").join();
+            const orders = byReach.get(key) ?? byReach.set(key, interleavings(forms.map((f) => f !== "dropped"))).get(key)!;
+            for (const order of orders) yield { limit, first, opening, forms, withLimit: [true, true, true, true], order, nextLimit, bestEffort: true };
+          }
+      }
+      const { failures, runs, refused } = sweep(cases());
+      expect(runs).toBeGreaterThan(2_000_000);
+      expect(failures).toEqual({});
+      if (opening !== "undated") expect(refused).toBeGreaterThan(1_000); // the case is exercised (an undated count starts no probe)
+      else expect(refused).toBe(0);
+    });
+  }
+});
+
+describe("four requests started before any count: at most one refusal, then the scan stops (BR-73)", () => {
+  // Three an hour. Four requests start before any count; the first may spend the old hour's last and report 0 with its
+  // reset, the others exhaust the new hour and name only its reset. The forms are the review's (a count with its reset,
+  // a reset alone), to keep the sweep within its time.
+  const F: Form[] = ["dated", "reset"];
+  const orders = interleavings([true, true, true, true]);
+  for (const opening of ["none", "reset"] as Opening[]) {
+    for (const first of [1, 2]) {
+      it(`over every interleaving of four requests, with ${first} left in the old hour, after the opening "${opening}"`, () => {
+        function* cases(): Generator<Case> {
+          for (const a of F) for (const b of F) for (const c of F) for (const d of F)
+            for (const order of orders) yield { limit: 3, first, opening, forms: [a, b, c, d], withLimit: [true, true, true, true, true], order, bestEffort: true };
+        }
+        const { failures, runs, refused } = sweep(cases());
+        expect(runs).toBe(16 * orders.length);
+        expect(failures).toEqual({});
+        expect(refused).toBeGreaterThan(1_000);
+      });
+    }
+  }
+});
+
+describe("the review's two cases through the real client (BR-73)", () => {
+  const clock = { now: () => 0, sleep: async () => undefined };
+  const which = (url: string) => url.slice(url.lastIndexOf("/") + 1);
+  const reply = (h: Record<string, string>) => new Response("{}", { status: 200, headers: h });
+  const refusal = (limit: number) => new Response('{"message":"API rate limit exceeded"}', { status: 403, headers: { "x-ratelimit-limit": String(limit), "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NEXT) } });
+  const kind = (p: Promise<unknown>) => p.then(() => "sent", (e: unknown) => e as GitHubError);
+
+  it("the limit drops between hours to what the old had left: the probe is refused, the scan stops with rate-limit, and nothing more is sent", async () => {
+    // Four an hour, two left in the old (dated). A and B start on them; the hour turns with a limit of two, which A and
+    // B spend, naming only the new reset. C goes as the probe and is refused; D is not sent.
+    let left = 2, sent = 0, refused = 0, turned = false;
+    const fetch = async (url: string): Promise<Response> => {
+      const p = which(url);
+      sent++;
+      if (p === "r") return reply({ "x-ratelimit-limit": "4", "x-ratelimit-remaining": "2", "x-ratelimit-reset": String(R) });
+      if (p === "a" || p === "b") {
+        if (!turned) (turned = true), (left = 2);
+        left--;
+        return reply({ "x-ratelimit-limit": "2", "x-ratelimit-reset": String(NEXT) });
+      }
+      if (left <= 0) return (refused++, refusal(2));
+      left--;
+      return reply({ "x-ratelimit-limit": "2", "x-ratelimit-remaining": String(left), "x-ratelimit-reset": String(NEXT) });
+    };
+    const client = new Client({ fetch, token: "ghp_test", limits: LIMITS, clock });
+    await client.json("/repos/o/r", 10_000);
+    await Promise.all([client.json("/repos/o/r/a", 10_000), client.json("/repos/o/r/b", 10_000)]);
+    const c = await kind(client.json("/repos/o/r/c", 10_000));
+    expect((c as GitHubError).kind).toBe("rate-limit");
+    expect((c as GitHubError).resetAt).toBe(new Date(NEXT * 1000).toISOString()); // the refusal's own reset (BR-74)
+    expect([sent, refused]).toEqual([4, 1]);
+    const d = await kind(client.json("/repos/o/r/d", 10_000));
+    expect((d as GitHubError).kind).toBe("rate-limit");
+    expect([sent, refused]).toEqual([4, 1]); // refused by the scan itself: GitHub isn't asked again
+  });
+
+  it("four requests start before any count and exhaust the new hour: the probe is refused, the scan stops with rate-limit, and nothing more is sent", async () => {
+    // Three an hour, one left in the old. A spends it and reports 0 with the old reset; the hour turns, and B, C and D
+    // spend the new hour's three, naming only its reset. E, started after a count arrived, goes as the probe and is
+    // refused; F is not sent.
+    let left = 1, sent = 0, refused = 0;
+    const fetch = async (url: string): Promise<Response> => {
+      const p = which(url);
+      sent++;
+      if (p === "a") return (left--, reply({ "x-ratelimit-limit": "3", "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(R) }));
+      if (p === "b") left = 3; // the hour turns as B arrives
+      if (left <= 0) return (refused++, refusal(3));
+      left--;
+      return p === "e" || p === "f"
+        ? reply({ "x-ratelimit-limit": "3", "x-ratelimit-remaining": String(left), "x-ratelimit-reset": String(NEXT) })
+        : reply({ "x-ratelimit-limit": "3", "x-ratelimit-reset": String(NEXT) });
+    };
+    const client = new Client({ fetch, token: "ghp_test", limits: LIMITS, clock });
+    await Promise.all(["a", "b", "c", "d"].map((p) => client.json(`/repos/o/r/${p}`, 10_000)));
+    expect([sent, refused, left]).toEqual([4, 0, 0]);
+    const e = await kind(client.json("/repos/o/r/e", 10_000));
+    expect((e as GitHubError).kind).toBe("rate-limit");
+    expect([sent, refused]).toEqual([5, 1]);
+    const f = await kind(client.json("/repos/o/r/f", 10_000));
+    expect((f as GitHubError).kind).toBe("rate-limit");
+    expect([sent, refused]).toEqual([5, 1]);
+  });
+});

@@ -1,10 +1,12 @@
 // The review's replays of the rate tracker through the real client (src/web/app/github/rate.ts, client.ts; Codex
-// review 6 rounds 8 and 9: BR-63, BR-64, BR-68, BR-69, BR-70), each against a fake GitHub that keeps its own count.
-// Moved from test/github-rate.test.ts in round 9, to keep both files short. Offline.
+// review 6 rounds 8 to 10: BR-63, BR-64, BR-68, BR-69, BR-70, BR-74), each against a fake GitHub that keeps its own
+// count. Moved from test/github-rate.test.ts in round 9, to keep both files short; round 10's BR-73 replays are in
+// test/github-rate-turn.test.ts. Offline.
 import { describe, expect, it } from "vitest";
 import { Client } from "../src/web/app/github/client.ts";
 import { GitHubError } from "../src/web/app/github/errors.ts";
 import { LIMITS } from "../src/web/app/github/limits.ts";
+import { describeFailure } from "../src/web/app/messages.ts";
 
 const R = 1_900_000_000;
 const NEXT = R + 3600;
@@ -210,6 +212,56 @@ describe("the review's replays through the real client (Codex review 6 round 9, 
       const client = new Client({ fetch, token: "ghp_test", limits: LIMITS, clock });
       const e = await client.json("/repos/o/r", 10_000).then(() => null, (x: unknown) => x as GitHubError);
       expect(e?.kind, `${status} ${message} ${JSON.stringify(headers)}`).toBe(kind);
+    }
+  });
+});
+
+describe("a refusal's wait is its own (Codex review 6 round 10, BR-74)", () => {
+  const iso = (t: number) => new Date(t * 1000).toISOString();
+  /** A 403 for the hourly allowance with `headers`, its body held until `release` is called. */
+  const held = (headers: Record<string, string>) => {
+    let release = () => undefined as void;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        release = () => (c.enqueue(new TextEncoder().encode('{"message":"API rate limit exceeded"}')), c.close());
+      },
+    });
+    return { res: new Response(body, { status: 403, headers }), release: () => release() };
+  };
+
+  it("BR-74: a 403 whose body is read after a newer hour's answer showed room tells no wait, not the newer hour's end", async () => {
+    // A is refused in the old hour (its own reset R); its body is held. B, counted in the new hour, reports three left
+    // with the new reset. Then A's body arrives: the allowance is already back, so no time is given.
+    const a = held({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(R) });
+    const fetch = async (url: string): Promise<Response> =>
+      which(url) === "a" ? a.res : new Response("{}", { status: 200, headers: { "x-ratelimit-remaining": "3", "x-ratelimit-reset": String(NEXT) } });
+    const client = new Client({ fetch, token: "ghp_test", limits: LIMITS, clock });
+    const ea = client.json("/repos/o/r/a", 10_000).then(() => null, (e: unknown) => e as GitHubError);
+    await client.json("/repos/o/r/b", 10_000);
+    expect(client.rate).toMatchObject({ remaining: 3, resetAt: NEXT });
+    a.release();
+    const e = await ea;
+    expect(e?.kind).toBe("rate-limit");
+    expect(e?.resetAt).toBeNull();
+    expect(describeFailure(e)).not.toMatch(/comes back/);
+  });
+
+  it("BR-74: otherwise the refusal carries its own reset, and none when it gives none", async () => {
+    const cases: [Record<string, string>, string | null][] = [
+      [{ "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NEXT) }, iso(NEXT)], // its own, after an answer of R
+      [{ "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(R) }, iso(R)], // the same hour
+      [{}, null], // GitHub's message alone: no time of its own, and R's isn't borrowed
+    ];
+    for (const [headers, back] of cases) {
+      const fetch = async (url: string): Promise<Response> =>
+        which(url) === "r"
+          ? new Response("{}", { status: 200, headers: { "x-ratelimit-remaining": "9", "x-ratelimit-reset": String(R) } })
+          : new Response('{"message":"API rate limit exceeded"}', { status: 403, headers });
+      const client = new Client({ fetch, token: "ghp_test", limits: LIMITS, clock });
+      await client.json("/repos/o/r", 10_000);
+      const e = await client.json("/repos/o/r/a", 10_000).then(() => null, (x: unknown) => x as GitHubError);
+      expect(e?.kind, JSON.stringify(headers)).toBe("rate-limit");
+      expect(e?.resetAt, JSON.stringify(headers)).toBe(back);
     }
   });
 });
