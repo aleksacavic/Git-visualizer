@@ -5,11 +5,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
 import { scan } from "../src/node/scan.ts";
 import { ERROR_KINDS, GitHubError, scanGitHub, scanGitHubJob, TIME_CHOICES_MS, timeLimitMs, type Clock, type GitHubScanOptions } from "../src/web/app/github.ts";
 import { FakeGitHub, type FakeOptions, type FakeRequest } from "./helpers/fake-github.ts";
-import { makeRepo, type Repo } from "./helpers/repo.ts";
+import { fixtureGit, makeRepo, type Repo } from "./helpers/repo.ts";
 import { Client } from "../src/web/app/github/client.ts";
 import { LIMITS } from "../src/web/app/github/limits.ts";
 
@@ -94,7 +93,7 @@ describe("requests", () => {
     expect(r.meta!.requests).toBe(r.gh.requests.length);
     expect(r.meta).toMatchObject({ fullName: "owner/repo", githubRepoId: 4242, commitSha: sha, repoIdReason: null });
     // The commit's own date, which orders saved scans for "since the last scan" (audit P6-9).
-    const date = execFileSync("git", ["-C", repo.dir, "log", "-1", "--format=%cI", sha], { encoding: "utf8" }).trim();
+    const date = fixtureGit(repo.dir, ["log", "-1", "--format=%cI", sha]);
     expect(r.meta!.commitDate).toBe(new Date(date).toISOString());
   });
 

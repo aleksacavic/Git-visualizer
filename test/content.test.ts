@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { blobId, countLines, isBinary } from "../src/analyse/content.ts";
+import { fixtureGit } from "./helpers/repo.ts";
 
 describe("countLines (physical lines, spec §4)", () => {
   it.each([
@@ -18,7 +19,7 @@ describe("countLines (physical lines, spec §4)", () => {
 describe("blobId", () => {
   it("matches git hash-object", () => {
     const content = Buffer.from("hello\nworld\n");
-    const expected = execFileSync("git", ["hash-object", "--stdin"], { input: content }).toString().trim();
+    const expected = fixtureGit(tmpdir(), ["hash-object", "--stdin"], { input: content });
     expect(blobId(content)).toBe(expected);
   });
 });

@@ -6,7 +6,6 @@
 // comparisons with the command line's snapshots, and names in two Unicode normalization forms.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CASES, gitEnv, makeGoldenRepo, runGit, type Ctx } from "./golden/cases.ts";
@@ -17,7 +16,7 @@ import { compatibilityOf } from "../src/core/compare/compare.ts";
 import type { Snapshot } from "../src/core/schema.ts";
 import { GitHubError, scanGitHub, type HistoryCache } from "../src/web/app/github.ts";
 import { FakeGitHub } from "./helpers/fake-github.ts";
-import { FIXTURES, makeRepo, readTree, type Repo } from "./helpers/repo.ts";
+import { FIXTURES, fixtureGit, makeRepo, readTree, type Repo } from "./helpers/repo.ts";
 
 const NOW = new Date(GOLDEN_NOW);
 const json = (s: Snapshot) => JSON.stringify(s, null, 2) + "\n";
@@ -142,7 +141,7 @@ describe("repository identity (AR-4)", () => {
       if (i > 1) stream += `from :${i - 1}\n`;
       stream += `M 100644 inline src/v.ts\ndata ${Buffer.byteLength(content)}\n${content}\n`;
     }
-    execFileSync("git", ["fast-import", "--quiet"], { cwd: repo.dir, input: stream });
+    fixtureGit(repo.dir, ["fast-import", "--quiet"], { input: stream });
     return repo;
   }
 

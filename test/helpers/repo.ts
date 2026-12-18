@@ -23,6 +23,19 @@ export function fixtureEnv(extra: Record<string, string> = {}): NodeJS.ProcessEn
 }
 const ENV = fixtureEnv();
 
+/**
+ * Runs Git for a test fixture, always with the shared fixture environment (round 15, BR-86 and BR-87): the one way
+ * a test starts Git on a fixture (test/fixture-git-calls.test.ts checks no test starts it otherwise). `extra` adds
+ * settings such as the author; it can't bring the caller's environment back.
+ */
+export function fixtureGit(
+  cwd: string,
+  args: string[],
+  options: { input?: string | Buffer; extra?: Record<string, string> } = {},
+): string {
+  return execFileSync("git", args, { cwd, env: fixtureEnv(options.extra), input: options.input, encoding: "utf8" }).trim();
+}
+
 export type Repo = {
   dir: string;
   git: (...args: string[]) => string;
@@ -39,7 +52,7 @@ export function tempDir(prefix = "undergit-test-"): string {
 
 export function makeRepo(files: Record<string, string | Buffer> = {}): Repo {
   const dir = tempDir();
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: ENV, encoding: "utf8" }).trim();
+  const git = (...args: string[]) => fixtureGit(dir, args);
   git("init", "-q", "-b", "main");
   const write = (fs: Record<string, string | Buffer>) => {
     for (const [p, c] of Object.entries(fs)) {

@@ -4,7 +4,6 @@
 // can be reproduced.
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { posix } from "node:path";
@@ -15,6 +14,7 @@ import { sha1Hex, sha256Hex } from "../src/core/hash.ts";
 import { dirname, extname, join as joinPath, normalize } from "../src/core/path.ts";
 import { NODE_BUILTINS } from "../src/core/builtins.ts";
 import { blobId } from "../src/core/analyse/content.ts";
+import { fixtureGit } from "./helpers/repo.ts";
 
 /** mulberry32: a small seeded generator, so the random cases are the same on every run. */
 function random(seed: number): () => number {
@@ -101,7 +101,7 @@ describe("hashes: SHA-1 and SHA-256 in TypeScript", () => {
         writeFileSync(f, c);
         return f;
       });
-      const ids = execFileSync("git", ["hash-object", "--no-filters", ...files], { encoding: "utf8" }).trim().split("\n");
+      const ids = fixtureGit(dir, ["hash-object", "--no-filters", ...files]).split("\n");
       expect(contents.map(blobId)).toEqual(ids);
     } finally {
       rmSync(dir, { recursive: true, force: true });

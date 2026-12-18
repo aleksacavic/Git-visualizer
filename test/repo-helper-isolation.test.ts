@@ -2,7 +2,7 @@
 // system file, or any GIT_* variable in the environment that runs the tests must not reach `makeRepo`'s Git. A shared
 // hook that contacts a server could otherwise make an ordinary `npm test` reach the network before any guard runs.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -87,20 +87,13 @@ describe("test fixture repositories ignore the caller's Git configuration (BR-81
   });
 
   it("BR-83: the shared fixture environment drops the caller's Git settings, turns hooks off and allows the file transport only", async () => {
-    setEnv({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.https://127.0.0.1:9/.insteadOf", GIT_CONFIG_VALUE_0: "file:///" });
+    // Through GIT_CONFIG_PARAMETERS, which the fixture's own GIT_CONFIG_* slots can't overwrite (round 15, BR-87).
+    setEnv({ GIT_CONFIG_PARAMETERS: "'url.https://127.0.0.1:9/.insteadof'='file:///'" });
     const env = (await fresh()).fixtureEnv();
-    expect(Object.keys(env).filter((k) => k.startsWith("GIT_CONFIG_KEY") || k === "GIT_DIR")).toEqual(["GIT_CONFIG_KEY_0"]);
+    expect(Object.keys(env).filter((k) => k.startsWith("GIT_CONFIG_KEY") || k === "GIT_DIR" || k === "GIT_CONFIG_PARAMETERS")).toEqual(["GIT_CONFIG_KEY_0"]);
     expect(env.GIT_CONFIG_KEY_0).toBe("core.hooksPath");
     expect(env.GIT_ALLOW_PROTOCOL).toBe("file");
     // The caller's rewrite of file:// to a network address can't reach it: looked up only, nothing connects.
     expect(execFileSync("git", ["ls-remote", "--get-url", "file:///x"], { env, cwd: tmpdir(), encoding: "utf8" }).trim()).toBe("file:///x");
-  });
-
-  it("BR-83: the audit suites build their fixtures' Git environment from the shared one, never from the caller's", () => {
-    for (const f of ["audit-phase-1.test.ts", "audit-phase-4.test.ts"]) {
-      const src = readFileSync(join(import.meta.dirname, f), "utf8");
-      expect(src, f).toMatch(/fixtureEnv\(/);
-      expect(src, f).not.toMatch(/GIT_AUTHOR_NAME[^\n]*\.\.\.process\.env|\.\.\.process\.env,\s*\n?\s*GIT_AUTHOR_NAME/);
-    }
   });
 });
