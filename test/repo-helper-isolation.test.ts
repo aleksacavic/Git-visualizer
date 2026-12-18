@@ -1,0 +1,70 @@
+// Fixture repositories ignore the caller's Git settings (Codex review 6 round 13, BR-81): a hook path, a global or
+// system file, or any GIT_* variable in the environment that runs the tests must not reach `makeRepo`'s Git. A shared
+// hook that contacts a server could otherwise make an ordinary `npm test` reach the network before any guard runs.
+import { existsSync, mkdirSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { tempDir } from "./helpers/repo.ts";
+
+/** `makeRepo`, loaded afresh after the caller's settings are in place, as a developer's shell would supply them. */
+async function freshMakeRepo() {
+  vi.resetModules();
+  return (await import("./helpers/repo.ts")).makeRepo;
+}
+
+const saved: Record<string, string | undefined> = {};
+const temps: string[] = [];
+function setEnv(vars: Record<string, string>) {
+  for (const [k, v] of Object.entries(vars)) {
+    if (!(k in saved)) saved[k] = process.env[k];
+    process.env[k] = v;
+  }
+}
+afterEach(() => {
+  for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  for (const k of Object.keys(saved)) delete saved[k];
+  for (const t of temps.splice(0)) rmSync(t, { recursive: true, force: true });
+});
+
+/** A hooks folder whose pre-commit hook leaves a marker file: proof that the caller's hook path reached Git. */
+function hooks() {
+  const dir = tempDir("undergit-hooks-");
+  temps.push(dir);
+  const marker = join(dir, "ran");
+  mkdirSync(join(dir, "hooks"));
+  writeFileSync(join(dir, "hooks", "pre-commit"), `#!/bin/sh\ntouch '${marker}'\n`);
+  chmodSync(join(dir, "hooks", "pre-commit"), 0o755);
+  return { path: join(dir, "hooks"), marker, dir };
+}
+
+describe("test fixture repositories ignore the caller's Git configuration (BR-81)", () => {
+  it("a hook path passed in the environment (GIT_CONFIG_COUNT) does not run on a fixture commit", async () => {
+    const h = hooks();
+    setEnv({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: h.path });
+    const repo = (await freshMakeRepo())({ "a.ts": "export const a = 1;\n" });
+    temps.push(repo.dir);
+    repo.commit("fixture");
+    expect(existsSync(h.marker)).toBe(false);
+  });
+
+  it("a hook path in the caller's global file (GIT_CONFIG_GLOBAL) does not run on a fixture commit", async () => {
+    const h = hooks();
+    const global = join(h.dir, "gitconfig");
+    writeFileSync(global, `[core]\n\thooksPath = ${h.path}\n`);
+    setEnv({ GIT_CONFIG_GLOBAL: global });
+    const repo = (await freshMakeRepo())({ "a.ts": "export const a = 1;\n" });
+    temps.push(repo.dir);
+    repo.commit("fixture");
+    expect(existsSync(h.marker)).toBe(false);
+  });
+
+  it("the fixture's Git reads no configuration file but its own repository's", async () => {
+    const h = hooks();
+    setEnv({ GIT_CONFIG_GLOBAL: join(h.dir, "gitconfig") });
+    writeFileSync(join(h.dir, "gitconfig"), "[user]\n\tname = Caller\n");
+    const repo = (await freshMakeRepo())();
+    temps.push(repo.dir);
+    const scopes = repo.git("config", "--list", "--show-scope").split("\n").filter(Boolean).map((l) => l.split("\t")[0]);
+    expect([...new Set(scopes)].filter((s) => s !== "local" && s !== "command")).toEqual([]);
+  });
+});

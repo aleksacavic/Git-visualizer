@@ -259,6 +259,7 @@ describe("admission closing between a request's admission and its sending (Codex
       const [ka, kc] = [await a, await lane];
       expect(ka, `k=${k}`).toBe("rate-limit");
       expect(whileClosed, `k=${k}: sent after admission closed`).toEqual([]);
+      expect(client.requests, `k=${k}: requests counted against fetch calls (BR-82)`).toBe(sent.length);
       if (kc === "sent") expect(sent, `k=${k}`).toEqual(["a", "b", "c"]); // sent before A was classified: allowed
       else {
         expect(kc, `k=${k}`).toBe("rate-limit");

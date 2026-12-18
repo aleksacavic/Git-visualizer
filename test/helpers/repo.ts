@@ -4,12 +4,16 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
+// The caller's Git settings stay out (Codex review 6 round 13, BR-81): no GIT_* variable is passed on, no system file
+// is read, the user's file is empty (/dev/null) and HOME and XDG_CONFIG_HOME are a fresh, empty folder, so a hook path,
+// URL rewrite or other setting from the developer's machine can't reach a fixture's Git. Hooks are off as well.
+const HOME = mkdtempSync(join(tmpdir(), "undergit-git-home-"));
 const ENV = {
-  ...process.env,
+  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))),
   GIT_AUTHOR_NAME: "Fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid",
   GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid",
   GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z",
-  GIT_CONFIG_NOSYSTEM: "1", HOME: tmpdir(),
+  GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", HOME, XDG_CONFIG_HOME: join(HOME, ".config"),
 };
 
 export type Repo = {
@@ -28,7 +32,8 @@ export function tempDir(prefix = "undergit-test-"): string {
 
 export function makeRepo(files: Record<string, string | Buffer> = {}): Repo {
   const dir = tempDir();
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: ENV, encoding: "utf8" }).trim();
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, env: ENV, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main");
   const write = (fs: Record<string, string | Buffer>) => {
     for (const [p, c] of Object.entries(fs)) {
