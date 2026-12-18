@@ -15,7 +15,7 @@ import { findingCard } from "../src/report/parts.ts";
 import { buildAssets, resolveTokens } from "../src/report/page.ts";
 import { main } from "../src/cli.ts";
 import type { Fact, Snapshot } from "../src/schema.ts";
-import { FIXTURES, makeRepo, readTree, tempDir } from "./helpers/repo.ts";
+import { FIXTURES, fixtureEnv, makeRepo, readTree, tempDir } from "./helpers/repo.ts";
 import { mapProblems } from "./helpers/map-geometry.ts";
 
 const run = (...args: string[]) => {
@@ -64,7 +64,7 @@ describe("phase 4 audit", () => {
       const inner = join(repo.dir, ".undergit");
       mkdirSync(join(inner, "zz"), { recursive: true });
       writeFileSync(join(inner, "zz", "report.html"), "<script>document.title='attacker'</script>");
-      const g = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "x", GIT_AUTHOR_EMAIL: "x@x.invalid", GIT_COMMITTER_NAME: "x", GIT_COMMITTER_EMAIL: "x@x.invalid" } }).trim();
+      const g = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8", env: fixtureEnv({ GIT_AUTHOR_NAME: "x", GIT_AUTHOR_EMAIL: "x@x.invalid", GIT_COMMITTER_NAME: "x", GIT_COMMITTER_EMAIL: "x@x.invalid" }) }).trim();
       g(inner, "init", "-q");
       g(inner, "add", "-A");
       g(inner, "commit", "-q", "-m", "s");

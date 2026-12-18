@@ -1,15 +1,20 @@
 // Fixture repositories ignore the caller's Git settings (Codex review 6 round 13, BR-81): a hook path, a global or
 // system file, or any GIT_* variable in the environment that runs the tests must not reach `makeRepo`'s Git. A shared
 // hook that contacts a server could otherwise make an ordinary `npm test` reach the network before any guard runs.
-import { existsSync, mkdirSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tempDir } from "./helpers/repo.ts";
 
 /** `makeRepo`, loaded afresh after the caller's settings are in place, as a developer's shell would supply them. */
 async function freshMakeRepo() {
+  return (await fresh()).makeRepo;
+}
+async function fresh() {
   vi.resetModules();
-  return (await import("./helpers/repo.ts")).makeRepo;
+  return await import("./helpers/repo.ts");
 }
 
 const saved: Record<string, string | undefined> = {};
@@ -66,5 +71,36 @@ describe("test fixture repositories ignore the caller's Git configuration (BR-81
     temps.push(repo.dir);
     const scopes = repo.git("config", "--list", "--show-scope").split("\n").filter(Boolean).map((l) => l.split("\t")[0]);
     expect([...new Set(scopes)].filter((s) => s !== "local" && s !== "command")).toEqual([]);
+  });
+
+  it("BR-85: a setting only the caller's environment carries can't be read by a fixture's Git", async () => {
+    // Through GIT_CONFIG_PARAMETERS (what `git -c` hands down): the fixture's own settings can't overwrite or mask it.
+    setEnv({ GIT_CONFIG_PARAMETERS: "'undergit.calleronly'='yes'" });
+    const repo = (await freshMakeRepo())();
+    temps.push(repo.dir);
+    expect(() => repo.git("config", "--get", "undergit.callerOnly")).toThrow();
+  });
+
+  it("BR-84: the helper allocates no home folder for fixture Git, so loading it leaves nothing behind", async () => {
+    const { HOME, XDG_CONFIG_HOME } = (await fresh()).fixtureEnv();
+    for (const p of [HOME, XDG_CONFIG_HOME]) expect(existsSync(p!) && statSync(p!).isDirectory(), p).toBe(false);
+  });
+
+  it("BR-83: the shared fixture environment drops the caller's Git settings, turns hooks off and allows the file transport only", async () => {
+    setEnv({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.https://127.0.0.1:9/.insteadOf", GIT_CONFIG_VALUE_0: "file:///" });
+    const env = (await fresh()).fixtureEnv();
+    expect(Object.keys(env).filter((k) => k.startsWith("GIT_CONFIG_KEY") || k === "GIT_DIR")).toEqual(["GIT_CONFIG_KEY_0"]);
+    expect(env.GIT_CONFIG_KEY_0).toBe("core.hooksPath");
+    expect(env.GIT_ALLOW_PROTOCOL).toBe("file");
+    // The caller's rewrite of file:// to a network address can't reach it: looked up only, nothing connects.
+    expect(execFileSync("git", ["ls-remote", "--get-url", "file:///x"], { env, cwd: tmpdir(), encoding: "utf8" }).trim()).toBe("file:///x");
+  });
+
+  it("BR-83: the audit suites build their fixtures' Git environment from the shared one, never from the caller's", () => {
+    for (const f of ["audit-phase-1.test.ts", "audit-phase-4.test.ts"]) {
+      const src = readFileSync(join(import.meta.dirname, f), "utf8");
+      expect(src, f).toMatch(/fixtureEnv\(/);
+      expect(src, f).not.toMatch(/GIT_AUTHOR_NAME[^\n]*\.\.\.process\.env|\.\.\.process\.env,\s*\n?\s*GIT_AUTHOR_NAME/);
+    }
   });
 });

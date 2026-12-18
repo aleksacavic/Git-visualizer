@@ -8,15 +8,11 @@ import { scan } from "../src/analyse/scan.ts";
 import { compareSnapshots, compatibilityOf } from "../src/compare/compare.ts";
 import { gitErrorLine, recentCommits } from "../src/git.ts";
 import { Snapshot } from "../src/schema.ts";
-import { makeRepo, tempDir } from "./helpers/repo.ts";
+import { fixtureEnv, makeRepo, tempDir } from "./helpers/repo.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const CLI = join(ROOT, "src", "cli.ts");
-const GIT_ENV = {
-  ...process.env,
-  GIT_AUTHOR_NAME: "F", GIT_AUTHOR_EMAIL: "f@example.invalid", GIT_COMMITTER_NAME: "F", GIT_COMMITTER_EMAIL: "f@example.invalid",
-  GIT_CONFIG_NOSYSTEM: "1", HOME: tempDir("undergit-home-"),
-};
+const GIT_ENV = fixtureEnv({ GIT_AUTHOR_NAME: "F", GIT_AUTHOR_EMAIL: "f@example.invalid", GIT_COMMITTER_NAME: "F", GIT_COMMITTER_EMAIL: "f@example.invalid" });
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: GIT_ENV, encoding: "utf8" }).trim();
 /** Runs the CLI in a child process. */
 function cli(args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) {
