@@ -12,7 +12,9 @@
 // (round 7, BR-59). Every GIT_* variable is dropped (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY,
 // GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_COMMON_DIR, GIT_NAMESPACE, GIT_CONFIG_* and the rest), and Git may not look for
 // a repository above that folder, so a folder that isn't one is refused rather than read as the repository around it.
-// The output is a diff to read before committing; test/landing-sample-source.test.ts checks that the module is exactly
+// Git runs offline, with the safeguards the CLI's own Git has (src/node/git.ts; round 8, BR-65): no lazy fetch from a
+// partial clone's promisor remote, no transport at all, no prompt, and no replacement refs (BR-66). A file a partial
+// clone doesn't hold is refused, clearly, rather than fetched. The output is a diff to read before committing; test/landing-sample-source.test.ts checks that the module is exactly
 // HEAD's sample.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -30,22 +32,36 @@ const REGULAR = new Set(["100644", "100755"]);
 
 /**
  * The environment Git runs with: the caller's, less every GIT_* variable (any of which may choose another repository,
- * work tree, index, object store or configuration), and with Git kept from looking above `repo` for a repository.
+ * work tree, index, object store or configuration), with Git kept from looking above `repo` for a repository, and
+ * offline (round 8, BR-65): no lazy fetch of a missing object, no transport a user's settings allow, no prompt, no
+ * replacement refs (BR-66), no optional lock.
  */
 export function gitEnv(repo: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(env)) if (!/^GIT_/i.test(k)) out[k] = v;
-  out["GIT_CEILING_DIRECTORIES"] = dirname(resolve(repo));
-  return out;
+  return Object.assign(out, {
+    GIT_CEILING_DIRECTORIES: dirname(resolve(repo)),
+    GIT_NO_LAZY_FETCH: "1",
+    GIT_PROTOCOL_FROM_USER: "0",
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_NO_REPLACE_OBJECTS: "1",
+    GIT_OPTIONAL_LOCKS: "0",
+  });
 }
 
 /**
- * Runs Git in `repo` (`-C`, with `gitEnv`), with arguments (no shell); its output as bytes. Replace refs are ignored:
- * the tree is the commit's.
+ * Runs Git in `repo` (`-C`, with `gitEnv`), with arguments (no shell); its output as bytes. Replace refs are ignored
+ * (the tree is the commit's) and no transport is allowed, so nothing is fetched (BR-65).
  */
 function git(repo: string, args: string[]): Buffer {
   const at = resolve(repo);
-  return execFileSync("git", ["-C", at, "--no-replace-objects", "--literal-pathspecs", ...args], { cwd: at, env: gitEnv(at), maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  return execFileSync("git", ["-C", at, "-c", "protocol.allow=never", "--no-replace-objects", "--literal-pathspecs", ...args], { cwd: at, env: gitEnv(at), maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+}
+
+/** Git's own reason for a failure, from its error output: its first fatal: or error: line, if any. */
+function reason(e: unknown): string {
+  const err = (e as { stderr?: Buffer | string }).stderr?.toString() ?? "";
+  return err.split("\n").map((l) => l.trim()).find((l) => /^(fatal|error):/.test(l)) ?? (e instanceof Error ? e.message : String(e));
 }
 
 /** The sample's files as commit `rev` of `repo` holds them, by path (sorted), each as its text. */
@@ -53,7 +69,12 @@ export function readSampleTree(rev = "HEAD", repo = ROOT): Record<string, string
   if (!/^[\w./^~:@{}-]+$/.test(rev) || rev.startsWith("-")) throw new Error(`Not a revision: ${rev}`);
   const commit = git(repo, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]).toString("utf8").trim();
   if (!/^[0-9a-f]{40,64}$/.test(commit)) throw new Error(`Not a commit: ${rev}`);
-  const listing = git(repo, ["ls-tree", "-r", "-z", "--full-tree", commit, "--", SAMPLE_PATH]);
+  let listing: Buffer;
+  try {
+    listing = git(repo, ["ls-tree", "-r", "-z", "--full-tree", commit, "--", SAMPLE_PATH]);
+  } catch (e) {
+    throw new Error(`The sample's tree at ${rev} isn't in this checkout (a partial clone?), and UnderGit never fetches it: ${reason(e)}`);
+  }
   // Every entry is checked first: no file's contents are read from a tree that holds anything but regular files.
   const entries: { rel: string; oid: string }[] = [];
   let at = 0;
@@ -77,11 +98,16 @@ export function readSampleTree(rev = "HEAD", repo = ROOT): Record<string, string
   }
   if (!entries.length) throw new Error(`Commit ${rev} holds no sample at ${SAMPLE_PATH}/.`);
   const out = entries.map(({ rel, oid }): [string, string] => {
+    let bytes: Buffer;
     try {
-      return [rel, utf8.decode(git(repo, ["cat-file", "blob", oid]))];
+      bytes = git(repo, ["cat-file", "blob", oid]);
     } catch (e) {
-      if (e instanceof TypeError) throw new Error(`The sample's file isn't UTF-8 text: ${rel}`);
-      throw e;
+      throw new Error(`The sample's file ${rel} isn't in this checkout (a partial clone?), and UnderGit never fetches it: ${reason(e)}`);
+    }
+    try {
+      return [rel, utf8.decode(bytes)];
+    } catch {
+      throw new Error(`The sample's file isn't UTF-8 text: ${rel}`);
     }
   });
   return Object.fromEntries(out.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));

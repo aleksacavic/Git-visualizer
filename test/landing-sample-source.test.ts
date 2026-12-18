@@ -1,16 +1,20 @@
-// The landing page's sample is scanned from an immutable source (Codex review 6 rounds 5 to 7, BR-46, BR-53, BR-56,
-// BR-59, BR-61, BR-62): the committed module src/web/build/sample-files.ts, which `npm run sample:bundle` writes from a
-// commit's Git tree (HEAD unless another is named), never from the folder site/sample-repo/. With every filesystem
-// call on that folder trapped (recorded, and failing; `fs.promises` too), the site's real build (buildPublicSite, its
-// modules loaded afresh under the trap) and the generator both run as usual: so a folder swapped or changed while
-// either runs can't reach the page, and no read can be led outside it. The module is exactly HEAD's sample, byte for
-// byte, read by Git in this checkout whatever the caller's GIT_* variables say. The generator refuses, before it reads
-// any file's contents, a tree whose sample holds a symlink (the sample itself too) or a submodule, and it refuses text
-// that isn't UTF-8.
+// The landing page's sample is scanned from an immutable source (Codex review 6 rounds 5 to 8, BR-46, BR-53, BR-56,
+// BR-59, BR-61, BR-62, BR-65 to BR-67): the committed module src/web/build/sample-files.ts, which `npm run
+// sample:bundle` writes from a commit's Git tree (HEAD unless another is named), never from the folder
+// site/sample-repo/. With every filesystem call on that folder trapped (recorded, and failing; `fs.promises` too), the
+// site's real build (buildPublicSite, its modules loaded afresh under the trap) and the generator both run as usual: so
+// a folder swapped or changed while either runs can't reach the page, and no read can be led outside it. The module is
+// exactly HEAD's sample, byte for byte, read by Git in this checkout whatever the caller's GIT_* variables say. The
+// generator refuses, before it reads any file's contents, a tree whose sample holds a symlink (the sample itself too)
+// or a submodule, and it refuses text that isn't UTF-8. Round 8 (BR-65 to BR-67): both Git readers run offline (a
+// partial clone's missing file is refused, never fetched) and ignore replacement refs, and the trap knows the folder by
+// its path's components, however spelled (a file URL with `%2D`, a Buffer, `.` and `..`, either separator, any case, a
+// symlink into it).
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { makeRepo, tempDir, type Repo } from "./helpers/repo.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -20,16 +24,60 @@ const FOLDER = "site/sample-repo";
  * Every node:fs call on a path in a sample folder: while `trap.on`, recorded and refused; while `trap.hook` is set,
  * handed to it first (a test that changes the folder as the generator walks it).
  */
-const { trap, fsTrap } = vi.hoisted(() => {
+const { trap, fsTrap } = await vi.hoisted(async () => {
+  const { fileURLToPath } = await import("node:url");
+  const { resolve } = await import("node:path");
   const trap = { on: false, touched: [] as string[], hook: null as ((name: string, path: string) => void) | null };
-  const inFolder = (a: unknown) => (typeof a === "string" || a instanceof URL || Buffer.isBuffer(a)) && String(a instanceof URL ? a.pathname : a).includes("site/sample-repo");
-  const fsTrap = (fs: Record<string, unknown>) => {
+  /**
+   * The path `a` names, if it names one (round 8, BR-67): a string or a Buffer as it stands, a file URL decoded
+   * (`%2D` is a hyphen); resolved against the working folder.
+   */
+  const pathOf = (a: unknown): string | null => {
+    if (typeof a === "string") return resolve(a);
+    if (a instanceof Uint8Array) return resolve(Buffer.from(a).toString("utf8"));
+    if (!(a instanceof URL)) return null;
+    try {
+      return resolve(fileURLToPath(a));
+    } catch {
+      try {
+        return resolve(decodeURIComponent(a.pathname)); // fs refuses it too; matched all the same
+      } catch {
+        return resolve(a.pathname);
+      }
+    }
+  };
+  /** Whether `path` lies in a folder `site/sample-repo`: its components, either separator, `.` and `..` applied, any case. */
+  const under = (path: string): boolean => {
+    const parts: string[] = [];
+    for (const c of path.split(/[\\/]+/)) {
+      if (c === "" || c === ".") continue;
+      if (c === "..") parts.pop();
+      else parts.push(c.toLowerCase());
+    }
+    return parts.some((c, i) => c === "site" && parts[i + 1] === "sample-repo");
+  };
+  /**
+   * Every node:fs call on a path in a sample folder: while `trap.on`, recorded and refused; while `trap.hook` is set,
+   * handed to it first. `real` (the unmocked realpath) also catches a path that reaches the folder through a symlink.
+   */
+  const fsTrap = (fs: Record<string, unknown>, real: (p: string) => string) => {
+    const inFolder = (a: unknown) => {
+      const p = pathOf(a);
+      if (p === null) return false;
+      if (under(p)) return true;
+      try {
+        return under(real(p));
+      } catch {
+        return false; // not there
+      }
+    };
     const wrapped: Record<string, unknown> = {};
     for (const [name, f] of Object.entries(fs)) {
       if (typeof f !== "function" || /^[A-Z]/.test(name)) continue;
       wrapped[name] = (...args: unknown[]) => {
-        if (args.some(inFolder)) {
-          const path = String(args.find(inFolder));
+        const hit = args.find(inFolder);
+        if (hit !== undefined) {
+          const path = hit instanceof URL ? hit.href : String(hit);
           if (trap.on) {
             trap.touched.push(`${name}(${path})`);
             throw new Error(`the build touched the sample's folder: ${name}`);
@@ -46,12 +94,14 @@ const { trap, fsTrap } = vi.hoisted(() => {
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof import("node:fs")>();
   // `fs.promises` too (round 7, BR-62): a copy of the original object would let its reads through.
-  const wrapped = { ...fsTrap(fs as unknown as Record<string, unknown>), promises: { ...fs.promises, ...fsTrap(fs.promises as unknown as Record<string, unknown>) } };
+  const real = (p: string) => fs.realpathSync.native(p);
+  const wrapped = { ...fsTrap(fs as unknown as Record<string, unknown>, real), promises: { ...fs.promises, ...fsTrap(fs.promises as unknown as Record<string, unknown>, real) } };
   return { ...fs, ...wrapped, default: { ...fs, ...wrapped } };
 });
 vi.mock("node:fs/promises", async (original) => {
   const fs = await original<typeof import("node:fs/promises")>();
-  const wrapped = fsTrap(fs as unknown as Record<string, unknown>);
+  const { realpathSync } = await vi.importActual<typeof import("node:fs")>("node:fs");
+  const wrapped = fsTrap(fs as unknown as Record<string, unknown>, (p) => realpathSync.native(p));
   return { ...fs, ...wrapped, default: { ...fs, ...wrapped } };
 });
 
@@ -122,13 +172,64 @@ describe("the landing build never opens the sample's folder (BR-46, BR-56)", () 
   });
 });
 
+describe("the trap knows the folder however its path is spelled (round 8, BR-67)", () => {
+  it("refuses reads through the mocked API by any spelling of a path in the folder", async () => {
+    const fs = await import("node:fs"); // the mocked module, as the build's own modules get it
+    const fsp = await import("node:fs/promises");
+    const root = resolve(ROOT);
+    const readme = join(root, FOLDER, "README.md");
+    expect(fs.existsSync(readme)).toBe(true);
+    const links = tempDir("undergit-link-");
+    temps.push(links);
+    symlinkSync(join(root, "site"), join(links, "elsewhere"));
+    const spellings: [string, unknown][] = [
+      ["a file URL with %2D for the hyphen", new URL(`${pathToFileURL(root).href}/site/sample%2Drepo/README.md`)],
+      ["a file URL", pathToFileURL(readme)],
+      ["a Buffer", Buffer.from(readme)],
+      ["a path through . and ..", `${root}/site/./sample-repo/../sample-repo/README.md`],
+      ["a path through a sibling and ..", `${root}/site/x/../sample-repo/README.md`],
+      ["a path relative to the working folder", relative(process.cwd(), readme)],
+      ["native Windows separators", `${root}\\site\\sample-repo\\README.md`],
+      ["another case", `${root}/Site/Sample-Repo/README.md`],
+      ["a symlink elsewhere into the folder's parent", join(links, "elsewhere", "sample-repo", "README.md")],
+    ];
+    const missed: string[] = [];
+    for (const [what, path] of spellings) {
+      trap.touched = [];
+      trap.on = true;
+      try {
+        for (const read of [() => fs.readFileSync(path as string), () => fs.promises.readFile(path as string), () => fsp.readFile(path as string)]) {
+          const r = await Promise.resolve().then(read).then(() => "read", (e: unknown) => String(e));
+          if (!/the build touched the sample's folder/.test(r)) missed.push(`${what}: ${r.slice(0, 80)}`);
+        }
+      } finally {
+        trap.on = false;
+      }
+    }
+    expect(missed).toEqual([]);
+    // Paths merely near the folder are let through.
+    trapped(() => {
+      expect(fs.existsSync(join(root, "site"))).toBe(true);
+      expect(fs.existsSync(`${join(root, FOLDER)}.away`)).toBe(false);
+    });
+  });
+});
+
 /**
  * Git in `repo` and nowhere else (round 7, BR-59): an environment of its own, with none of the caller's GIT_* variables
  * (GIT_DIR, GIT_WORK_TREE and the like would choose another checkout) and no looking above `repo` for a repository.
- * Written apart from the generator's, so the two can't share a mistake.
+ * Offline, and blind to replacement refs (round 8, BR-65, BR-66): no lazy fetch from a partial clone's promisor remote,
+ * no transport, no prompt, the commit's own objects. Written apart from the generator's, so the two can't share a
+ * mistake.
  */
 const gitIn = (repo: string) => (...args: string[]) =>
-  execFileSync("git", ["-C", resolve(repo), ...args], { stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env["PATH"], HOME: process.env["HOME"], GIT_CEILING_DIRECTORIES: dirname(resolve(repo)) } });
+  execFileSync("git", ["-C", resolve(repo), "-c", "protocol.allow=never", "--no-replace-objects", ...args], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      PATH: process.env["PATH"], HOME: process.env["HOME"], GIT_CEILING_DIRECTORIES: dirname(resolve(repo)),
+      GIT_NO_LAZY_FETCH: "1", GIT_PROTOCOL_FROM_USER: "0", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1",
+    },
+  });
 
 /**
  * HEAD's sample in `repo`, read with Git directly, independently of the generator: each file's path and bytes. Names
@@ -325,5 +426,56 @@ describe("the module keeps every file name (BR-54)", () => {
     expect(Object.getOwnPropertyDescriptor(back, "__proto__")?.value).toBe("x\n");
     expect(Object.getPrototypeOf(back)).toBe(Object.prototype);
     expect(scanSample(back).inventory.map((f) => f.path)).toContain("__proto__");
+  });
+});
+
+describe("neither reader fetches, nor reads a replacement (round 8, BR-65, BR-66)", () => {
+  /**
+   * A partial clone of a sample repository, made over `file://` from a folder beside it (no network): its trees are
+   * there, its blobs aren't, and its promisor remote would hand them over if Git were let fetch.
+   */
+  const partial = () => {
+    const src = makeRepo({ [`${FOLDER}/README.md`]: "# sample\n", [`${FOLDER}/a.ts`]: "export const a = 1;\n" });
+    repos.push(src);
+    src.commit("sample");
+    src.git("config", "uploadpack.allowFilter", "true");
+    const dst = join(tempDir("undergit-partial-"), "clone");
+    temps.push(dirname(dst));
+    execFileSync("git", ["clone", "-q", "--filter=blob:none", "--no-checkout", `file://${src.dir}`, dst], { stdio: "ignore", env: { PATH: process.env["PATH"], HOME: process.env["HOME"], GIT_CONFIG_NOSYSTEM: "1" } });
+    const oids = execFileSync("git", ["-C", dst, "ls-tree", "-r", "--format=%(objectname)", "HEAD"], { env: { PATH: process.env["PATH"] } }).toString("utf8").split("\n").filter(Boolean);
+    /** Whether the clone holds blob `oid` itself (asked with lazy fetching off, so asking fetches nothing). */
+    const has = (oid: string) => {
+      try {
+        execFileSync("git", ["-C", dst, "cat-file", "-e", oid], { stdio: "ignore", env: { PATH: process.env["PATH"], GIT_NO_LAZY_FETCH: "1" } });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    return { dst, oids, has };
+  };
+
+  it("the generator refuses, clearly, a sample whose files a partial clone doesn't hold, and fetches none", () => {
+    const { dst, oids, has } = partial();
+    expect(oids.length).toBe(2);
+    expect(oids.some(has)).toBe(false);
+    expect(() => readSampleTree("HEAD", dst)).toThrow(/isn't in this checkout.*never fetches/);
+    expect(oids.some(has), "a blob was fetched from the promisor remote").toBe(false);
+  });
+
+  it("the HEAD check fails rather than fetch, too", () => {
+    const { dst, oids, has } = partial();
+    expect(() => headSample(dst)).toThrow();
+    expect(oids.some(has), "a blob was fetched from the promisor remote").toBe(false);
+  });
+
+  it("the HEAD check reads the commit's blob, not a replacement ref's, as the generator does", () => {
+    const repo = makeRepo({ [`${FOLDER}/README.md`]: "# original\n", "elsewhere.md": "# replaced\n" });
+    repos.push(repo);
+    repo.commit("sample");
+    repo.git("replace", repo.git("rev-parse", `HEAD:${FOLDER}/README.md`), repo.git("rev-parse", "HEAD:elsewhere.md"));
+    expect(repo.git("show", `HEAD:${FOLDER}/README.md`)).toBe("# replaced"); // Git honours the replacement by default
+    expect(readSampleTree("HEAD", repo.dir)).toEqual({ "README.md": "# original\n" });
+    expect(headSample(repo.dir)["README.md"]!.toString("utf8")).toBe("# original\n");
   });
 });

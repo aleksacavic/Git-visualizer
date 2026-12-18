@@ -1,14 +1,18 @@
-// GitHub's hourly allowance, checked over every order (src/web/app/github/rate.ts; Codex review 6 rounds 6 and 7, BR-52,
-// BR-57, BR-58). A fake GitHub keeps the true count, window by window: each request it receives costs one in the window
-// it arrives in, and an hour turning gives a fresh allowance. Three requests after a first answer (with its reset, or,
-// since round 7, a count alone made before any reset is seen), every interleaving of their starts, their arrivals at
-// GitHub, the hour turning and their answers coming back, in every form an answer can take (a count with its reset, a
-// count alone, a reset alone, no rate header, an answer lost after GitHub counted it, a request that never reached
-// GitHub). The client starts a request only when the tracker admits it; GitHub must never have nothing left when one
-// arrives. The tracker may refuse at once only when no answer still out can change that: a refusal followed, with no
-// newer reset seen, by an admission (answers only having come in) should have been a wait (BR-57). Once everything is
-// in, a clean answer (one request on its own) must let the tracker see GitHub's count again, less at most the requests
-// whose answers were lost. Offline.
+// GitHub's hourly allowance, checked over every order (src/web/app/github/rate.ts; Codex review 6 rounds 6 to 8, BR-52,
+// BR-57, BR-58, BR-63, BR-64). A fake GitHub keeps the true count, window by window: each request it receives costs one
+// in the window it arrives in, and an hour turning gives a fresh allowance of the limit (the token is the job's alone).
+// Three requests after a first answer (a count with its reset; a count alone made before any reset is seen; since
+// round 8 a reset alone), or with none (round 8: the three may start before any count), every interleaving of their
+// starts, their arrivals at GitHub, the hour turning and their answers coming back, in every form an answer can take
+// (a count with its reset, a count alone, a reset alone, no rate header, an answer lost after GitHub counted it, a
+// request that never reached GitHub). The client starts a request only when the tracker admits it; GitHub must never
+// have nothing left when one arrives, but for a request started before any count (the documented startup exception).
+// The tracker may refuse at once only when no answer still out can change that: a refusal followed by an admission,
+// answers only having come in, should have been a wait (BR-57), a newer reset seen or not (round 8, BR-64). Once
+// everything is in, the floor holds at least what a fresh hour proves (the limit less the requests not shown to be the
+// old hour's, once answers name both hours: BR-63); a probe is refused only if nothing the answers say proves room
+// (round 8: a refused probe was unchecked); and a clean answer (one request on its own) must let the tracker see
+// GitHub's count again, less at most the requests whose answers were lost. Offline.
 import { describe, expect, it } from "vitest";
 import { Client } from "../src/web/app/github/client.ts";
 import { GitHubError } from "../src/web/app/github/errors.ts";
@@ -63,25 +67,31 @@ function interleavings(reach: boolean[]): Event[][] {
 
 const byReach = new Map<string, Event[][]>();
 
-/** Runs one order; returns what went wrong, or null. */
-function run(limit: number, first: number, opening: "dated" | "undated", forms: Form[], order: Event[]): string | null {
+/** How the job opens: one answer before the three requests (a count with its reset, a count alone, a reset alone), or none. */
+type Opening = "dated" | "undated" | "reset" | "none";
+
+/** Runs one order; returns what went wrong, or null ("skip": the client wouldn't run this order, or GitHub refuses a request started before any count, the documented startup exception). */
+function run(limit: number, first: number, opening: Opening, forms: Form[], order: Event[]): string | null {
   const s: Shared = newShared();
-  // The first answer: `first` left in the hour ending at R, with that reset or (an undated count) without it.
-  const id0 = begin(s);
-  end(s, id0);
-  observe(s, id0, headersOf(opening, first, R, limit));
+  // The first answer, if any: `first` left in the hour ending at R, with that reset and count, the count alone, or
+  // the reset alone (round 8). With none, GitHub has `first` left as the three requests start (round 8, BR-64).
+  if (opening !== "none") {
+    const id0 = begin(s);
+    end(s, id0);
+    observe(s, id0, headersOf(opening, first, R, limit));
+  }
   let window = R, left = first;
   const ids: number[] = [];
   const answer: (Headers | null)[] = [null, null, null];
-  // A refusal (`admit` "no") must stand while only answers come in and no newer reset is seen (BR-57).
-  let refused: { reset: number | null } | null = null;
+  const at: number[] = []; // the hour each request reached GitHub in
+  const blind = new Set<number>(); // the requests started before any count (admission is optimistic then)
+  // A refusal (`admit` "no") must stand while only answers come in (BR-57), a newer reset seen or not (round 8, BR-64:
+  // an answer still out may open a fresh hour).
+  let refused = false;
   const premature = (): string | null => {
     const v = admit(s, 0);
-    if (v === "no") refused = { reset: s.rate.resetAt };
-    else if (v === "yes" && refused) {
-      if (refused.reset === s.rate.resetAt) return "refused at once, then admitted once answers still out came in";
-      refused = null;
-    }
+    if (v === "no") refused = true;
+    else if (v === "yes" && refused) return "refused at once, then admitted once answers still out came in";
     return null;
   };
   for (const e of order) {
@@ -92,10 +102,12 @@ function run(limit: number, first: number, opening: "dated" | "undated", forms: 
       left = limit;
     } else if (e.k === "S") {
       if (admit(s, 0) !== "yes") return "skip"; // the client wouldn't start it here; another order has it later
+      if (s.hour === null) blind.add(e.j);
       ids[e.j] = begin(s);
     } else if (e.k === "P") {
-      if (left <= 0) return `request ${e.j} reached GitHub with nothing left`;
+      if (left <= 0) return blind.has(e.j) ? "skip" : `request ${e.j} reached GitHub with nothing left`;
       left--;
+      at[e.j] = window;
       answer[e.j] = headersOf(forms[e.j]!, left, window, limit);
     } else {
       const f = forms[e.j]!;
@@ -106,9 +118,23 @@ function run(limit: number, first: number, opening: "dated" | "undated", forms: 
   }
   const p = premature();
   if (p) return p;
+  if (s.hour === null) return null; // no count yet, nor a fresh hour: nothing is known, admission is optimistic
   // Everything is in: the tracker's floor is no more than GitHub has left.
-  const floor = (leftOf(s) ?? Infinity) - s.out.size;
+  const floor = leftOf(s)! - s.out.size;
   if (floor > left) return `floor ${floor} above GitHub's ${left}`;
+  // ... and no less than what the answers prove (round 8, BR-63): once answers have named both hours and the limit is
+  // known, the limit less every request not shown to be the old hour's (a floor below zero refuses as zero does).
+  const told = forms.map((f, j) => (f === "dated" || f === "reset" ? at[j]! : null));
+  if (opening === "dated" || opening === "reset") told.push(R);
+  const limitKnown = opening !== "none" || forms.some((f) => f === "dated" || f === "undated" || f === "reset");
+  const fresh = limitKnown && told.includes(R) && told.includes(NEXT) ? limit - (3 + (opening === "none" ? 0 : 1) - told.filter((w) => w === R).length) : -Infinity;
+  if (Math.max(floor, 0) < Math.min(fresh, left)) return `floor ${floor} below the ${fresh} a fresh hour holds (GitHub has ${left})`;
+  // The probe below is refused only when the answers can't prove room (round 8: until now a refused probe went
+  // unchecked): neither a fresh hour nor a dated opening count, less the three requests, shows one left. An undated
+  // opening count is left out here: it stands only until the first dated count replaces it (round 7, BR-58), so its
+  // proof is gone by then, by design (docs/reviews/codex-6/answers-8.md, residuals).
+  const opened = opening === "dated" ? first - 3 : -Infinity;
+  if (admit(s, 0) !== "yes" && Math.min(Math.max(fresh, opened), left) >= 1) return `the probe refused with ${Math.max(fresh, opened)} proven (GitHub has ${left})`;
   // A request on its own, answered with GitHub's count and reset; after it, the tracker sees GitHub's count, less at
   // most the requests whose answers were lost (round 7, BR-58: also right after the hour's first dated count).
   const lost = forms.filter((f) => f === "lost" || f === "dropped").length;
@@ -151,11 +177,13 @@ function run(limit: number, first: number, opening: "dated" | "undated", forms: 
   return null;
 }
 
-describe("the tracker never admits a request GitHub would refuse, in any order (BR-52, BR-57, BR-58)", () => {
+describe("the tracker never admits a request GitHub would refuse, in any order (BR-52, BR-57, BR-58, BR-63, BR-64)", () => {
   // GitHub's allowance an hour (small, so the turn of the hour matters), and what the first answer leaves of it.
-  const ALLOWANCES = [[3, 2], [4, 2], [4, 3], [6, 3], [6, 5]] as const;
-  for (const opening of ["dated", "undated"] as const) {
-    it(`over every interleaving of three requests, the hour turning, and every form of answer, after a ${opening} first count`, () => {
+  // Round 8: one left too (BR-64: the opening spends the old hour's last request), and four openings.
+  const ALLOWANCES = [[3, 1], [3, 2], [4, 2], [4, 3], [6, 3], [6, 5]] as const;
+  const OPENINGS: Record<Opening, string> = { dated: "a dated first count", undated: "a first count alone", reset: "a first answer with a reset alone (round 8)", none: "no first answer: the three start before any count (round 8, BR-64)" };
+  for (const opening of Object.keys(OPENINGS) as Opening[]) {
+    it(`over every interleaving of three requests, the hour turning, and every form of answer, after ${OPENINGS[opening]}`, () => {
       const failures = new Map<string, string>();
       let runs = 0, admittedAll = 0;
       for (const [limit, first] of ALLOWANCES) {

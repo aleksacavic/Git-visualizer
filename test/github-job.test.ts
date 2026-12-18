@@ -330,30 +330,37 @@ describe("answers arriving out of order don't fail a scan that fits (Codex revie
     expect(answeredAtStart[8]).toBeGreaterThanOrEqual(2);
   });
 
-  it("still fails at once when the answers that are in already show the allowance can't cover the next request", async () => {
+  it("still fails, by its own admission, when the answers already show the allowance can't cover the next request: once the answers out are in (round 8, BR-64)", async () => {
     // Something else spent the hour meanwhile: the first file's answer says none is left. GitHub refuses nothing here,
-    // and every other answer is held, so the scan can fail only by its own admission, and only at once if it doesn't
-    // wait for the answers still out (Codex BR-33: a fake that answered 403 let a refusal from GitHub pass for it).
+    // and every other answer is held, so the scan can fail only by its own admission (Codex BR-33: a fake that answered
+    // 403 let a refusal from GitHub pass for it). Until round 7 it failed at once. Since round 8 (BR-64) it waits for
+    // the answers still out, any of which may open a fresh hour, and sends nothing more meanwhile; once they are in
+    // (the same hour, none left), it fails.
     const gh = new FakeGitHub(ten.dir, { name: "repo", remaining: 3 + 13 });
     let blobs = 0;
+    const held: (() => void)[] = [];
+    const none = async (res: Response) => {
+      const headers = new Headers(res.headers);
+      headers.set("x-ratelimit-remaining", "0");
+      return new Response(await res.arrayBuffer(), { status: res.status, headers });
+    };
     const fetch = async (u: string, i: RequestInit) => {
       const res = await gh.fetch(u, i);
       if (!u.includes("/git/blobs/")) return res;
-      if (++blobs === 1) {
-        const headers = new Headers(res.headers);
-        headers.set("x-ratelimit-remaining", "0");
-        return new Response(await res.arrayBuffer(), { status: res.status, headers });
-      }
-      return new Promise<Response>((_, reject) => i.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true }));
+      if (++blobs === 1) return none(res);
+      await new Promise<void>((r) => held.push(r));
+      return none(res);
     };
-    const r = await Promise.race([
-      outcome(scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch, clock: testClock(), now: () => NOW })),
-      new Promise<"waited">((resolve) => setTimeout(() => resolve("waited"), 3000)),
-    ]);
-    expect(r).not.toBe("waited");
-    expect(r !== "waited" && r.error?.kind).toBe("rate-limit");
-    expect(r !== "waited" && r.error?.message).toMatch(/\(0 requests\) doesn't cover/);
-    expect(blobs).toBeLessThanOrEqual(8); // only the requests already out when the count came in
+    const scan = outcome(scanGitHub({ owner: "owner", repo: "repo", ref: head, token: TOKEN, fetch, clock: testClock(), now: () => NOW }));
+    const early = await Promise.race([scan, new Promise<"waited">((resolve) => setTimeout(() => resolve("waited"), 300))]);
+    expect(early).toBe("waited");
+    const out = blobs;
+    expect(out).toBeLessThanOrEqual(8); // only the requests already out when the count came in
+    held.splice(0).forEach((r) => r());
+    const r = await scan;
+    expect(r.error?.kind).toBe("rate-limit");
+    expect(r.error?.message).toMatch(/\(0 requests\) doesn't cover/);
+    expect(blobs).toBe(out); // nothing more was sent
   });
 });
 

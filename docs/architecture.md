@@ -546,6 +546,26 @@ CSP (§9). One public repository (UnderGit's own), no token.
   must let the tracker see GitHub's count, less the lost answers: BR-58's case), and fails a refusal that answers
   still out later turn into an admission with no newer reset seen (BR-57). The review's replays of BR-57, BR-58 and
   BR-60 run through the real client (`test/github-rate.test.ts`).
+  **Round 8 (BR-63, BR-64): a fresh hour, and no refusal while an answer is out; it adds to round 7 above.** Once
+  answers have named two hours, the newer began while the job ran (an answer counted in the older came first), so
+  GitHub started it with its limit and, the token being the job's alone, has counted in it only the job's requests:
+  it has at least `x-ratelimit-limit` less every request started but those whose answers named an older hour. That
+  allowance joins the newer hour's proof, or opens the hour (as a count of it would) when none of its counts is in
+  yet, so a reset alone no longer leaves the old hour's cap to strand a scan at the turn (BR-63: four an hour, two left
+  in the old; A answers 3 without a reset and B the new reset without a count; with both in, GitHub has two, and the
+  next request is now sent, in both delivery orders). Without a known limit, or before two hours are named, the
+  evidence is short and the old hour's counts stand (BR-60 is unchanged: its answers carry no limit). `rate.remaining`
+  stays the lowest count the hour has; an hour opened this way shows the old hour's until its first count. And a
+  request that the floor doesn't cover now **waits** whenever an answer is still out, and fails at once only when none
+  is: the tracker has no clock, so any request out may have reached GitHub after the turn, and its answer open a fresh
+  hour (BR-64: A and B start before any count; A spends the old hour's last request and answers 0; B, held, reached
+  GitHub after the turn; C now waits for B's answer and is sent). So a scan whose allowance is used up fails once the
+  answers out are in, not at once. The exhaustive test now also opens with a reset alone and with no answer at all
+  (the three requests may start before any count; a request started before any count that GitHub refuses is the
+  startup exception, not a failure) and with one request left; it fails any refusal later turned into an admission
+  (no longer excused by a newer reset); once everything is in, it fails a floor below what a fresh hour proves; and it
+  fails a refused probe when the answers prove room (the fresh hour, or a dated opening count less the three
+  requests). The review's replays of BR-63 (both orders) and BR-64 run through the real client.
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -581,7 +601,8 @@ CSP (§9). One public repository (UnderGit's own), no token.
   time limit; Stop still Stop; round 2: 8 requests GitHub counted whose connections broke, or whose answers had no
   rate header, never asked again against the same allowance (only the 3 GitHub had room for, never a 403); the first
   seven answers held and the eighth, with the lowest count, delivered first: the scan waits and finishes exactly at
-  the allowance; a count that already shows too little still fails at once; the worker's totals by folder, equal to
+  the allowance; a count that already shows too little still fails by the scan's own admission, sending nothing more,
+  once the answers out are in (at once until round 8, BR-64); the worker's totals by folder, equal to
   the folder screen's, also on a cut listing);
   `test/github-parity.test.ts` runs unpaced (the fake answers at once), as the pace has its own test.
 
@@ -1785,6 +1806,22 @@ from "As built for D-33" above, this replaces it.**
   (`vi.resetModules()` and a dynamic import of `site.ts`), so a read made as a module loads is caught; the trap also
   wraps `node:fs`'s `promises` object. Checked against a read at the top level of `site.ts` and one through
   `fs.promises` inside `buildPublicSite`: both fail the test.
+
+**Codex review 6 round 8 (2026-12-18), where it differs from the above** (`docs/reviews/codex-6/answers-8.md`):
+
+- **Git offline, and the commit's own objects** (BR-65, BR-66): the generator's Git runs with the CLI's offline
+  safeguards (`src/node/git.ts`): `GIT_NO_LAZY_FETCH=1`, `-c protocol.allow=never`, `GIT_PROTOCOL_FROM_USER=0`,
+  `GIT_TERMINAL_PROMPT=0`, `GIT_NO_REPLACE_OBJECTS=1` beside `--no-replace-objects`, and `GIT_OPTIONAL_LOCKS=0`. A tree
+  or a file a partial clone doesn't hold is refused with a message that says so ("…isn't in this checkout (a partial
+  clone?), and UnderGit never fetches it"), never fetched from its promisor remote. The test's own HEAD check runs Git
+  the same way, written apart, so it neither fetches nor reads a replacement ref's blob. Tested with a partial clone
+  (`--filter=blob:none`, over `file://` from a folder beside it, no network) whose blobs must still be missing after
+  both readers fail, and with a replacement ref on a sample file: both readers read the commit's own blob.
+- **The trap by path components** (BR-67): the test's filesystem trap turns what a call is given into a path (a file
+  URL decoded, so `%2D` is a hyphen; a Buffer; a string resolved against the working folder), applies `.` and `..`,
+  splits on either separator and compares components in any case, so `site/sample-repo` is caught however it is
+  spelled; a path that reaches the folder through a symlink is caught by its real path too. Tested through the mocked
+  `node:fs`, `fs.promises` and `node:fs/promises` with eight spellings, and paths merely near the folder let through.
 
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**
