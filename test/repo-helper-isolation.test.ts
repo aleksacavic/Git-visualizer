@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tempDir } from "./helpers/repo.ts";
+import { gitBinary } from "../src/node/git.ts";
 
 /** `makeRepo`, loaded afresh after the caller's settings are in place, as a developer's shell would supply them. */
 async function freshMakeRepo() {
@@ -94,6 +95,6 @@ describe("test fixture repositories ignore the caller's Git configuration (BR-81
     expect(env.GIT_CONFIG_KEY_0).toBe("core.hooksPath");
     expect(env.GIT_ALLOW_PROTOCOL).toBe("file");
     // The caller's rewrite of file:// to a network address can't reach it: looked up only, nothing connects.
-    expect(execFileSync("git", ["ls-remote", "--get-url", "file:///x"], { env, cwd: tmpdir(), encoding: "utf8" }).trim()).toBe("file:///x");
+    expect(execFileSync(gitBinary(), ["ls-remote", "--get-url", "file:///x"], { env, cwd: tmpdir(), encoding: "utf8" }).trim()).toBe("file:///x");
   });
 });

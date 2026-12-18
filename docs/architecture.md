@@ -1953,6 +1953,11 @@ from "As built for D-33" above, this replaces it.**
   so a symlink followed by `..` (`alias/../sample-repo/README.md`, the alias pointing at `site/pages`) is resolved as
   `fs` would read it, and only then are the components matched. `test/landing-sample-source.test.ts` was split in two
   (the generator's Git now in `test/landing-sample-git.test.ts`; the trap and Git helpers in `test/helpers/`).
+- **No Git through PATH** (round 17, BR-92..94): the generator and every test that starts Git run it at the absolute
+  path `gitBinary()` finds (absolute PATH entries only), so a `git` in the working folder never runs.
+  `test/helpers/spawn-guard.ts` reads each file's syntax (via ts-morph's TypeScript) and reports every child-process
+  call whose program is a literal `git`, a shell, `exec`/`execSync`, or a program it cannot read. It scans all of
+  `src/` (one reviewed exception: the browser opener in `src/node/open.ts`) and every test file.
 
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**

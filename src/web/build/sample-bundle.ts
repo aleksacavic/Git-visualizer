@@ -7,7 +7,8 @@
 // while it is read and Git never follows a symlink in it, so nothing done to the folder (a swap, a symlink, an edit in
 // place) can reach the module; an edit reaches it only once it is committed. Every entry of the tree is checked before
 // any file's contents are read: only regular files are taken, and a symlink (the sample itself too) or a submodule
-// refuses the whole sample. Text that isn't UTF-8 is refused. Git runs with arguments, never through a shell, and only
+// refuses the whole sample. Text that isn't UTF-8 is refused. Git runs with arguments, never through a shell, at the
+// absolute path the CLI finds (`gitBinary`: absolute PATH entries only, round 17, BR-92), and only
 // on UnderGit's own repository: the folder this file sits in, three levels up, and nothing a caller's environment says
 // (round 7, BR-59). Every GIT_* variable is dropped (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY,
 // GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_COMMON_DIR, GIT_NAMESPACE, GIT_CONFIG_* and the rest), and Git may not look for
@@ -21,6 +22,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { gitBinary } from "../../node/git.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 /** The sample app's folder in UnderGit's own repository: read from a commit's tree, never from the folder. */
@@ -60,7 +62,7 @@ export function gitEnv(repo: string, env: NodeJS.ProcessEnv = process.env): Node
  */
 function git(repo: string, args: string[]): Buffer {
   const at = resolve(repo);
-  return execFileSync("git", ["-C", at, "-c", "protocol.allow=never", "--no-replace-objects", "--literal-pathspecs", ...args], { cwd: at, env: gitEnv(at), maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  return execFileSync(gitBinary(), ["-C", at, "-c", "protocol.allow=never", "--no-replace-objects", "--literal-pathspecs", ...args], { cwd: at, env: gitEnv(at), maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /** Git's own reason for a failure, from its error output: its first fatal: or error: line, if any. */
