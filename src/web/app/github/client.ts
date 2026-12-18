@@ -10,11 +10,10 @@
 // answer names a newer hour whose count isn't in, one probe at a time; Codex review 6 rounds 2 and 6 to 9, BR-3, BR-12,
 // BR-52, BR-57, BR-64, BR-68, BR-69). A refusal is read from its own answer, never from what other answers said
 // (BR-70), its reset too (BR-74). An error's answer keeps its request out until its body is classified, and a refusal
-// for the hourly allowance closes admission before that request ends: nothing more is sent (BR-76, BR-77). The time
-// limit counts
-// only while the scan is running: a comparison opens both commits first, and each side's clock is paused while the
-// other side works; a request still out when it runs out is aborted, its body too (BR-4). `fetch` and the clock are
-// given, so tests can serve a fake GitHub.
+// for the hourly allowance closes admission before that request ends: nothing more is sent (BR-76, BR-77), not even a
+// request admitted before it closed but not yet sent (BR-79). The time limit counts only while the scan is running: a
+// comparison opens both commits first, and each side's clock is paused while the other side works; a request still out
+// when it runs out is aborted, its body too (BR-4). `fetch` and the clock are given, so tests can serve a fake GitHub.
 import { decodeText } from "../../../core/text.ts";
 import { GitHubError, limitError } from "./errors.ts";
 import type { Limits } from "./limits.ts";
@@ -230,6 +229,13 @@ export class Client {
     let ambiguous = 0;
     for (;;) {
       const id = await this.start();
+      // Admission may have closed while `start` returned (BR-79). Checked in the same turn as `fetch` is called, with no
+      // await between them: if closed, the request was never sent, and the scan refuses it itself.
+      if (this.#shared.closed) {
+        end(this.#shared, id);
+        this.requests--;
+        throw new GitHubError("rate-limit", "GitHub's hourly allowance of requests is used up.", { resetAt: this.resetIso() });
+      }
       const at = this.attempt();
       let ended = false;
       /** The request ends, its answer (if any) read first (`observe`); without one it stays charged (BR-3, BR-52). */

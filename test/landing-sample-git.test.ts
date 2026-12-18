@@ -12,16 +12,20 @@
 // every check that lets Git use a transport runs with Git's configuration in the test's hands (no system file, the
 // user's settings a temporary file of the test's) and first asks the same Git, with the same settings, what the
 // address resolves to: only a local `file://` address is ever listed, cloned or left for a reader to fetch from.
+// Since round 12 (BR-80) a reader reads a partial clone only with Git's configuration the test's, the generator's too
+// (test/helpers/git-config.ts), and only once its promisor remotes, all of them, are known to be the local source.
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
-import { FOLDER, gitIn, headEnv, headSample, isolatedGit } from "./helpers/sample-git.ts";
+import { configSources, FOLDER, gitIn, headEnv, headSample, isolatedGit, promisorRemotes, type Run } from "./helpers/sample-git.ts";
 import { makeRepo, tempDir, type Repo } from "./helpers/repo.ts";
 
 const { trap, trapped, fsMock, fspMock } = await vi.hoisted(() => import("./helpers/sample-trap.ts"));
 vi.mock("node:fs", fsMock);
 vi.mock("node:fs/promises", fspMock);
+const { configured, cpMock } = await vi.hoisted(() => import("./helpers/git-config.ts"));
+vi.mock("node:child_process", cpMock);
 
 const { gitEnv, readSampleTree } = await import("../src/web/build/sample-bundle.ts");
 
@@ -31,6 +35,16 @@ afterAll(() => {
   temps.forEach((d) => rmSync(d, { recursive: true, force: true }));
   repos.forEach((r) => r.cleanup());
 });
+
+/** A home folder whose Git settings (global and XDG) say `config`. */
+function settings(config: string): string {
+  const home = tempDir("undergit-user-home-");
+  temps.push(home);
+  writeFileSync(join(home, ".gitconfig"), config);
+  mkdirSync(join(home, ".config", "git"), { recursive: true });
+  writeFileSync(join(home, ".config", "git", "config"), config);
+  return home;
+}
 
 describe("Git's inherited settings can't select another checkout (BR-59)", () => {
   /** Two repositories whose samples differ. */
@@ -211,17 +225,22 @@ function partial() {
   return { src: src.dir, dst, oids, has };
 }
 
+/** A reader's Git in a clone: the generator's environment (`gitEnv`), or the HEAD check's (`gitIn`). */
+const readerGit = (reader: "generator" | "head", dst: string): Run => reader === "generator"
+  ? (...args) => execFileSync("git", ["-C", dst, ...args], { stdio: ["ignore", "pipe", "pipe"], env: gitEnv(dst) })
+  : gitIn(dst);
+
 /**
- * Checked before a reader touches a partial clone (round 11, BR-78): its promisor remote, as that reader's own Git
- * resolves it with the settings in force (a lookup: connects to nothing), is the local source. Were a guard against
- * fetching broken, the fetch could only read a folder. The generator reads the system's Git configuration, as it does
- * in use, so where that rewrites `file://` addresses its checks stop here, before it reads anything.
+ * Checked, within `configured`, before a reader touches a partial clone (round 11, BR-78; round 12, BR-80): that
+ * reader's own Git reads no system file, and the promisor remotes it sees, from every file in force, are exactly one,
+ * which it resolves to the local source. Lookups only: they connect to nothing. Were a guard against fetching broken,
+ * the fetch could only read a folder.
  */
 function promisorIsLocal(reader: "generator" | "head", dst: string, src: string): void {
-  const got = reader === "generator"
-    ? execFileSync("git", ["-C", dst, "ls-remote", "--get-url", "origin"], { env: gitEnv(dst) })
-    : gitIn(dst)("ls-remote", "--get-url", "origin");
-  expect(got.toString("utf8").trim(), reader).toBe(`file://${src}`);
+  const git = readerGit(reader, dst);
+  expect(configSources(git).filter((f) => f.startsWith("system")), reader).toEqual([]);
+  expect(promisorRemotes(git), reader).toEqual(["origin"]);
+  expect(git("ls-remote", "--get-url", "origin").toString("utf8").trim(), reader).toBe(`file://${src}`);
 }
 
 describe("neither reader fetches, nor reads a replacement (round 8, BR-65, BR-66)", () => {
@@ -229,15 +248,19 @@ describe("neither reader fetches, nor reads a replacement (round 8, BR-65, BR-66
     const { src, dst, oids, has } = partial();
     expect(oids.length).toBe(2);
     expect(oids.some(has)).toBe(false);
-    promisorIsLocal("generator", dst, src);
-    expect(() => readSampleTree("HEAD", dst)).toThrow(/isn't in this checkout.*never fetches/);
+    configured(settings(""), () => {
+      promisorIsLocal("generator", dst, src);
+      expect(() => readSampleTree("HEAD", dst)).toThrow(/isn't in this checkout.*never fetches/);
+    });
     expect(oids.some(has), "a blob was fetched from the promisor remote").toBe(false);
   });
 
   it("the HEAD check fails rather than fetch, too", () => {
     const { src, dst, oids, has } = partial();
-    promisorIsLocal("head", dst, src);
-    expect(() => headSample(dst)).toThrow();
+    configured(settings(""), () => {
+      promisorIsLocal("head", dst, src);
+      expect(() => headSample(dst)).toThrow();
+    });
     expect(oids.some(has), "a blob was fetched from the promisor remote").toBe(false);
   });
 
@@ -255,15 +278,6 @@ describe("neither reader fetches, nor reads a replacement (round 8, BR-65, BR-66
 describe("a user's Git settings reach neither the fixture's clone nor the readers, and no transport is used (round 9, BR-71)", () => {
   // The address a user's rewrite points at. It is only ever looked up, never cloned or listed (round 10, BR-75).
   const RELAY = "https://127.0.0.1:9/";
-  /** A home folder whose Git settings (global and XDG) say `config`. */
-  const settings = (config: string) => {
-    const home = tempDir("undergit-user-home-");
-    temps.push(home);
-    writeFileSync(join(home, ".gitconfig"), config);
-    mkdirSync(join(home, ".config", "git"), { recursive: true });
-    writeFileSync(join(home, ".config", "git", "config"), config);
-    return home;
-  };
   /** A rewrite of every file:// address to https, with every transport allowed, as a user's own settings might say. */
   const rewrite = () => settings(`[url "${RELAY}"]\n\tinsteadOf = file://\n[protocol "https"]\n\tallow = always\n[protocol "file"]\n\tallow = always\n`);
   /** Runs `f` with the caller's HOME, XDG_CONFIG_HOME and GIT_CONFIG_GLOBAL pointing at `home`'s settings. */
@@ -341,10 +355,36 @@ describe("a user's Git settings reach neither the fixture's clone nor the reader
     // where Git doesn't, the empty GIT_ALLOW_PROTOCOL is what does.
     const { src, dst, oids, has } = partial();
     const home = settings(`[protocol "file"]\n\tallow = always\n`);
-    as(home, () => promisorIsLocal("generator", dst, src)); // BR-78
-    expect(() => as(home, () => readSampleTree("HEAD", dst))).toThrow(/isn't in this checkout.*never fetches/);
-    as(home, () => promisorIsLocal("head", dst, src));
-    expect(() => as(home, () => headSample(dst))).toThrow();
+    configured(home, () => promisorIsLocal("generator", dst, src)); // BR-78, BR-80
+    expect(() => configured(home, () => readSampleTree("HEAD", dst))).toThrow(/isn't in this checkout.*never fetches/);
+    configured(home, () => promisorIsLocal("head", dst, src));
+    expect(() => configured(home, () => headSample(dst))).toThrow();
     expect(oids.some(has), "a blob was fetched from the promisor remote").toBe(false);
+  });
+});
+
+describe("a partial clone is read only with Git's configuration the test's, and its one promisor remote local (round 12, BR-80)", () => {
+  it("the generator's Git, run as it runs it, reads no system file and the test's user settings alone", () => {
+    const { dst } = partial();
+    const home = settings(`[protocol "file"]\n\tallow = always\n`);
+    for (const reader of ["generator", "head"] as const) {
+      const files = configured(home, () => configSources(readerGit(reader, dst)));
+      expect(files.filter((f) => !f.startsWith("local ") && !f.startsWith("command ")), reader).toEqual([`global file:${join(home, ".gitconfig")}`]);
+    }
+  });
+
+  it("a second promisor remote with an https address, set in the user's settings, fails the check before either reader runs", () => {
+    // The remote is only ever named in configuration and looked up (`--get-url` connects to nothing); no reader runs.
+    const { src, dst, oids, has } = partial();
+    const relay = "https://127.0.0.1:9/";
+    const home = settings(`[remote "relay"]\n\turl = ${relay}\n\tpromisor = true\n`);
+    for (const reader of ["generator", "head"] as const) {
+      const git = readerGit(reader, dst);
+      expect(configured(home, () => git("ls-remote", "--get-url", "relay").toString("utf8").trim()), reader).toBe(relay);
+      expect(configured(home, () => git("ls-remote", "--get-url", "origin").toString("utf8").trim()), reader).toBe(`file://${src}`);
+      expect(() => configured(home, () => promisorIsLocal(reader, dst, src)), reader).toThrow(/relay/);
+    }
+    expect(configured(settings(""), () => promisorRemotes(readerGit("generator", dst)))).toEqual(["origin"]);
+    expect(oids.some(has), "a blob was fetched from a promisor remote").toBe(false);
   });
 });

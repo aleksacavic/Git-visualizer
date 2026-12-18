@@ -644,6 +644,15 @@ CSP (§9). One public repository (UnderGit's own), no token.
   time with the refusal's headers read as soon as it reaches GitHub, the request out until its body is read. The
   review's two replays run through the real client (`test/github-rate-turn.test.ts`): the held body (D is not sent;
   before the fix it was, and refused) and the five overlapping startup requests (two refusals, then none sent).
+  **Round 12 (BR-79): admitted is not yet sent.** Admission and its count happen together, but the request is sent
+  only once `start` has returned to the lane, a turn later; admission could close in between (another lane's refusal
+  classified) and the request still went. The client now checks, after `start` returns and in the same turn as it
+  calls `fetch` (no await between them), that admission is still open; if it closed, the request ends unsent (it
+  isn't counted among the scan's requests) and is refused by the scan itself, "GitHub's hourly allowance of requests
+  is used up.". Nothing else can make an admitted request inadmissible: later answers already charge it. The review's
+  replay runs through the real client: A's `403` from the old hour, its body held; B's count in the new hour admits C
+  on B's lane; A's body is released 0 to 40 microtasks before C starts, so in some runs it is classified after C's
+  admission and before C's send. No request may call `fetch` once admission is closed (before the fix, C did).
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -1928,7 +1937,18 @@ from "As built for D-33" above, this replaces it.**
   (`ls-remote --get-url`): only a local `file://` address is ever listed. Before a reader reads a partial clone, its
   promisor remote is resolved the same way and must be the local source. The generator reads the system's
   configuration in use, so on a machine whose system file rewrites `file://` those two checks stop at that lookup,
-  before the generator reads anything.
+  before the generator reads anything. Round 12 (BR-80): that check looked only at `origin`, and the generator's Git
+  read the machine's system file, which could name a second promisor remote with an `https` address that a broken
+  guard would let Git try. Every test that has a reader read a partial clone now runs it with Git's configuration the
+  test's, the generator's Git too: it passes no `GIT_*` variable on, so the test mocks `node:child_process` and, while
+  `configured` runs, gives every Git it starts `GIT_CONFIG_NOSYSTEM=1`, a temporary user file (`GIT_CONFIG_GLOBAL`)
+  and a temporary `HOME` and `XDG_CONFIG_HOME` (`test/helpers/git-config.ts`; the generator itself is unchanged and
+  still reads the system file in use). Before either reader reads, its own Git, run as it runs it, must read no
+  system file, and the promisor remotes it sees from every file in force (`extensions.partialClone`, and every
+  remote with `promisor` true or a `partialCloneFilter`) must be exactly one, `origin`, resolving to the local
+  `file://` source. A second promisor remote with an `https` address in the user's file fails the check before
+  either reader runs (it is only ever looked up). Round 11's stop on a machine whose system file rewrites `file://`
+  no longer applies to these checks.
 - **The trap resolves before it normalises** (BR-72): the trap gives the system's own realpath the path as written,
   so a symlink followed by `..` (`alias/../sample-repo/README.md`, the alias pointing at `site/pages`) is resolved as
   `fs` would read it, and only then are the components matched. `test/landing-sample-source.test.ts` was split in two

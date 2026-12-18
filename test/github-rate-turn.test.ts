@@ -10,9 +10,10 @@
 // The review's two cases run through the real client. Since round 11 (BR-76, BR-77) requests started before any count
 // that GitHub refuses are counted, not dropped from the sweep: several may be refused, each from its own 403, and once
 // any refusal is read the tracker must admit nothing more (the client closes admission first). Orders where a request
-// was to start while a refusal's body was out run again with its headers read first. Offline.
+// was to start while a refusal's body was out run again with its headers read first. Since round 12 (BR-79) a request
+// admitted before admission closed, but not yet sent, isn't sent. Offline.
 import { describe, expect, it } from "vitest";
-import { Client } from "../src/web/app/github/client.ts";
+import { Client, newShared } from "../src/web/app/github/client.ts";
 import { GitHubError } from "../src/web/app/github/errors.ts";
 import { LIMITS } from "../src/web/app/github/limits.ts";
 import { FORMS, interleavings, named, NEXT, R, run, stats, type Case, type Event, type Form, type Opening } from "./helpers/rate-model.ts";
@@ -220,5 +221,51 @@ describe("a refusal's body, and requests sent before any count, through the real
     expect([sent, refused]).toEqual([6, 2]);
     expect(await kind(client.json("/repos/o/r/g", 10_000))).toBe("rate-limit");
     expect([sent, refused]).toEqual([6, 2]);
+  });
+});
+
+describe("admission closing between a request's admission and its sending (Codex review 6 round 12, BR-79)", () => {
+  const which = (url: string) => url.slice(url.lastIndexOf("/") + 1);
+  const kind = (p: Promise<unknown>) => p.then(() => "sent", (e: unknown) => (e as GitHubError).kind);
+  const clock = { now: () => 0, sleep: async () => undefined };
+
+  it("BR-79: A's 403 from the old hour is held, B's count in the new hour admits C, A's body closes admission before C is sent: C never calls fetch", async () => {
+    // Two lanes start before any count. A gets a 403 from the old hour (0 left, its reset), its body held. B reports two
+    // left in the new hour; its lane then starts C, admitted on that count. A's body is released `k` microtasks before
+    // C starts, for every `k` up to 40: for some, A is classified as the hourly allowance, closing admission, after C
+    // was admitted but before C reached `fetch`. Then C must not be sent (refused by the scan itself); at every `k`, no
+    // request may call `fetch` once admission is closed.
+    let gaps = 0;
+    for (let k = 0; k <= 40; k++) {
+      const shared = newShared();
+      const sent: string[] = [], whileClosed: string[] = [];
+      let release = () => undefined as void;
+      const fetch = async (url: string): Promise<Response> => {
+        const p = which(url);
+        if (shared.closed) whileClosed.push(p);
+        sent.push(p);
+        if (p !== "a") return new Response("{}", { status: 200, headers: { "x-ratelimit-limit": "3", "x-ratelimit-remaining": "2", "x-ratelimit-reset": String(NEXT) } });
+        const body = new ReadableStream<Uint8Array>({ start: (c) => void (release = () => (c.enqueue(new TextEncoder().encode('{"message":"API rate limit exceeded"}')), c.close())) });
+        return new Response(body, { status: 403, headers: { "x-ratelimit-limit": "3", "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(R) } });
+      };
+      const client = new Client({ fetch, token: "ghp_test", limits: LIMITS, clock, shared });
+      const a = kind(client.json("/repos/o/r/a", 10_000));
+      const lane = (async () => {
+        await client.json("/repos/o/r/b", 10_000);
+        release();
+        for (let i = 0; i < k; i++) await null;
+        return kind(client.json("/repos/o/r/c", 10_000));
+      })();
+      const [ka, kc] = [await a, await lane];
+      expect(ka, `k=${k}`).toBe("rate-limit");
+      expect(whileClosed, `k=${k}: sent after admission closed`).toEqual([]);
+      if (kc === "sent") expect(sent, `k=${k}`).toEqual(["a", "b", "c"]); // sent before A was classified: allowed
+      else {
+        expect(kc, `k=${k}`).toBe("rate-limit");
+        expect(sent, `k=${k}`).toEqual(["a", "b"]);
+        if (shared.started === 3) gaps++; // C was admitted, then refused by the scan before it was sent
+      }
+    }
+    expect(gaps).toBeGreaterThan(0); // the gap between admission and sending is exercised
   });
 });

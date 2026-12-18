@@ -55,3 +55,37 @@ export function isolatedGit(home: string, allow: "file" | ""): NodeJS.ProcessEnv
     GIT_CONFIG_GLOBAL: "/dev/null", GIT_ALLOW_PROTOCOL: allow, GIT_TERMINAL_PROMPT: "0",
   };
 }
+
+/** Git as a reader runs it in a clone, with arguments: its output as bytes. */
+export type Run = (...args: string[]) => Buffer;
+
+/** The lines `git config <args>` prints; none when nothing is set (Git's status 1), any other failure thrown. */
+function configLines(run: Run, ...args: string[]): string[] {
+  try {
+    return run("config", ...args).toString("utf8").split("\n").filter(Boolean);
+  } catch (e) {
+    if ((e as { status?: number }).status === 1) return [];
+    throw e;
+  }
+}
+
+/**
+ * The promisor remotes Git sees in a clone, by name, as Git reads them: the one `extensions.partialClone` names, and
+ * every remote with `promisor` true or a `partialCloneFilter`, from every file of the configuration in force (round 12,
+ * BR-80: one in a system file counts as much as the clone's own). Lookups only: they connect to nothing.
+ */
+export function promisorRemotes(run: Run): string[] {
+  const names = new Set(configLines(run, "--get-all", "extensions.partialclone").map((n) => n.trim()));
+  for (const l of configLines(run, "--type=bool", "--get-regexp", "^remote\\..+\\.promisor$")) {
+    const m = /^remote\.(.+)\.promisor true$/.exec(l);
+    if (m) names.add(m[1]!);
+  }
+  for (const l of configLines(run, "--get-regexp", "^remote\\..+\\.partialclonefilter$"))
+    names.add(l.replace(/^remote\.(.+)\.partialclonefilter(?: .*)?$/, "$1"));
+  return [...names].sort();
+}
+
+/** The files of the configuration in force, each as its scope and origin ("global file:/…/.gitconfig"), sorted. */
+export function configSources(run: Run): string[] {
+  return [...new Set(configLines(run, "--list", "--show-scope", "--show-origin").map((l) => l.split("\t").slice(0, 2).join(" ")))].sort();
+}
