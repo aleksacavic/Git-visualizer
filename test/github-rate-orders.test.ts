@@ -6,7 +6,8 @@
 // with one of the sixteen ways to leave it out of the three answers and the opening, in turn, so every form and every
 // way meet across the orders (BR-68; the tracker no longer reads the limit, so a full product would add only time).
 // The client starts a request only when the tracker admits it; GitHub must never have nothing left when one arrives,
-// but for a request started before any count (the documented startup exception). The tracker may refuse at once only
+// but for a request started before any count (the documented startup exception; since round 11 the order goes on, and
+// once such a refusal is read the tracker must admit nothing more: BR-76). The tracker may refuse at once only
 // when no answer still out can change that (BR-57, BR-64). Once everything is in, a refusal is never one a single
 // probe could have unblocked (round 9) nor one a dated opening count proves room for (round 8), and a clean answer
 // lets the tracker see GitHub's count again, less at most the requests whose answers were lost. Offline.

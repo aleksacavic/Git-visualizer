@@ -1,6 +1,7 @@
 // Git for the landing sample's tests (test/landing-sample-source.test.ts, test/landing-sample-git.test.ts; Codex review
 // 6 rounds 7 to 9): the independent HEAD check, written apart from the generator's Git (src/web/build/sample-bundle.ts)
 // so the two can't share a mistake, and the isolated settings the partial-clone fixture runs its clone with (BR-71).
+// Since round 11 (BR-78) the HEAD check reads no system configuration either.
 import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 
@@ -20,11 +21,14 @@ export const gitIn = (repo: string) => (...args: string[]) =>
     env: headEnv(repo),
   });
 
-/** The environment of `gitIn` (exported so a test can check its transports before asking Git anything: BR-75). */
+/**
+ * The environment of `gitIn` (exported so a test can check its transports before asking Git anything: BR-75). No
+ * system configuration (round 11, BR-78): only the user's own, from HOME, which a test controls.
+ */
 export const headEnv = (repo: string): NodeJS.ProcessEnv => ({
   PATH: process.env["PATH"], HOME: process.env["HOME"], GIT_CEILING_DIRECTORIES: dirname(resolve(repo)),
   GIT_NO_LAZY_FETCH: "1", GIT_PROTOCOL_FROM_USER: "0", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1",
-  GIT_ALLOW_PROTOCOL: "",
+  GIT_ALLOW_PROTOCOL: "", GIT_CONFIG_NOSYSTEM: "1",
 });
 
 /**

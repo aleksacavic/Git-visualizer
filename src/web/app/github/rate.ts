@@ -29,9 +29,18 @@
 // probe of that hour came back without a count and may have spent the last; when the newer hour's limit is lower;
 // when requests started before any count (the startup exception) have already spent the newer hour, their answers
 // naming only its reset; or when the quota is shared. A refused probe (or a request still out that it overtook) is
-// the one refusal: it is read from its own answer (client.ts, BR-70), the scan stops with `rate-limit`, and nothing
-// more is sent. test/github-rate-orders.test.ts checks the probe over every order; test/github-rate-turn.test.ts the
-// best-effort cases.
+// the one refusal of the requests sent after a count: it is read from its own answer (client.ts, BR-70), the scan
+// stops with `rate-limit`, and nothing more is sent. test/github-rate-orders.test.ts checks the probe over every order;
+// test/github-rate-turn.test.ts the best-effort cases.
+//
+// A refusal closes admission (round 11, BR-76, BR-77). An error's answer is read in two steps: its headers, then its
+// body, whose text says whether it is the hourly allowance. Until it is classified, the request stays out (others
+// wait for it) and no probe may go, whatever its headers said (a 403 naming the newer reset with no count would
+// otherwise let a second probe go while its body is read). Once it is classified as the hourly allowance, the client
+// closes admission (`close`) before the request ends and wakes anyone waiting: no request starts after it. Requests
+// already sent can still be refused, each from its own answer: requests started before any count can't be prevented
+// from going (nothing is known to refuse on), so at the turn of the hour several of them may be refused before the
+// scan halts.
 //
 // The floor is the hour's best proof, capped by its lowest count less the requests started after that count's answer
 // came back (the lowest count in the hour is the truth, BR-18: a defence against counts that disagree). Leaving a
@@ -73,11 +82,11 @@ type Hour = { key: number | null; proof: number; cap: number; from: number; low:
  */
 export type Shared = {
   rate: Rate; starts: number[]; out: Set<number>; started: number; answered: number; pending: Map<number, Start>;
-  hour: Hour | null; waiting: (() => void)[]; probe: number | null;
+  hour: Hour | null; waiting: (() => void)[]; probe: number | null; closed: boolean;
 };
 export const newShared = (): Shared => ({
   rate: { limit: null, remaining: null, resetAt: null }, starts: [], out: new Set(), started: 0, answered: 0,
-  pending: new Map(), hour: null, waiting: [], probe: null,
+  pending: new Map(), hour: null, waiting: [], probe: null, closed: false,
 });
 
 /** Whether hour `a` is newer than hour `b` (null, no hour, is older than any). */
@@ -108,15 +117,31 @@ export function stale(s: Shared): boolean {
 }
 
 /**
- * Whether a request may start now, `keep` requests kept in hand: "yes", when the floor (every request still out
- * charged) covers it; "probe", when it doesn't but the counts' hour is over and no probe is out (round 9); "wait" for
- * an answer still out, which may prove enough or name a newer reset (BR-57, BR-64); or "no", when none is out.
+ * Whether a request may start now, `keep` requests kept in hand: "no" once a refusal closed admission (round 11);
+ * "yes", when the floor (every request still out charged) covers it; "probe", when it doesn't but the counts' hour is
+ * over, no probe is out and no answer is still being classified (round 9, BR-77); "wait" for an answer still out,
+ * which may prove enough or name a newer reset (BR-57, BR-64); or "no", when none is out.
  */
 export function admit(s: Shared, keep: number): "yes" | "probe" | "wait" | "no" {
+  if (s.closed) return "no";
   const h = s.hour;
   if (h === null || Math.min(h.proof, h.cap) - s.started >= 1 + keep) return "yes";
-  if (stale(s) && s.probe === null) return "probe";
+  if (stale(s) && s.probe === null && !classifying(s)) return "probe";
   return s.out.size === 0 ? "no" : "wait";
+}
+
+/** Whether an answer is in (its headers read) but its request hasn't ended: an error's body is still being read (BR-77). */
+function classifying(s: Shared): boolean {
+  for (const id of s.out) if (!s.pending.has(id)) return true;
+  return false;
+}
+
+/**
+ * GitHub refused a request for the hourly allowance (its answer classified): no request starts from now on (round 11,
+ * BR-76, BR-77). Called before that request ends, so no one woken by its end is admitted.
+ */
+export function close(s: Shared): void {
+  s.closed = true;
 }
 
 /** A request starts (`probe`: as the probe, admitted as "probe"): its number. */

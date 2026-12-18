@@ -9,14 +9,16 @@
 // GitHub after it, a lost answer's for good; a request waits rather than fails while an answer is still out; once an
 // answer names a newer hour whose count isn't in, one probe at a time; Codex review 6 rounds 2 and 6 to 9, BR-3, BR-12,
 // BR-52, BR-57, BR-64, BR-68, BR-69). A refusal is read from its own answer, never from what other answers said
-// (BR-70), its reset too (BR-74). The time limit counts
+// (BR-70), its reset too (BR-74). An error's answer keeps its request out until its body is classified, and a refusal
+// for the hourly allowance closes admission before that request ends: nothing more is sent (BR-76, BR-77). The time
+// limit counts
 // only while the scan is running: a comparison opens both commits first, and each side's clock is paused while the
 // other side works; a request still out when it runs out is aborted, its body too (BR-4). `fetch` and the clock are
 // given, so tests can serve a fake GitHub.
 import { decodeText } from "../../../core/text.ts";
 import { GitHubError, limitError } from "./errors.ts";
 import type { Limits } from "./limits.ts";
-import { admit, answered, begin, end, leftOf, newShared, observe, stale, whole, type Rate, type Shared } from "./rate.ts";
+import { admit, answered, begin, close, end, leftOf, newShared, observe, stale, whole, type Rate, type Shared } from "./rate.ts";
 
 export { newShared, type Rate, type Shared };
 
@@ -171,6 +173,8 @@ export class Client {
         await answered(s, this.#signal); // Stop, and the time limit's alarm, end the requests out, so this ends too
         continue;
       }
+      if (may === "no" && s.closed) // GitHub refused a request for the hourly allowance: nothing more is sent (BR-76, BR-77)
+        throw new GitHubError("rate-limit", "GitHub's hourly allowance of requests is used up.", { resetAt: this.resetIso() });
       if (may === "no")
         throw new GitHubError("rate-limit", `GitHub's allowance left this hour (${leftOf(s)} requests) doesn't cover the requests this ${this.#later ? "comparison" : "scan"} still needs. Leave out some folders to fetch fewer files, or try again later.`, { resetAt: this.resetIso() });
       this.ensureAllowance(1, this.#later); // the scan's own cap, and without a token the anonymous one
@@ -228,13 +232,15 @@ export class Client {
       const id = await this.start();
       const at = this.attempt();
       let ended = false;
-      /** The request ends; its answer, if any, is then read (`observe`); without one it stays charged (BR-3, BR-52). */
+      /** The request ends, its answer (if any) read first (`observe`); without one it stays charged (BR-3, BR-52). */
       const settle = () => {
         if (!ended) end(this.#shared, id);
         ended = true;
       };
       let res: Response;
       let message: string;
+      /** An error's answer: the request stays out (a probe keeps its place) until its body is classified (BR-77). */
+      let held = false;
       try {
         try {
           res = await this.#fetch(url, { method: "GET", headers, redirect: "manual", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: at.signal });
@@ -245,13 +251,14 @@ export class Client {
           await this.wait(1000 * network, "network");
           continue;
         }
-        settle();
         observe(this.#shared, id, res.headers);
         if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
+          settle();
           await res.body?.cancel().catch(() => undefined);
           throw new GitHubError("redirect", "GitHub answered with a redirect (a moved or renamed repository?), which UnderGit doesn't follow. Use the repository's current name.");
         }
         if (res.ok) {
+          settle();
           try {
             return await this.read(res, maxBytes, false, at);
           } catch (e) {
@@ -260,9 +267,13 @@ export class Client {
             continue;
           }
         }
+        held = true;
         message = decodeText(await this.read(res, ERROR_READ, true, at)).toLowerCase();
-      } finally {
+      } catch (e) {
         settle();
+        throw e;
+      } finally {
+        if (!held) settle();
         at.end();
       }
       const status = res.status;
@@ -270,7 +281,10 @@ export class Client {
       const retryAfter = seconds(res.headers.get("retry-after"));
       const throttled = /secondary rate limit|abuse/.test(message);
       const usedUp = whole(res.headers.get("x-ratelimit-remaining")) === 0 || /api rate limit exceeded/.test(message);
-      if ((status === 403 || status === 429) && usedUp && !throttled)
+      const refused = (status === 403 || status === 429) && usedUp && !throttled;
+      if (refused) close(this.#shared); // before the request ends: no one it wakes is admitted (BR-76, BR-77)
+      settle();
+      if (refused)
         throw new GitHubError("rate-limit", "GitHub's hourly allowance of requests is used up.", { resetAt: this.ownReset(res.headers) });
       if (status === 429 || (status === 403 && (retryAfter !== null || throttled))) {
         if (secondary++ >= SECONDARY_RETRIES) throw new GitHubError("secondary-limit", "GitHub is throttling requests; try again in a few minutes.");

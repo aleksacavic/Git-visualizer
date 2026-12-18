@@ -334,7 +334,9 @@ received, never against sizes a server declared. Base64 overhead counts.
   - **primary rate limit used up:** the answer's own `x-ratelimit-remaining` is `0`, or its message says the rate
     limit is exceeded; that answer's own reset time is shown, never another answer's, and none when it gives none or
     when an answer has already named a later hour (its wait is then over: Codex review 6 round 10, BR-74). Each
-    refusal is read from its own answer, never from a count an earlier answer gave (round 9, BR-70);
+    refusal is read from its own answer, never from a count an earlier answer gave (round 9, BR-70). The request stays
+    out until its body is read, and the refusal closes admission before the request ends: no request starts after it
+    (round 11, BR-76, BR-77);
   - **secondary throttling:** `403` or `429` whose message says so, or that carries `Retry-After`. It waits for
     `Retry-After` when present, otherwise at least one minute (GitHub's documented minimum). It retries at most
     twice, and only if the time budget and Stop allow;
@@ -621,6 +623,27 @@ CSP (§9). One public repository (UnderGit's own), no token.
   is its own** (BR-74): a `403`'s body can be read after a newer answer came in, and its error took the reset that
   answer had set, telling the visitor to wait for the end of the newer hour. It now carries the `403`'s own
   `x-ratelimit-reset`, and none when that hour is already over (a later reset seen) or the `403` gives none.
+  **Round 11 (BR-76, BR-77): a refusal closes admission; requests already sent may each be refused.** Round 10's "the
+  refusal is one request" overstated it. *Requests already sent* can't be called back: at the turn of the hour, the
+  requests a scan sent before any count (the startup exception) may each be refused before the scan halts, as may
+  the probe or a request it overtook (the review's case: three an hour, one left; A to E start before any count; A
+  spends the old hour's last, B and C two of the new hour's three, naming only its reset; the first probe spends the
+  last, and D and E, still on their way, are both refused). That can't be prevented without a count, and nothing is
+  known to refuse on before one. What is guaranteed is that **no new request is sent once the first refusal is
+  read**. *A refusal's body* (BR-77): the client read a `403`'s headers, ended the request (giving up the probe's
+  place and waking the requests waiting for an answer), then read its body; a woken request could go as a second
+  probe before the first `403` was classified (the review's case: the drop from four an hour to two; C, the probe, is
+  refused with the new reset and no count, its body held; D, waiting, was sent and refused too). Now an error's
+  headers are read at once (`observe`), but its request stays out until its body is classified, and while any answer
+  is being classified no probe goes (`rate.ts`: an answer read whose request hasn't ended). When the body says the
+  hourly allowance is used up, the client closes admission (`close`) and only then ends the request: whoever it wakes
+  is refused by the scan itself, "GitHub's hourly allowance of requests is used up.", and GitHub is not asked again.
+  The order model (`test/helpers/rate-model.ts`) no longer drops an order at a refused startup request: it counts
+  each one (several in an order are exercised), carries on, and once any refusal is read requires the tracker to
+  admit nothing more. Every order in which a request was to start while a refusal's answer was out runs a second
+  time with the refusal's headers read as soon as it reaches GitHub, the request out until its body is read. The
+  review's two replays run through the real client (`test/github-rate-turn.test.ts`): the held body (D is not sent;
+  before the fix it was, and refused) and the five overlapping startup requests (two refusals, then none sent).
 - **Room for retries:** a commit's own files plus 2% and 2 (`withRetries` in `github/plan.ts`, one owner, Codex BR-8):
   the scan reserves it for each commit's own files (`ownFetches`: its plan less what an earlier commit fetches), and
   the page's estimate counts the same, so a comparison the page says fits isn't refused by the worker.
@@ -1895,7 +1918,17 @@ from "As built for D-33" above, this replaces it.**
   which connects to nothing), the transport lists are checked as values before Git is asked anything, and Git's
   enforcement of them is shown only against local `file://` sources (an empty list refuses even the file transport a
   user's settings allow). The fixture checks that its own address isn't rewritten, and that it may use the file
-  transport alone, before it clones.
+  transport alone, before it clones. Round 11 (BR-78): the readers' enforcement checks still read the system's Git
+  configuration, so a system `url.*.insteadOf` turning `file://` into `https` gave them a refusal for the wrong
+  transport, and with the HEAD check's Git also broken (its empty list dropped) its listing could have connected.
+  Every check that lets Git use a transport now runs with Git's configuration in the test's hands: the HEAD check's
+  Git reads no system file (`GIT_CONFIG_NOSYSTEM=1` in `headEnv`), the generator's environment is given
+  `GIT_CONFIG_NOSYSTEM=1` and a temporary user file by the test (it passes no `GIT_*` variable on itself), and each
+  listing is preceded by asking the same Git, with the same settings, what the address resolves to
+  (`ls-remote --get-url`): only a local `file://` address is ever listed. Before a reader reads a partial clone, its
+  promisor remote is resolved the same way and must be the local source. The generator reads the system's
+  configuration in use, so on a machine whose system file rewrites `file://` those two checks stop at that lookup,
+  before the generator reads anything.
 - **The trap resolves before it normalises** (BR-72): the trap gives the system's own realpath the path as written,
   so a symlink followed by `..` (`alias/../sample-repo/README.md`, the alias pointing at `site/pages`) is resolved as
   `fs` would read it, and only then are the components matched. `test/landing-sample-source.test.ts` was split in two

@@ -8,7 +8,10 @@
 // allow) and ignore replacement refs; the partial-clone fixture's own clone ignores the caller's Git settings (BR-71).
 // No test here can reach the network, even with the guard it checks broken (round 10, BR-75): an address rewrite is
 // only looked up (`ls-remote --get-url`, which connects to nothing), and transports are tried only against local
-// `file://` sources. The fixture clones only after checking that its address isn't rewritten.
+// `file://` sources. The fixture clones only after checking that its address isn't rewritten. Since round 11 (BR-78)
+// every check that lets Git use a transport runs with Git's configuration in the test's hands (no system file, the
+// user's settings a temporary file of the test's) and first asks the same Git, with the same settings, what the
+// address resolves to: only a local `file://` address is ever listed, cloned or left for a reader to fetch from.
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -208,17 +211,32 @@ function partial() {
   return { src: src.dir, dst, oids, has };
 }
 
+/**
+ * Checked before a reader touches a partial clone (round 11, BR-78): its promisor remote, as that reader's own Git
+ * resolves it with the settings in force (a lookup: connects to nothing), is the local source. Were a guard against
+ * fetching broken, the fetch could only read a folder. The generator reads the system's Git configuration, as it does
+ * in use, so where that rewrites `file://` addresses its checks stop here, before it reads anything.
+ */
+function promisorIsLocal(reader: "generator" | "head", dst: string, src: string): void {
+  const got = reader === "generator"
+    ? execFileSync("git", ["-C", dst, "ls-remote", "--get-url", "origin"], { env: gitEnv(dst) })
+    : gitIn(dst)("ls-remote", "--get-url", "origin");
+  expect(got.toString("utf8").trim(), reader).toBe(`file://${src}`);
+}
+
 describe("neither reader fetches, nor reads a replacement (round 8, BR-65, BR-66)", () => {
   it("the generator refuses, clearly, a sample whose files a partial clone doesn't hold, and fetches none", () => {
-    const { dst, oids, has } = partial();
+    const { src, dst, oids, has } = partial();
     expect(oids.length).toBe(2);
     expect(oids.some(has)).toBe(false);
+    promisorIsLocal("generator", dst, src);
     expect(() => readSampleTree("HEAD", dst)).toThrow(/isn't in this checkout.*never fetches/);
     expect(oids.some(has), "a blob was fetched from the promisor remote").toBe(false);
   });
 
   it("the HEAD check fails rather than fetch, too", () => {
-    const { dst, oids, has } = partial();
+    const { src, dst, oids, has } = partial();
+    promisorIsLocal("head", dst, src);
     expect(() => headSample(dst)).toThrow();
     expect(oids.some(has), "a blob was fetched from the promisor remote").toBe(false);
   });
@@ -286,7 +304,9 @@ describe("a user's Git settings reach neither the fixture's clone nor the reader
     const src = makeRepo({ "a.txt": "a\n" });
     repos.push(src);
     src.commit("a");
-    const err = failure(() => execFileSync("git", ["clone", "-q", `file://${src.dir}`, join(empty, "c")], { cwd: empty, stdio: ["ignore", "pipe", "pipe"], env: isolatedGit(empty, "") }));
+    const none = isolatedGit(empty, ""), url = `file://${src.dir}`;
+    expect(execFileSync("git", ["ls-remote", "--get-url", url], { cwd: empty, env: none }).toString("utf8").trim()).toBe(url); // BR-78
+    const err = failure(() => execFileSync("git", ["clone", "-q", url, join(empty, "c")], { cwd: empty, stdio: ["ignore", "pipe", "pipe"], env: none }));
     expect(err).toMatch(/transport 'file' not allowed/);
   });
 
@@ -302,18 +322,28 @@ describe("a user's Git settings reach neither the fixture's clone nor the reader
     expect(as(home, () => gitIn(src)("ls-remote", "--get-url", "file:///x")).toString("utf8")).toMatch(/^https:\/\/127\.0\.0\.1:9\//);
     // ... so what stops it is the empty list of transports, which outranks the user's `protocol.*.allow=always`. Shown
     // offline, with the local file transport such settings allow (and no rewrite): both readers refuse it (BR-75).
-    const plain = settings(`[protocol "file"]\n\tallow = always\n`);
-    expect(failure(() => generator(as(plain, () => gitEnv(src)), "ls-remote", `file://${src}`))).toMatch(/transport 'file' not allowed/);
-    expect(failure(() => as(plain, () => gitIn(src)("ls-remote", `file://${src}`)))).toMatch(/transport 'file' not allowed/);
+    // Git's configuration is the test's alone here (BR-78): no system file (the HEAD check reads none; the generator's
+    // environment is given GIT_CONFIG_NOSYSTEM, as it passes no GIT_* variable on), and the user's settings are the
+    // temporary file just written. Each reader's Git is first asked, with the same settings, where the address leads:
+    // only a local address is listed, so even with the empty list of transports broken, nothing can connect.
+    const plain = settings(`[protocol "file"]\n\tallow = always\n`), url = `file://${src}`;
+    const own: NodeJS.ProcessEnv = { ...as(plain, () => gitEnv(src)), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(plain, ".gitconfig") };
+    expect(own.GIT_ALLOW_PROTOCOL).toBe("");
+    expect(generator(own, "ls-remote", "--get-url", url).toString("utf8").trim()).toBe(url);
+    expect(failure(() => generator(own, "ls-remote", url))).toMatch(/transport 'file' not allowed/);
+    expect(as(plain, () => gitIn(src)("ls-remote", "--get-url", url)).toString("utf8").trim()).toBe(url);
+    expect(failure(() => as(plain, () => gitIn(src)("ls-remote", url)))).toMatch(/transport 'file' not allowed/);
   });
 
   it("with a user's settings allowing the file transport, neither reader fetches a partial clone's missing files", () => {
     // `protocol.file.allow=always` outranks `-c protocol.allow=never`, a default only. GIT_NO_LAZY_FETCH stops the
     // fetch where Git knows it (2.44 on, and the maintenance releases it was backported to, as this machine's 2.43);
     // where Git doesn't, the empty GIT_ALLOW_PROTOCOL is what does.
-    const { dst, oids, has } = partial();
+    const { src, dst, oids, has } = partial();
     const home = settings(`[protocol "file"]\n\tallow = always\n`);
+    as(home, () => promisorIsLocal("generator", dst, src)); // BR-78
     expect(() => as(home, () => readSampleTree("HEAD", dst))).toThrow(/isn't in this checkout.*never fetches/);
+    as(home, () => promisorIsLocal("head", dst, src));
     expect(() => as(home, () => headSample(dst))).toThrow();
     expect(oids.some(has), "a blob was fetched from the promisor remote").toBe(false);
   });

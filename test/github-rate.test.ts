@@ -4,12 +4,13 @@
 // the real client and a fake GitHub that counts each request on arrival. A newer reset that comes without a count
 // doesn't tie the old count to the new hour: the new hour's first count replaces it (round 4, BR-37). Since round 6
 // (BR-52) these hold through the tracker's proof (rate.ts), and every order is checked in github-rate-orders.test.ts;
-// requests end by their number (`end(s, id)`), so the tests name it. Offline.
+// requests end by their number (`end(s, id)`), so the tests name it. Since round 11 (BR-76, BR-77) an answer read but
+// not yet ended (an error's body still being classified) holds the probe back, and a refusal closes admission. Offline.
 import { describe, expect, it } from "vitest";
 import { Client } from "../src/web/app/github/client.ts";
 import { GitHubError } from "../src/web/app/github/errors.ts";
 import { LIMITS } from "../src/web/app/github/limits.ts";
-import { admit, begin, end, leftOf, newShared, observe, stale } from "../src/web/app/github/rate.ts";
+import { admit, begin, close, end, leftOf, newShared, observe, stale } from "../src/web/app/github/rate.ts";
 
 const R = 1_900_000_000;
 /** One request on its own: started, answered with `h`, ended. */
@@ -279,5 +280,45 @@ describe("the review's replays through the real client (Codex review 6 round 7, 
     await client.json("/repos/o/r/d", 10_000); // the newer hour's first count replaces the old hour's
     expect(client.rate).toMatchObject({ remaining: 4998, resetAt: NEXT });
     expect(() => client.ensureAllowance(4000)).not.toThrow();
+  });
+});
+
+describe("a refusal's answer, while it is classified and after (Codex review 6 round 11, BR-76, BR-77)", () => {
+  /** A dated count of the old hour, spent, and an answer naming the next hour with no count: the old hour is over. */
+  const overHour = () => {
+    const s = newShared();
+    ask(s, headers(0, R));
+    ask(s, new Headers({ "x-ratelimit-reset": String(R + 3600) }));
+    expect(stale(s)).toBe(true);
+    return s;
+  };
+
+  it("an answer whose headers are read but whose request hasn't ended holds the probe back, whatever they said", () => {
+    const s = overHour();
+    const probe = begin(s, admit(s, 0) === "probe");
+    expect(s.probe).toBe(probe);
+    end(s, probe); // the probe came back without a count (the probe exception): another may go
+    const a = begin(s, admit(s, 0) === "probe");
+    observe(s, a, new Headers({ "x-ratelimit-reset": String(R + 3600) })); // a 403's headers; its body still out
+    expect(admit(s, 0)).toBe("wait");
+    s.probe = null; // even were the probe's place given up while the body is read, no probe goes before it is classified
+    expect(admit(s, 0)).toBe("wait");
+    end(s, a);
+    expect(admit(s, 0)).toBe("probe");
+  });
+
+  it("once a refusal is classified, admission is closed: nothing starts, whatever the counts say", () => {
+    for (const before of ["none", "room", "over"] as const) {
+      const s = before === "over" ? overHour() : newShared();
+      if (before === "room") ask(s, headers(10, R));
+      const a = begin(s);
+      observe(s, a, headers(0, R + 3600));
+      close(s); // the client closes admission before the refused request ends, so no one it wakes is admitted
+      expect(admit(s, 0), before).toBe("no");
+      end(s, a);
+      expect(admit(s, 0), before).toBe("no");
+      ask(s, headers(4999, R + 7200)); // a later answer, even from a newer hour, doesn't open it again
+      expect(admit(s, 0), before).toBe("no");
+    }
   });
 });
