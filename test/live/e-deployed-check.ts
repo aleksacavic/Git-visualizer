@@ -61,7 +61,7 @@ for (const path of ["/viewer/evil.html", "/viewer/x/", "/viewer/index.htm"]) {
   check(`${path}: nothing else under /viewer/`, a.status === 404, `${a.status}`);
 }
 const unknown = ask(`${SITE}/no-such-page/`);
-check("an unknown address is 404, not the landing page", unknown.status === 404 && !unknown.body.includes("See what is inside"), `${unknown.status}`);
+check("an unknown address is 404, not the landing page", unknown.status === 404 && !unknown.body.includes(`id="hero-title"`), `${unknown.status}`);
 
 // Gated addresses, signed out: Access's sign-in, for every spelling Access covers.
 for (const path of ["/app", "/app/", "/app/index.html", "/app/app.js", "/app/worker.js", "/app/app.css", "/app/theme.js", "/app/fonts/Figtree-Regular.woff2", "/APP/", "/App/app.js", "//app/", "/admin", "/admin/", "/api", "/api/me", "/API/me", "/api/usage", "/api/admin/requests"]) {
