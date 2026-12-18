@@ -17,6 +17,7 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { gitBinary } from "../src/node/git.ts";
 import { dirname, join } from "node:path";
 import { configSources, FOLDER, gitIn, headEnv, headSample, isolatedGit, promisorRemotes, type Run } from "./helpers/sample-git.ts";
 import { makeRepo, tempDir, type Repo } from "./helpers/repo.ts";
@@ -210,13 +211,13 @@ function partial() {
   temps.push(home, dirname(dst));
   const env = isolatedGit(home, "file"), url = `file://${src.dir}`;
   expect(env.GIT_ALLOW_PROTOCOL).toBe("file");
-  expect(execFileSync("git", ["ls-remote", "--get-url", url], { cwd: home, env }).toString("utf8").trim()).toBe(url); // connects to nothing
-  execFileSync("git", ["clone", "-q", "--filter=blob:none", "--no-checkout", url, dst], { cwd: home, stdio: "ignore", env });
-  const oids = execFileSync("git", ["-C", dst, "ls-tree", "-r", "--format=%(objectname)", "HEAD"], { env: isolatedGit(home, "") }).toString("utf8").split("\n").filter(Boolean);
+  expect(execFileSync(gitBinary(), ["ls-remote", "--get-url", url], { cwd: home, env }).toString("utf8").trim()).toBe(url); // connects to nothing
+  execFileSync(gitBinary(), ["clone", "-q", "--filter=blob:none", "--no-checkout", url, dst], { cwd: home, stdio: "ignore", env });
+  const oids = execFileSync(gitBinary(), ["-C", dst, "ls-tree", "-r", "--format=%(objectname)", "HEAD"], { env: isolatedGit(home, "") }).toString("utf8").split("\n").filter(Boolean);
   /** Whether the clone holds blob `oid` itself (asked with lazy fetching off and no transport, so asking fetches nothing). */
   const has = (oid: string) => {
     try {
-      execFileSync("git", ["-C", dst, "cat-file", "-e", oid], { stdio: "ignore", env: { ...isolatedGit(home, ""), GIT_NO_LAZY_FETCH: "1" } });
+      execFileSync(gitBinary(), ["-C", dst, "cat-file", "-e", oid], { stdio: "ignore", env: { ...isolatedGit(home, ""), GIT_NO_LAZY_FETCH: "1" } });
       return true;
     } catch {
       return false;
@@ -227,7 +228,7 @@ function partial() {
 
 /** A reader's Git in a clone: the generator's environment (`gitEnv`), or the HEAD check's (`gitIn`). */
 const readerGit = (reader: "generator" | "head", dst: string): Run => reader === "generator"
-  ? (...args) => execFileSync("git", ["-C", dst, ...args], { stdio: ["ignore", "pipe", "pipe"], env: gitEnv(dst) })
+  ? (...args) => execFileSync(gitBinary(), ["-C", dst, ...args], { stdio: ["ignore", "pipe", "pipe"], env: gitEnv(dst) })
   : gitIn(dst);
 
 /**
@@ -304,10 +305,10 @@ describe("a user's Git settings reach neither the fixture's clone nor the reader
   it("the fixture clones from its local source whatever the caller's settings say, and may use the file transport alone", () => {
     const home = rewrite();
     // The settings are live: a Git that reads them rewrites the address (a lookup only: --get-url connects to nothing).
-    expect(as(home, () => execFileSync("git", ["ls-remote", "--get-url", "file:///x"], { env: { PATH: process.env["PATH"], HOME: home } }).toString("utf8"))).toMatch(/^https:\/\/127\.0\.0\.1:9\//);
+    expect(as(home, () => execFileSync(gitBinary(), ["ls-remote", "--get-url", "file:///x"], { env: { PATH: process.env["PATH"], HOME: home } }).toString("utf8"))).toMatch(/^https:\/\/127\.0\.0\.1:9\//);
     const empty = tempDir("undergit-empty-home-");
     temps.push(empty);
-    expect(as(home, () => execFileSync("git", ["ls-remote", "--get-url", "file:///x"], { env: isolatedGit(empty, "file") }).toString("utf8").trim())).toBe("file:///x");
+    expect(as(home, () => execFileSync(gitBinary(), ["ls-remote", "--get-url", "file:///x"], { env: isolatedGit(empty, "file") }).toString("utf8").trim())).toBe("file:///x");
     const { oids, has } = as(home, partial); // partial() checks its own address and transports before it clones
     expect(oids.length).toBe(2);
     expect(oids.some(has)).toBe(false);
@@ -319,8 +320,8 @@ describe("a user's Git settings reach neither the fixture's clone nor the reader
     repos.push(src);
     src.commit("a");
     const none = isolatedGit(empty, ""), url = `file://${src.dir}`;
-    expect(execFileSync("git", ["ls-remote", "--get-url", url], { cwd: empty, env: none }).toString("utf8").trim()).toBe(url); // BR-78
-    const err = failure(() => execFileSync("git", ["clone", "-q", url, join(empty, "c")], { cwd: empty, stdio: ["ignore", "pipe", "pipe"], env: none }));
+    expect(execFileSync(gitBinary(), ["ls-remote", "--get-url", url], { cwd: empty, env: none }).toString("utf8").trim()).toBe(url); // BR-78
+    const err = failure(() => execFileSync(gitBinary(), ["clone", "-q", url, join(empty, "c")], { cwd: empty, stdio: ["ignore", "pipe", "pipe"], env: none }));
     expect(err).toMatch(/transport 'file' not allowed/);
   });
 
@@ -331,7 +332,7 @@ describe("a user's Git settings reach neither the fixture's clone nor the reader
     expect(headEnv(src).GIT_ALLOW_PROTOCOL).toBe("");
     // A user's rewrite reaches both readers' Git (looked up only: --get-url connects to nothing) ...
     const home = rewrite();
-    const generator = (env: NodeJS.ProcessEnv, ...args: string[]) => execFileSync("git", ["-C", src, "-c", "protocol.allow=never", ...args], { stdio: ["ignore", "pipe", "pipe"], env });
+    const generator = (env: NodeJS.ProcessEnv, ...args: string[]) => execFileSync(gitBinary(), ["-C", src, "-c", "protocol.allow=never", ...args], { stdio: ["ignore", "pipe", "pipe"], env });
     expect(generator(as(home, () => gitEnv(src)), "ls-remote", "--get-url", "file:///x").toString("utf8")).toMatch(/^https:\/\/127\.0\.0\.1:9\//);
     expect(as(home, () => gitIn(src)("ls-remote", "--get-url", "file:///x")).toString("utf8")).toMatch(/^https:\/\/127\.0\.0\.1:9\//);
     // ... so what stops it is the empty list of transports, which outranks the user's `protocol.*.allow=always`. Shown

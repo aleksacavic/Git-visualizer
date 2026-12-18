@@ -12,8 +12,7 @@ import { fixtureGit, makeRepo, tempDir } from "./helpers/repo.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const CLI = join(ROOT, "src", "cli.ts");
-const AUTHOR = { GIT_AUTHOR_NAME: "F", GIT_AUTHOR_EMAIL: "f@example.invalid", GIT_COMMITTER_NAME: "F", GIT_COMMITTER_EMAIL: "f@example.invalid" };
-const sh = (cwd: string, ...args: string[]) => fixtureGit(cwd, args, { extra: AUTHOR });
+const sh = (cwd: string, ...args: string[]) => fixtureGit(cwd, args, { identity: { name: "F", email: "f@example.invalid" } });
 /** Runs the CLI in a child process. */
 function cli(args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) {
   const r = spawnSync(process.execPath, [CLI, ...args], { cwd: opts.cwd ?? ROOT, env: opts.env ?? process.env, encoding: "utf8" });

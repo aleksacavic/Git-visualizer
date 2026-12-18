@@ -64,7 +64,7 @@ describe("phase 4 audit", () => {
       const inner = join(repo.dir, ".undergit");
       mkdirSync(join(inner, "zz"), { recursive: true });
       writeFileSync(join(inner, "zz", "report.html"), "<script>document.title='attacker'</script>");
-      const g = (cwd: string, ...a: string[]) => fixtureGit(cwd, a, { extra: { GIT_AUTHOR_NAME: "x", GIT_AUTHOR_EMAIL: "x@x.invalid", GIT_COMMITTER_NAME: "x", GIT_COMMITTER_EMAIL: "x@x.invalid" } });
+      const g = (cwd: string, ...a: string[]) => fixtureGit(cwd, a, { identity: { name: "x", email: "x@x.invalid" } });
       g(inner, "init", "-q");
       g(inner, "add", "-A");
       g(inner, "commit", "-q", "-m", "s");

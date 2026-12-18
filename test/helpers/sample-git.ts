@@ -3,6 +3,7 @@
 // so the two can't share a mistake, and the isolated settings the partial-clone fixture runs its clone with (BR-71).
 // Since round 11 (BR-78) the HEAD check reads no system configuration either.
 import { execFileSync } from "node:child_process";
+import { gitBinary } from "../../src/node/git.ts";
 import { dirname, join, resolve } from "node:path";
 
 export const FOLDER = "site/sample-repo";
@@ -16,7 +17,7 @@ export const FOLDER = "site/sample-repo";
  * `protocol.allow=never` is only a default they override).
  */
 export const gitIn = (repo: string) => (...args: string[]) =>
-  execFileSync("git", ["-C", resolve(repo), "-c", "protocol.allow=never", "--no-replace-objects", ...args], {
+  execFileSync(gitBinary(), ["-C", resolve(repo), "-c", "protocol.allow=never", "--no-replace-objects", ...args], {
     stdio: ["ignore", "pipe", "pipe"],
     env: headEnv(repo),
   });

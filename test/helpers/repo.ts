@@ -3,37 +3,36 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { gitBinary } from "../../src/node/git.ts";
 
-// The caller's Git settings stay out (Codex review 6 rounds 13 and 14, BR-81 and BR-83): no GIT_* variable is passed
-// on, no system file is read, the user file is /dev/null, and HOME and XDG_CONFIG_HOME are /dev/null too (nothing is
-// allocated for them, BR-84), so a hook path, URL rewrite or other setting from the developer's machine can't reach a
-// fixture's Git. Hooks are off, and only the file transport is allowed. Every fixture Git in the tests uses this.
+// The caller's Git settings stay out (Codex review 6 rounds 13 to 16, BR-81, BR-83, BR-84, BR-91): no GIT_* variable is
+// passed on, no system file is read, the user file is /dev/null, and HOME and XDG_CONFIG_HOME are /dev/null too
+// (nothing is allocated for them), so a hook path, URL rewrite or other setting from the developer's machine can't
+// reach a fixture's Git. Hooks are off, and only the file transport is allowed. A fixture may name its author, and
+// nothing else. Every fixture Git in the tests runs through `fixtureGit`.
+export type Identity = { name?: string; email?: string };
+
 /** The Git environment for test fixtures: the caller's settings left out, hooks off, the file transport alone. */
-export function fixtureEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+export function fixtureEnv(identity: Identity = {}): NodeJS.ProcessEnv {
+  const name = identity.name ?? "Fixture", email = identity.email ?? "fixture@example.invalid";
   return {
     ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))),
-    GIT_AUTHOR_NAME: "Fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid",
-    GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+    GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email,
     GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z",
     GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", HOME: "/dev/null", XDG_CONFIG_HOME: "/dev/null",
     GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null",
     GIT_ALLOW_PROTOCOL: "file",
-    ...extra,
   };
 }
-const ENV = fixtureEnv();
 
 /**
- * Runs Git for a test fixture, always with the shared fixture environment (round 15, BR-86 and BR-87): the one way
- * a test starts Git on a fixture (test/fixture-git-calls.test.ts checks no test starts it otherwise). `extra` adds
- * settings such as the author; it can't bring the caller's environment back.
+ * Runs Git for a test fixture, always with the shared fixture environment (rounds 15 and 16, BR-86 to BR-91): the one
+ * way a test starts Git on a fixture (test/fixture-git-calls.test.ts checks no test starts it otherwise). Git is the
+ * one the CLI finds (`gitBinary`: absolute PATH entries only, BR-88), so a relative entry such as `.` can't make the
+ * fixture's folder supply a program named `git`.
  */
-export function fixtureGit(
-  cwd: string,
-  args: string[],
-  options: { input?: string | Buffer; extra?: Record<string, string> } = {},
-): string {
-  return execFileSync("git", args, { cwd, env: fixtureEnv(options.extra), input: options.input, encoding: "utf8" }).trim();
+export function fixtureGit(cwd: string, args: string[], options: { input?: string | Buffer; identity?: Identity } = {}): string {
+  return execFileSync(gitBinary(), args, { cwd, env: fixtureEnv(options.identity), input: options.input, encoding: "utf8" }).trim();
 }
 
 export type Repo = {

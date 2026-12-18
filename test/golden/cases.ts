@@ -6,6 +6,7 @@
 // `repoName`), commits have a fixed author, committer and date (so commit SHAs and `repoId` are the same on every
 // machine), symlinks point by relative paths, and no file content holds a temporary path.
 import { execFileSync } from "node:child_process";
+import { gitBinary } from "../../src/node/git.ts";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { FIXTURES, readTree } from "../helpers/repo.ts";
@@ -59,7 +60,7 @@ export function gitEnv(home: string): NodeJS.ProcessEnv {
 
 /** git with the building environment; its warnings (line endings…) are not shown. */
 export function runGit(cwd: string, env: NodeJS.ProcessEnv, args: string[], input?: Buffer): string {
-  return execFileSync("git", args, { cwd, env, input, encoding: "utf8", stdio: "pipe" }).trim();
+  return execFileSync(gitBinary(), args, { cwd, env, input, encoding: "utf8", stdio: "pipe" }).trim();
 }
 
 export function makeGoldenRepo(dir: string, env: NodeJS.ProcessEnv, files: Files = {}): GoldenRepo {
