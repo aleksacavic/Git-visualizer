@@ -57,7 +57,8 @@ describe("fixture Git runs with the shared fixture environment (BR-86, BR-87, BR
   });
 
   it("BR-91: a fixture can name its author, but can't bring the caller's environment back", async () => {
-    setEnv({ GIT_DIR: "/nonexistent/elsewhere.git" });
+    // A caller with its own lowercase `name` and `email` (round 18: set here, so every run exercises the collision).
+    setEnv({ GIT_DIR: "/nonexistent/elsewhere.git", name: "Caller", email: "caller@example.invalid" });
     const { fixtureEnv } = await fresh();
     // The caller's environment first, then the identity, so a caller's own `name` or `email` can't change the expected author (BR-94).
     const env = fixtureEnv({ ...({ GIT_DIR: "/x", ...process.env } as object), name: "F", email: "f@example.invalid" });
@@ -80,22 +81,25 @@ describe("fixture Git runs with the shared fixture environment (BR-86, BR-87, BR
 });
 
 describe("Git is never looked up through a relative PATH entry (BR-88, BR-92)", () => {
-  it("BR-92: the sample generator runs the installed Git, not a program named `git` in the repository it is given", async () => {
-    const { tempDir } = await fresh();
-    const dir = tempDir("undergit-relative-path-gen-");
-    temps.push(dir);
-    const marker = join(dir, "ran");
-    writeFileSync(join(dir, "git"), `#!/bin/sh\ntouch '${marker}'\necho fake\n`);
-    chmodSync(join(dir, "git"), 0o755);
+  it("BR-92, BR-98: the sample generator reads the sample with the installed Git, not a program named `git` in the repository", async () => {
+    const { makeRepo } = await fresh();
+    const repo = makeRepo({ "site/sample-repo/README.md": "sample\n" });
+    temps.push(repo.dir);
+    repo.commit("sample");
+    const marker = join(repo.dir, "ran");
+    writeFileSync(join(repo.dir, "git"), `#!/bin/sh\ntouch '${marker}'\necho fake\n`); // left untracked
+    chmodSync(join(repo.dir, "git"), 0o755);
     setEnv({ PATH: `.:${process.env.PATH ?? ""}` });
     vi.resetModules();
     const { readSampleTree } = await import("../src/web/build/sample-bundle.ts");
-    expect(() => readSampleTree("HEAD", dir)).toThrow(); // not a repository: the real Git says so
+    expect(readSampleTree("HEAD", repo.dir)).toEqual({ "README.md": "sample\n" }); // the sample was really read
     expect(existsSync(marker)).toBe(false);
   });
 });
 
-describe("no test starts Git except through the controlled helpers (BR-86, BR-90, BR-92, BR-93)", () => {
+describe("no test starts Git except through the controlled helpers (BR-86, BR-90, BR-92, BR-93, BR-95 to BR-97)", () => {
+  /** Every script the scans read: TypeScript and JavaScript in each module flavour (round 18, BR-97). */
+  const SCANNED = /\.(ts|mts|cts|js|mjs|cjs)$/;
   const sample = (body: string) => gitSpawns(body, "sample.ts");
 
   it("the guard sees Git started with a space before the call, through an alias, a namespace, a variable or a shell", () => {
@@ -113,10 +117,16 @@ describe("no test starts Git except through the controlled helpers (BR-86, BR-90
     expect(sample('import * as cp from "node:child_process";\ncp["execFileSync"]("git", []);')).toHaveLength(1);
     expect(sample('import { execSync } from "node:child_process";\nexecSync("command git --version");')).toHaveLength(1);
     expect(sample('import { execFileSync } from "node:child_process";\nexecFileSync("sh", ["-c", "ls"]);')).toHaveLength(1);
+    // Round 18: a shell asked for in the options (BR-95), and the module used straight from an inline import (BR-96).
+    expect(sample('import { spawnSync } from "node:child_process";\nspawnSync("printf", ["x"], { shell: true });')).toHaveLength(1);
+    expect(sample('import { spawnSync } from "node:child_process";\nconst o = { shell: true };\nspawnSync("printf", ["x"], { ...o });')).toHaveLength(1);
+    expect(sample('(await import("node:child_process")).spawnSync("git", ["--version"]);')).toHaveLength(1);
+    expect(sample('require("child_process").execFileSync("git", []);')).toHaveLength(1);
+    expect(sample('import("node:child_process").then((cp) => cp.execFileSync("git", []));')).toHaveLength(1);
   });
 
   it("the guard lets other programs through", () => {
-    expect(sample('import { execFileSync, spawnSync } from "node:child_process";\nexecFileSync("find", ["."]);\nspawnSync(process.execPath, ["cli.ts"]);\nexecFileSync("sh", ["-c", "command -v git"]);')).toEqual([]);
+    expect(sample('import { execFileSync, spawnSync } from "node:child_process";\nexecFileSync("find", ["."]);\nspawnSync(process.execPath, ["cli.ts"]);\nexecFileSync("sh", ["-c", "command -v git"]);\nspawnSync("find", ["."], { shell: false, cwd: "." });')).toEqual([]);
   });
 
   it("even where starting Git is allowed, it must be `gitBinary()`, never `git` looked up through PATH (BR-92)", () => {
@@ -125,16 +135,19 @@ describe("no test starts Git except through the controlled helpers (BR-86, BR-90
     expect(gitSpawns('import { execFileSync } from "node:child_process";\nimport { gitBinary } from "./git.ts";\nexecFileSync(gitBinary(), []);', "x.ts")).toHaveLength(1);
   });
 
-  it("no source file starts `git` through PATH: the CLI, the build scripts and the sample generator use `gitBinary()`", () => {
+  it("no source file starts `git` through PATH: only the CLI's Git and the sample generator start it, as `gitBinary()`", () => {
     const src = join(import.meta.dirname, "..", "src");
-    const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.(ts|js)$/.test(f));
-    // Reviewed exception: the CLI's browser opener starts `open`, `explorer.exe` or `xdg-open`, found by `findProgram`
-    // (absolute PATH entries only), so its program is a variable the guard can't read. It never starts Git.
-    const reviewed = new Set(["src/node/open.ts: execFile with a program the guard can't read"]);
-    const offenders = files
-      .flatMap((f) => gitSpawns(readFileSync(join(src, f), "utf8"), `src/${f}`, { allowGit: true }))
-      .filter((o) => !reviewed.has(o.replace(/:\d+:/, ":")));
-    expect(offenders).toEqual([]);
+    const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => SCANNED.test(f)).map((f) => f.split("\\").join("/"));
+    // Round 18 (BR-97): only the two files that start Git may start it, and each reviewed diagnostic is expected
+    // exactly as often as it was reviewed. The CLI's browser opener starts `open`, `explorer.exe` or `xdg-open`, found
+    // by `findProgram` (absolute PATH entries only), with `shell: false`, so its program is a variable the guard can't
+    // read, once. It never starts Git.
+    const startsGit = new Set(["node/git.ts", "web/build/sample-bundle.ts"]);
+    const reviewed = ["src/node/open.ts: execFile with a program the guard can't read"];
+    const found = files
+      .flatMap((f) => gitSpawns(readFileSync(join(src, f), "utf8"), `src/${f}`, { allowGit: startsGit.has(f) }))
+      .map((o) => o.replace(/:\d+:/, ":"));
+    expect(found.sort()).toEqual(reviewed);
   });
 
   it("no test file starts Git itself: only the helpers with controlled environments do", () => {
@@ -145,7 +158,7 @@ describe("no test starts Git except through the controlled helpers (BR-86, BR-90
       "helpers/repo.ts", "helpers/sample-git.ts", "golden/cases.ts", "landing-sample-git.test.ts", "repo-helper-isolation.test.ts",
     ]);
     const root = import.meta.dirname;
-    const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts"));
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => SCANNED.test(f));
     const offenders = files
       .map((f) => relative(root, join(root, f)).split("\\").join("/"))
       .flatMap((f) => gitSpawns(readFileSync(join(root, f), "utf8"), f, { allowGit: allowed.has(f) }));

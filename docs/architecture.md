@@ -1958,6 +1958,10 @@ from "As built for D-33" above, this replaces it.**
   `test/helpers/spawn-guard.ts` reads each file's syntax (via ts-morph's TypeScript) and reports every child-process
   call whose program is a literal `git`, a shell, `exec`/`execSync`, or a program it cannot read. It scans all of
   `src/` (one reviewed exception: the browser opener in `src/node/open.ts`) and every test file.
+  Round 18 (BR-95..98): it also reports options that ask for a shell or that it can't read, and follows the module
+  used straight from an inline `import()`/`require()` (loaded anywhere else, it is reported). Both scans read every
+  `.ts`, `.mts`, `.cts`, `.js`, `.mjs` and `.cjs` file. In `src/` only `src/node/git.ts` and the sample generator may
+  start Git, and the opener's one diagnostic is expected exactly once.
 
 **As built in step F (2026-12-17), where it differs from the above or adds to it. Code only: nothing was deployed or
 written to Cloudflare in step F; deployment waits on the owner.**
