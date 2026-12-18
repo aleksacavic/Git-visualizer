@@ -1,0 +1,800 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "a2031302c872ab3c4b3ad93e8aac0a96fdd3dbbe",
+    "repoName": "04-supabase-migrations",
+    "mode": "commit",
+    "commitSha": "a2031302c872ab3c4b3ad93e8aac0a96fdd3dbbe",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 11,
+      "bytes": 170,
+      "contentHash": "d2f0aa919cc3e9c1972676c557c06b5c70cfc29b"
+    },
+    {
+      "path": "src/data.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 14,
+      "bytes": 574,
+      "contentHash": "f6ee9f31da91750f7898f6578c9d2c176d5abbdf"
+    },
+    {
+      "path": "supabase/migrations/20260101000000_tables.sql",
+      "category": "source",
+      "language": "sql",
+      "context": null,
+      "status": "ok",
+      "lines": 30,
+      "bytes": 1541,
+      "contentHash": "1b7989618571faeb2605879a6061df211010c3fe"
+    },
+    {
+      "path": "supabase/migrations/20260102000000_dynamic.sql",
+      "category": "source",
+      "language": "sql",
+      "context": null,
+      "status": "ok",
+      "lines": 23,
+      "bytes": 812,
+      "contentHash": "35d0abd5a9b89d3a95be0b7d4dfad46256c65e79"
+    }
+  ],
+  "facts": [
+    {
+      "id": "dependency:.:@supabase/supabase-js",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:vite",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0",
+        "dev": true
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "id": "framework:.:@supabase/supabase-js",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "framework:.:vite",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:src/data.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "src/data.ts",
+        "keyKind": "publishable",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.Mixed Case:src/data.ts:loadAll:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.Mixed Case",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.audit_log:src/data.ts:loadAll:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.audit_log",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.dynamic_t:src/data.ts:loadAll:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.dynamic_t",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.legacy:src/data.ts:loadAll:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.legacy",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.notes:src/data.ts:loadAll:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.notes",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.orders:src/data.ts:loadAll:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.orders",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.posts:src/data.ts:loadAll:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.posts",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.renamed:src/data.ts:loadAll:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.renamed",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 13
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.Mixed Case",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "Mixed Case",
+        "rls": {
+          "enabled": "yes",
+          "policyCount": 0,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 27
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 28
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.audit_log",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "audit_log",
+        "rls": {
+          "enabled": "yes",
+          "policyCount": 0,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 10
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.dynamic_t",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "dynamic_t",
+        "rls": {
+          "enabled": "unknown",
+          "policyCount": null,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/20260102000000_dynamic.sql",
+          "line": 1
+        },
+        {
+          "file": "supabase/migrations/20260102000000_dynamic.sql",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.legacy",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "legacy",
+        "rls": {
+          "enabled": "no",
+          "policyCount": 0,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 14
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 15
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.notes",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "notes",
+        "rls": {
+          "enabled": "undeclared",
+          "policyCount": 0,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 23
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.order_totals",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "order_totals",
+        "rls": {
+          "enabled": "unknown",
+          "policyCount": null,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 30
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.orders",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "orders",
+        "rls": {
+          "enabled": "yes",
+          "policyCount": 2,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 2
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 3
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 4
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 5
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 6
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.posts",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "posts",
+        "rls": {
+          "enabled": "no",
+          "policyCount": 1,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 18
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 19
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 20
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.renamed",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "renamed",
+        "rls": {
+          "enabled": "yes",
+          "policyCount": 0,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/20260102000000_dynamic.sql",
+          "line": 13
+        },
+        {
+          "file": "supabase/migrations/20260102000000_dynamic.sql",
+          "line": 14
+        },
+        {
+          "file": "supabase/migrations/20260102000000_dynamic.sql",
+          "line": 15
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "accesses-table:src/data.ts:public.Mixed Case",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/data.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.Mixed Case"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:src/data.ts:public.audit_log",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/data.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.audit_log"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:src/data.ts:public.dynamic_t",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/data.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.dynamic_t"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:src/data.ts:public.legacy",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/data.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.legacy"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:src/data.ts:public.notes",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/data.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.notes"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:src/data.ts:public.orders",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/data.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.orders"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:src/data.ts:public.posts",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/data.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.posts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "id": "accesses-table:src/data.ts:public.renamed",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/data.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.renamed"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 13
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "SB-RLS-BROWSER:public.dynamic_t",
+      "ruleId": "SB-RLS-BROWSER",
+      "status": "unknown",
+      "confidence": "low",
+      "title": "public.dynamic_t is used from browser code and UnderGit can't tell whether its RLS is on",
+      "refs": [
+        {
+          "type": "fact",
+          "id": "supabase.table:public.dynamic_t"
+        },
+        {
+          "type": "fact",
+          "id": "supabase.table-access:public.dynamic_t:src/data.ts:loadAll:select#1"
+        },
+        {
+          "type": "file",
+          "path": "src/data.ts"
+        }
+      ],
+      "relationshipIds": [
+        "accesses-table:src/data.ts:public.dynamic_t"
+      ],
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 11
+        },
+        {
+          "file": "supabase/migrations/20260102000000_dynamic.sql",
+          "line": 1
+        },
+        {
+          "file": "supabase/migrations/20260102000000_dynamic.sql",
+          "line": 5
+        }
+      ],
+      "unknowns": [
+        "A DO block in supabase/migrations/20260102000000_dynamic.sql changes RLS or policies in a way UnderGit can't follow."
+      ]
+    },
+    {
+      "id": "SB-RLS-BROWSER:public.legacy",
+      "ruleId": "SB-RLS-BROWSER",
+      "status": "fail",
+      "confidence": "high",
+      "title": "public.legacy is used from browser code and its RLS is off",
+      "refs": [
+        {
+          "type": "fact",
+          "id": "supabase.table:public.legacy"
+        },
+        {
+          "type": "fact",
+          "id": "supabase.table-access:public.legacy:src/data.ts:loadAll:select#1"
+        },
+        {
+          "type": "file",
+          "path": "src/data.ts"
+        }
+      ],
+      "relationshipIds": [
+        "accesses-table:src/data.ts:public.legacy"
+      ],
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 8
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 14
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 15
+        }
+      ],
+      "unknowns": []
+    },
+    {
+      "id": "SB-RLS-BROWSER:public.notes",
+      "ruleId": "SB-RLS-BROWSER",
+      "status": "warn",
+      "confidence": "medium",
+      "title": "public.notes is used from browser code and the migrations don't enable RLS on it",
+      "refs": [
+        {
+          "type": "fact",
+          "id": "supabase.table:public.notes"
+        },
+        {
+          "type": "fact",
+          "id": "supabase.table-access:public.notes:src/data.ts:loadAll:select#1"
+        },
+        {
+          "type": "file",
+          "path": "src/data.ts"
+        }
+      ],
+      "relationshipIds": [
+        "accesses-table:src/data.ts:public.notes"
+      ],
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 10
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 23
+        }
+      ],
+      "unknowns": [
+        "RLS may be set in the Supabase dashboard."
+      ]
+    },
+    {
+      "id": "SB-RLS-BROWSER:public.posts",
+      "ruleId": "SB-RLS-BROWSER",
+      "status": "fail",
+      "confidence": "high",
+      "title": "public.posts is used from browser code and its RLS is off",
+      "refs": [
+        {
+          "type": "fact",
+          "id": "supabase.table:public.posts"
+        },
+        {
+          "type": "fact",
+          "id": "supabase.table-access:public.posts:src/data.ts:loadAll:select#1"
+        },
+        {
+          "type": "file",
+          "path": "src/data.ts"
+        }
+      ],
+      "relationshipIds": [
+        "accesses-table:src/data.ts:public.posts"
+      ],
+      "evidence": [
+        {
+          "file": "src/data.ts",
+          "line": 9
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 18
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 19
+        },
+        {
+          "file": "supabase/migrations/20260101000000_tables.sql",
+          "line": 20
+        }
+      ],
+      "unknowns": []
+    }
+  ],
+  "limitations": []
+}

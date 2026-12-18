@@ -1,0 +1,16 @@
+# UnderGit's hourly Worker (docs/architecture.md §9). Copy to worker/wrangler.toml (gitignored) and put the D1
+# database's id in place of DATABASE_ID; the id stays out of the repository (D-10). The sign-in list rewrite (step F)
+# needs these as the Worker's secrets (`wrangler secret put NAME`), never in this file: OWNER_EMAIL, CF_API_TOKEN,
+# CF_ACCOUNT_ID, ACCESS_APP_ID, ACCESS_POLICY_ID. Without them the Worker writes nothing and reports "not-configured".
+name = "undergit-hourly"
+main = "index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[triggers]
+crons = ["0 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "undergit"
+database_id = "DATABASE_ID"

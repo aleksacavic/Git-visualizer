@@ -1,0 +1,9 @@
+$ undergit scan . --out <out>/working-tree
+undergit scan · sparse · working tree on 1edf7e3
+Files: 5 (source 2, config 2, other 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 2 · imports: 1 · findings: 0
+Not analysed (too-large): 1
+Snapshot: <out>/working-tree/snapshot.json
+Report:   <out>/working-tree/report.html

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "df5ec8c747a96dbffda8eca23e945dbdac85a769",
+    "repoName": "right",
+    "mode": "commit",
+    "commitSha": "df5ec8c747a96dbffda8eca23e945dbdac85a769",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "src/a.js",
+      "category": "source",
+      "language": "js",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 20,
+      "contentHash": "cc798ff50da9473effe8bdb31c8c120fe42b61e3"
+    },
+    {
+      "path": "src/b.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 20,
+      "contentHash": "202103085ce76c654eae0528cbd05a6c47304560"
+    }
+  ],
+  "facts": [],
+  "relationships": [],
+  "findings": [],
+  "limitations": []
+}

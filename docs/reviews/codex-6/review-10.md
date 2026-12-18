@@ -1,0 +1,36 @@
+# Codex review 6, round 10
+
+**Commit reviewed** `3674981aa6a62e5779dfdfd68513e7b4f24cc63b`  
+**Model** GPT-6.2-Sol, reasoning effort high (D-35), stated on the command line; the run log confirmed both.  
+**Note** The first run was stopped by the provider's cybersecurity filter before it wrote a review; this is the second run, unchanged.  
+**Saved verbatim below.**
+
+Reviewed `3674981aa6a62e5779dfdfd68513e7b4f24cc63b`, including the round‑9 fixes in `1dfe174b7d510b02c2ae41e5b7ed0307fb10e4eb`. Hold approval. The first rollover probe can exceed the quota under the documented assumptions, and a delayed 403 can tell the visitor to wait an extra hour.
+
+## BR‑68 through BR‑72
+
+| Finding | Status | Regression check |
+|---|---|---|
+| **BR‑68** | **Resolved.** Both reply orders let the scan continue, with or without the limit header. | Three of the four real-client cases failed on the parent. The fourth already passed. All four exclusive sweeps also caught the parent’s premature refusal. |
+| **BR‑69** | **Resolved** for the reported case. With a dated count from the new hour, C waits for B and then stops locally. | The parent sent C before B replied. The shared-quota sweeps also caught admissions based on the old estimate. |
+| **BR‑70** | **Resolved** for the error kind. The permission 403 is classified using its own headers and body. | The parent returned `rate-limit` in the rollover replay and `github-error` for a bare 403 with allowance left. BR‑74 covers the reset time carried by the error. |
+| **BR‑71** | **Resolved** for the transport settings. The fixture clone allows only `file`, and the generator, HEAD reader and CLI allow no transport. | I verified the URL rewrite without connecting and confirmed that an empty allowlist defeats `protocol.file.allow=always`. The generator’s environment assertion and the CLI’s local transport test distinguish the fix. The partial-clone read check alone can pass on the parent when Git honors `GIT_NO_LAZY_FETCH`. I did not create a clone. |
+| **BR‑72** | **Resolved.** Native resolution receives the original path. | All three mocked read APIs blocked a symlink followed by `..`. All three read the same file when I loaded the parent’s trap. |
+
+## Findings
+
+**BR‑73 · Medium · The first probe can exceed an exclusive quota.** I reproduced two refusals through the real client. In the first, the old hour has two requests left. A and B spend them in the new hour, whose limit is two, and return only the new reset. C goes as the first probe and gets a 403. The limit changed **between** hours, which the documented guarantee permits. In the second, the limit stays at three. Four requests start before any count arrives. A spends the old hour’s last request and reports zero, while B, C and D exhaust the new hour and return reset-only replies. The next request is refused as the first probe, although it started after a count arrived. State the across-window assumption for carrying old counts and describe the first probe as best effort when startup traffic could have exhausted the new window. Add both cases to the model, which currently uses a fixed limit and three scheduled attempts. [rate.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/github/rate.ts:107) · [architecture.md](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/docs/architecture.md:582) · [rate-model.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/helpers/rate-model.ts:132)
+
+**BR‑74 · Medium · A 403 can display another response’s reset time.** I held the body of an old-hour 403 carrying its own reset, delivered a new-hour success reporting three requests left, and released the 403 body. The error told the visitor that the allowance would return at the end of the **new** hour. Use the refusal’s own reset for the error and suppress the wait time when a newer response already shows room. Add a replay that holds the error body across the newer response. [client.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/github/client.ts:263) · [messages.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/messages.ts:13)
+
+**BR‑75 · Medium · The transport regression can open a socket when its guard breaks.** The fixture test forces a rewrite to `https://127.0.0.1:9/` and then runs a real `git clone`. If the fixture allowlist starts permitting HTTPS, Git attempts a TCP connection before the assertion fails. A closed port still requires a connection attempt. Keep the HTTPS rewrite check at `ls-remote --get-url`, and test transport enforcement with a local `file://` source so the regression stays offline on both code paths. The CLI test already demonstrates that pattern. [landing-sample-git.test.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/landing-sample-git.test.ts:268) · [cli-git-offline.test.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/cli-git-offline.test.ts:14)
+
+## What checked out
+
+- All 35 rate test bodies passed in memory, including **11,036,280 exclusive** and **11,884,320 shared-quota** schedules. Admission uses reported counts and the probe exception. `x-ratelimit-limit` is retained as metadata and has no admission or UI consumer. BR‑47’s floor is back to 4,997. In BR‑57, D waits for C and then succeeds. BR‑60 keeps the floor at one, defers the pre-files refusal, and allows one outstanding probe. Both moved BR‑63 orders and the BR‑64 wait still pass. I confirmed the documented early refusal with undated counts and that an empty probe reply permits a later probe. The shared model allows one outside spend, and its excuse check uses event order without checking whether the spend and refusal fall in the same window. [rate.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/github/rate.ts:145) · [rate-model.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/helpers/rate-model.ts:102)
+- All 28 sample blobs matched the bundled module byte for byte. The landing graph and evidence table escape scan-derived text, and the readout uses `textContent`. The public CSP blocks connections. The viewer retains its sandbox, script and style hashes, and data fonts. Sign-in and request-access links, stored theme validation, viewer theme forwarding, keyboard controls, reduced motion, off-screen pausing and the browser-scan privacy copy checked out by inspection. [landing-graph.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/build/landing-graph.ts:175) · [site.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/build/site.ts:55) · [viewer.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/build/viewer.ts:53)
+- All 24 token tests passed in memory, including the light and dark contrast checks. All 33 golden reports matched the current inline assets and CSP, including Geist. The font notices are present, and no code or test file lengthened by the round‑9 fix exceeds 400 lines. [ui-tokens.test.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/ui-tokens.test.ts:376) · [THIRD-PARTY-NOTICES.txt](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/THIRD-PARTY-NOTICES.txt:340)
+
+Verification was read-only and offline. The full npm suite, Chromium, typecheck and build were unrun. I could not verify the D‑35 model or reasoning setting.
+
+verdict=CHANGES

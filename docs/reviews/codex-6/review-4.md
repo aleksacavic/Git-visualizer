@@ -1,0 +1,70 @@
+# Codex review 6, round 4
+
+**Commit reviewed** `948ce32a9052f517b468c1ede36106d05609ae3c`  
+**Model** GPT-6.2-Sol, reasoning effort high (D-35), stated on the command line; the run log confirmed both.  
+**Saved verbatim below.**
+
+
+**Hold the release.** The sample scanner can still read outside its root if a directory changes during the build. The app also hides its storage warning when opening the fallback report, and a delayed comparison can reopen after the visitor presses Back.
+
+I reviewed `948ce32a9052f517b468c1ede36106d05609ae3c`, including the implementation fixes in `9bfb1a8`, against `0abf74e`. I used source inspection and read-only, offline probes. I did not run Chromium, the full npm suite, typecheck, or the build because the brief prohibits file changes. The brief specifies GPT-6.2-Sol at high effort. I could not verify that setting from this session.
+
+## Round-3 findings
+
+“Yes” means the named assertion distinguishes the old behavior. The table identifies browser cases assessed by inspection.
+
+| Finding | Status | Does its regression test fail without the fix? |
+|---|---|---|
+| BR-13 | Resolved | **Yes, by inspection.** The original fork test catches the disappearing Stop button. The new tests cover saved Open, saved Compare, Load, and a delayed result arriving during a newer scan. |
+| BR-17 | Partly resolved | **Yes, by inspection.** Static file, directory and root symlinks were followed, and a FIFO could block the old reader. The tests leave the directory-change case in BR-34 uncovered. |
+| BR-18 | Partly resolved | **Yes.** A replay with the real client and fake responses admitted an extra request before the fix. The stale-window cases also distinguish the versions. A reset without a count still causes a false refusal in BR-37. |
+| BR-19 | Partly resolved | **Yes, by inspection.** Both held-scan tests catch the old loss of Stop. Refusing Open, Compare and Load during a scan is a sound policy, and the refusal leaves the scan’s result eligible to open. Back and the lifetime of the refusal message still need work. See BR-36 and BR-44. |
+| BR-20 | Partly resolved | **Yes for opening the report, by inspection.** The old scan never displays it after the injected read failure. The new test reads the warning’s DOM text while its ancestor is hidden. See BR-35. |
+| BR-21 | Resolved | **Yes.** The illustration says 10 before the fix and 11 after it. The report, viewer and landing page now use the same count. |
+| BR-22 | Partly resolved | **Yes.** The old legend omits “lines” and the invoice readout says two calls. The current sample’s three calls are correct. Evidence can still miscount and misattribute calls that share a source line. See BR-38. |
+| BR-23 | Resolved | **Yes, by inspection.** The old sample sends theme only at the handshake, and its phone layout retains the explicit choice. An offline probe confirmed that the site-only script follows live device changes, preserves storage and restores the wide choice. The app and standalone report retain their existing theme behavior. |
+| BR-24 | Resolved | **Yes.** The old markup lacks the Evidence column and finding footer. The Chromium assertion would also fail on the missing invoice paths in the accessibility tree. |
+| BR-25 | Partly resolved | **Yes.** The contrast and focus assertions distinguish the old tokens and dimming behavior. The new tokens pass on the page and individual washes in both themes. The opening animation can still dim the focus ring. See BR-41. |
+| BR-26 | Resolved | **Yes.** An in-memory comparison showed the old assembly corrupting a label containing `$` replacement patterns. The callback preserves the label and its escaping. |
+| BR-27 | Partly resolved | **Yes, by inspection.** The stage-only, breakpoint and live reduced-motion tests distinguish the old graph behavior. The public site can still start new animations after reduced motion is enabled. See BR-39. |
+| BR-28 | Partly resolved | **Yes, by inspection and layout calculation.** The 768 and 1024 px tablet tests catch the old scaled-down wide SVG. The remaining legibility gap also depends on viewport height. See BR-40. |
+| BR-29 | Resolved | **Yes.** The disabled-RLS case changed from a warning tone to the scanner’s failure tone. The map model now supplies the structured tone. |
+| BR-30 | Partly resolved | **Yes.** The assertions catch the four copy changes listed in the answer. The Code description still promises the Files inventory. See BR-42. |
+| BR-31 | Resolved | **Yes, by inspection.** The old scripts contain the raw dimensions the assertions reject. The current rise, pulse and stroke sizes resolve through the website token layer. |
+| BR-32 | Resolved | **Yes, by inspection.** The old outline path and sheet face declaration fail the checks. The restored WOFF2 and OFL match their historical Git blobs. The tools use the brand copy, and the product font list excludes it. |
+| BR-33 | Partly resolved | **Yes for the named breaks.** I replayed the bounded-feed assertion and measured 5,001 entries before the round-2 fix against a cap of 100. The stricter admission, finding-reference and switch assertions distinguish the named mutations by inspection. The edge multiset assertion still stops at the model. See BR-43. |
+
+## Findings
+
+**BR-34 · High · The sample’s containment check runs after reading.** If a parent directory is replaced by a symlink after the walk, the file read can leave the sample root before `isInside` runs. `O_NOFOLLOW` protects only the last path component, and the later path check can describe a different object from the opened descriptor. Anchor traversal and reads to the opened root, reject symlinks in every component before reading bytes, and cover a directory replacement with a deterministic filesystem test. [landing-sample.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/build/landing-sample.ts:31) · [readNoFollow](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/node/files.ts:272)
+
+**BR-35 · Medium · The finished report hides its storage warning.** If IndexedDB rejects the saved-list or previous-snapshot read, `showReport` writes the warning into `#saved-message`, then hides its ancestor `#home`. The report opens without the previous scan and gives the visitor no visible explanation. Put the warning on the report screen, gate it with the same opening ticket, and assert its visibility or presence in the accessibility tree while the report is open. The current test only reads `textContent`. [main.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/main.ts:272) · [opener.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/ui/opener.ts:45) · [app-opening.test.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/app-opening.test.ts:173)
+
+**BR-36 · Medium · Back can be undone by a pending comparison.** Start **Compare with** from a report, press Back while the saved snapshot read is pending, then let the read finish. Back does not invalidate the ticket, so the comparison opens and hides Home again. Invalidate outstanding openings on Back and test the sequence with a held snapshot read. [main.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/main.ts:342)
+
+**BR-37 · Medium · A reset without a count carries the old allowance into the new window.** I replayed a response with three requests left, followed by a later reset with no remaining header, then a response for that same new reset with 4,998 remaining. The client still records three and can falsely refuse a scan that needs four. Track the reset associated with the remaining count separately from the newest reset seen, so the first reliable count for the new window replaces the old count. Test both arrival orders. [rate.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/github/rate.ts:73)
+
+**BR-38 · Medium · Graph evidence assigns operations to the wrong table on shared source lines.** In an in-memory sample scan, one line inserted into invoices, selected from invoices and updated payments. The invoice readout attributed `update` to invoices and counted the two invoice calls once. The payment readout attributed `insert` and `select` to payments. The operation lookup keys on file and line alone, and relationship evidence deduplicates by line. Match table and bucket access facts to their relationship targets and count the matching call facts. Where the snapshot only gives distinct locations, label the count as locations. [map-lines.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/viewer/map-lines.ts:68) · [landing-sample.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/build/landing-sample.ts:115) · [supabase-calls.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/core/analyse/supabase-calls.ts:50)
+
+**BR-39 · Low · The site can animate again after reduced motion is enabled.** Load with motion enabled, turn on reduced motion, then open Request access. The change handler cancels existing animations, but `play()` still uses the preference captured at startup. I confirmed the dialog starts an animation with reduced motion active. Read the live media query when starting an animation and stop any pending counter frames when the preference changes. Test an interaction after the change. [site.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/site/site.ts:14) · [change handler](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/site/site.ts:133)
+
+**BR-40 · Low · The graph’s 11 px target still fails above the tablet breakpoint.** The generated wide SVG is 1404 × 532 with 12 px labels. At 1101 × 1024, those labels calculate to about **9.14 px**. At 1440 × 900 they calculate to **10.83 px** because the height cap limits the scale. The 1101–1330 px note therefore understates the remaining gap. Choose the drawing based on the scale available from both dimensions, or allow the wide drawing to grow vertically. Add measurements just above 1100 px and on short desktop windows. [site-hero.css](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/site/site-hero.css:35) · [switch](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/site/site-hero.css:124)
+
+**BR-41 · Low · The opening sweep dims the keyboard focus indicator.** Tab to a box before the beam reaches it. The Web Animation applies 15% opacity to the entire node, including its focus ring. The CSS focus override cannot override the animation, and the current Chromium test disables motion. Keep the ring outside the animated group, or finish a node’s reveal when it gains keyboard focus. Test focus during the sweep. [hero-motion.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/site/hero-motion.ts:54) · [site-hero-access.test.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/site-hero-access.test.ts:70)
+
+**BR-42 · Low · The landing page promises the inventory in Code.** A reader who opens the sample’s Code tab looking for every file’s kind, language and size must switch to Files. Move that sentence to a description of Files or limit the Code description to conversion metrics and project facts. [landing.html](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/site/pages/landing.html:76) · [viewer tabs](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/viewer/view.ts:159)
+
+**BR-43 · Low · The multiset test can miss a duplicated rendered edge.** If the SVG renderer emits one valid imports group twice in place of another imports group, the model comparison and rendered count both still pass. Compare the rendered endpoint and kind multiset in each SVG with the model. [site-hero.test.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/site-hero.test.ts:34) · [rendered count assertion](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/test/site-hero.test.ts:149)
+
+**BR-44 · Low · The scan refusal message outlives the scan.** Press a saved scan’s Open while scanning, let the worker finish, then return Home. The saved section still says a scan is under way. Clear that specific message when the scan settles and test both Stop and successful completion. [opener.ts](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/ui/opener.ts:30) · [scan cleanup](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/src/web/app/main.ts:248)
+
+**BR-45 · Low · The brand README gives conflicting font sources.** The kit summary says all SVG text is outlined from design-system fonts. The wordmark and social-card title now take Bricolage from `branding/fonts/`, as the tool and the regeneration table correctly state. Update the summary to name both font sources. [branding/README.md](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/branding/README.md:129) · [outline.py](/tmp/claude-0/s/666849212187/scratchpad/review7-tree/branding/tools/outline.py:12)
+
+## Checks that looked sound
+
+- Two independent sample scans produced identical snapshots and graph markup. The current sample has 28 files, 16 displayed boxes and 19 displayed lines. The invoice finding belongs to its displayed box, and the table includes the three current invoice call sites.
+- Repository labels remain escaped in assembled HTML and SVG. The hero readout uses `textContent`. The public hero is an external same-origin module, the public CSP disallows connections, and the sample’s viewer retains hash-based scripts and styles, data fonts and its sandbox. I found no new path carrying scanned code or a GitHub token to UnderGit.
+- The theme cycle, labels and sample handshake are consistent with the site-only phone rule. Sign in targets `/app/`. Request access has a same-site form and a working `/#request` destination in the markup for other pages.
+- All **33 golden HTML reports** match the current generated stylesheet, scripts and CSP hashes. The embedded Geist bytes match the checked-in font. The viewer stylesheet contains the four product data fonts and excludes the website token layer. The round-4 implementation changed no goldens and lengthened no production source file past 400 lines.
+
+verdict=CHANGES

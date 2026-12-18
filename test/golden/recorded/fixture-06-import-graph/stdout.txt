@@ -1,0 +1,13 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · 06-import-graph · commit 38bbde6
+Files: 23 (source 14, test 2, config 7)
+TypeScript: 99.3% of application source lines, 92.3% of files
+JavaScript application files remaining: 1
+Facts: 15 · imports: 16 · findings: 3
+  WARN CYCLE: Circular imports between 2 files
+  WARN CYCLE: Circular imports between 3 files
+  WARN LARGE-FILE: src/big.ts has 401 lines (over 400)
+Not analysed (unparsed): 1
+Not analysed (dynamic-import): 2
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html

@@ -1,0 +1,18 @@
+$ undergit scan . --commit HEAD --out <out>/shallow
+undergit scan · shallow · commit f31e10a
+Files: 3 (source 2, config 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 0 · imports: 0 · findings: 0
+Snapshot: <out>/shallow/snapshot.json
+Report:   <out>/shallow/report.html
+
+$ undergit compare c7eab9abbb427a1a0782a5d819e13d396bdfb036 <out>/shallow/snapshot.json --repo . --out <out>/compare
+undergit compare · shallow
+  A: commit c7eab9a
+  B: commit f31e10a
+Compatibility: AMBER — The first commit of one side couldn't be established (a shallow clone, or a history too long to check), so UnderGit can't confirm both sides are the same repository.
+Files: +1 added, −0 removed, 0 modified, 0 renamed, 0 converted JS→TS
+TypeScript share of lines: 100% → 100%; JS files remaining: 0 → 0
+Comparison: <out>/compare/compare.json
+Page:       <out>/compare/compare.html

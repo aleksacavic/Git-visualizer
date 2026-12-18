@@ -1,0 +1,429 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "f098251f4300217844a66130f7e7f9f30a689106",
+    "repoName": "05-edge-functions",
+    "mode": "commit",
+    "commitSha": "f098251f4300217844a66130f7e7f9f30a689106",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 12,
+      "bytes": 194,
+      "contentHash": "cff6675d5f02a33140e1291d4c05c90015dc6e0c"
+    },
+    {
+      "path": "src/checkout.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 11,
+      "bytes": 356,
+      "contentHash": "db8f25c0fa1c8cd0bedfaee24f644eeaf4797812"
+    },
+    {
+      "path": "src/lib/supabase.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 168,
+      "contentHash": "036e10cf9ea3531a2981afd7d4f8176de63a001d"
+    },
+    {
+      "path": "supabase/functions/_shared/cors.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "edge",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 67,
+      "contentHash": "831ceb84e03ab3f46035ced805341c751711c1e9"
+    },
+    {
+      "path": "supabase/functions/create-checkout/index.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "edge",
+      "status": "ok",
+      "lines": 11,
+      "bytes": 484,
+      "contentHash": "891723ec70abb61c16fbdaed24531864dc2d6f05"
+    },
+    {
+      "path": "supabase/functions/import_map.json",
+      "category": "other",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 3,
+      "contentHash": "0967ef424bce6791893e9a57bb952f80fd536e93"
+    },
+    {
+      "path": "supabase/functions/send-email/index.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "edge",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 117,
+      "contentHash": "83061bc8e1f69534515f25064716ebabffa0c10a"
+    }
+  ],
+  "facts": [
+    {
+      "id": "dependency:.:@supabase/supabase-js",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:react",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "react",
+        "version": "19.2.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:vite",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0",
+        "dev": true
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "framework:.:@supabase/supabase-js",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "framework:.:react",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "react",
+        "version": "19.2.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "framework:.:vite",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:src/lib/supabase.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "src/lib/supabase.ts",
+        "keyKind": "anon",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "src/lib/supabase.ts",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:supabase/functions/create-checkout/index.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "supabase/functions/create-checkout/index.ts",
+        "keyKind": "service_role",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "supabase/functions/create-checkout/index.ts",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "id": "supabase.edge-function:create-checkout",
+      "kind": "supabase.edge-function",
+      "data": {
+        "name": "create-checkout",
+        "path": "supabase/functions/create-checkout"
+      },
+      "evidence": [
+        {
+          "file": "supabase/functions/create-checkout/index.ts"
+        }
+      ]
+    },
+    {
+      "id": "supabase.edge-function:send-email",
+      "kind": "supabase.edge-function",
+      "data": {
+        "name": "send-email",
+        "path": "supabase/functions/send-email"
+      },
+      "evidence": [
+        {
+          "file": "supabase/functions/send-email/index.ts"
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.orders:supabase/functions/create-checkout/index.ts:module:insert#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.orders",
+        "operation": "insert",
+        "context": "edge"
+      },
+      "evidence": [
+        {
+          "file": "supabase/functions/create-checkout/index.ts",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.orders",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "orders",
+        "rls": {
+          "enabled": "undeclared",
+          "policyCount": null,
+          "source": "migrations"
+        }
+      },
+      "evidence": []
+    }
+  ],
+  "relationships": [
+    {
+      "id": "accesses-table:supabase/functions/create-checkout/index.ts:public.orders",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "supabase/functions/create-checkout/index.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.orders"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "supabase/functions/create-checkout/index.ts",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "id": "imports:src/checkout.ts:src/lib/supabase.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/checkout.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/lib/supabase.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/checkout.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:supabase/functions/create-checkout/index.ts:supabase/functions/_shared/cors.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "supabase/functions/create-checkout/index.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "supabase/functions/_shared/cors.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "supabase/functions/create-checkout/index.ts",
+          "line": 2
+        }
+      ]
+    },
+    {
+      "id": "imports:supabase/functions/send-email/index.ts:supabase/functions/_shared/cors.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "supabase/functions/send-email/index.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "supabase/functions/_shared/cors.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "supabase/functions/send-email/index.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "invokes-function:src/checkout.ts:<dynamic>",
+      "kind": "invokes-function",
+      "from": {
+        "type": "file",
+        "path": "src/checkout.ts"
+      },
+      "to": null,
+      "certainty": "unresolved",
+      "evidence": [
+        {
+          "file": "src/checkout.ts",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "invokes-function:src/checkout.ts:create-checkout",
+      "kind": "invokes-function",
+      "from": {
+        "type": "file",
+        "path": "src/checkout.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.edge-function:create-checkout"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/checkout.ts",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "invokes-function:src/checkout.ts:missing-fn",
+      "kind": "invokes-function",
+      "from": {
+        "type": "file",
+        "path": "src/checkout.ts"
+      },
+      "to": null,
+      "certainty": "unresolved",
+      "evidence": [
+        {
+          "file": "src/checkout.ts",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "id": "invokes-function:src/checkout.ts:send-email",
+      "kind": "invokes-function",
+      "from": {
+        "type": "file",
+        "path": "src/checkout.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.edge-function:send-email"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/checkout.ts",
+          "line": 8
+        }
+      ]
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    {
+      "kind": "unresolved-call",
+      "count": 1,
+      "examples": [
+        "src/checkout.ts"
+      ]
+    }
+  ]
+}

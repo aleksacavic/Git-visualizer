@@ -1,0 +1,32 @@
+$ undergit scan . --commit af033de3531a43c28cab85f9f1d86a5df21213d3 --scope apps/web --out <out>/scan-a
+undergit scan · scoped · commit af033de · scope apps/web
+Files: 4 (source 3, config 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 7 · imports: 3 · findings: 2
+  WARN CYCLE: Circular imports between 2 files
+  WARN SB-RLS-BROWSER: public.orders is used from browser code and the migrations don't enable RLS on it
+Snapshot: <out>/scan-a/snapshot.json
+Report:   <out>/scan-a/report.html
+
+$ undergit compare af033de3531a43c28cab85f9f1d86a5df21213d3 59fc0bb01417076b04b7dd7273bfe3543339e4f6 --repo . --scope apps/web --out <out>/compare
+undergit compare · scoped
+  A: commit af033de · scope apps/web
+  B: commit 59fc0bb · scope apps/web
+Compatibility: GREEN
+Files: +0 added, −0 removed, 0 modified, 0 renamed, 0 converted JS→TS
+TypeScript share of lines: 100% → 100%; JS files remaining: 0 → 0
+Facts: +0, −0, 1 changed
+Findings: 0 new, 1 resolved, 0 no longer detected, 0 changed
+Comparison: <out>/compare/compare.json
+Page:       <out>/compare/compare.html
+
+$ undergit scan . --scope apps/web/src --include-untracked --out <out>/working-tree-scope-src
+undergit scan · scoped · working tree on 59fc0bb + untracked · scope apps/web/src
+Files: 3 (source 3)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 3 · imports: 3 · findings: 1
+  WARN CYCLE: Circular imports between 2 files
+Snapshot: <out>/working-tree-scope-src/snapshot.json
+Report:   <out>/working-tree-scope-src/report.html

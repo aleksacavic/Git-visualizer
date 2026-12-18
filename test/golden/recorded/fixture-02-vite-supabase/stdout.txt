@@ -1,0 +1,9 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · 02-vite-supabase · commit e7e3834
+Files: 7 (source 6, config 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 18 · imports: 9 · findings: 0
+Not analysed (unresolved-call): 1
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html

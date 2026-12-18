@@ -1,0 +1,56 @@
+/* The parts every page of the website shares (design-system/README.md, "The website's tokens"), after the owner's
+ * Ansam work (2026-12-17): a field drawn as a line, a calm select, a quiet text action, and the soft focus ring.
+ * Loaded by the app, the public site and the owner portal (src/web/build/styles.ts), after the report's stylesheet
+ * and before each page's own; never by the command line's report or the viewer. Tokens only, read from the three
+ * layers and design-system/web.css: no raw colour, size, timing or font, and no primitive. test/ui-tokens.test.ts
+ * checks it. */
+
+/* The soft focus ring: keyboard focus only (a tap or a click shows none), lighter than the report's */
+:focus-visible { outline-color: var(--control-focus-soft); }
+
+/* A field drawn as a line: the label above, then a bottom line where you type; no box. The line takes the focus
+   colour and a second pixel when focused, and the label the accent. An icon may sit at the line's start. */
+.line-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.line-label { font: var(--type-small-strong); color: var(--field-label); transition: color var(--field-transition); }
+.line-label .muted { font: var(--type-small); }
+.line-field:focus-within .line-label { color: var(--field-label-focus); }
+.line-box { position: relative; display: flex; align-items: center; min-width: 0; }
+.line-input { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--field-height); margin: 0; padding: var(--space-2) 0; font: var(--type-body); color: var(--text); background: transparent; border: 0; border-bottom: var(--field-line-width) solid var(--field-line); border-radius: 0; box-shadow: none; outline: none; transition: border-color var(--field-transition), box-shadow var(--field-transition); }
+.line-input::placeholder { color: var(--field-placeholder); opacity: 1; }
+.line-input:hover { border-bottom-color: var(--field-line-hover); }
+.line-input:focus, .line-input:focus-visible { border-bottom-color: var(--field-line-focus); box-shadow: var(--field-line-focus-shadow); outline: none; }
+textarea.line-input { resize: vertical; padding-top: var(--space-2); }
+.line-input.line-compact { min-height: var(--quiet-action-height); padding-top: 0; padding-bottom: 0; font: var(--type-small); }
+.line-icon { position: absolute; left: 0; width: var(--field-icon-size); height: var(--field-icon-size); fill: none; stroke: var(--field-icon); stroke-width: var(--line-width-chart); pointer-events: none; transition: stroke var(--field-transition); }
+.line-icon + .line-input { padding-left: calc(var(--field-icon-size) + var(--space-2-5)); }
+.line-box:focus-within .line-icon { stroke: var(--field-icon-focus); }
+
+/* A calm select: the same line, the browser's arrow replaced by a small caret */
+.line-select { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.line-select select.line-input { appearance: none; padding-right: var(--space-6); cursor: pointer; }
+.line-select::after { content: ""; position: absolute; right: var(--space-1); top: 50%; margin-top: calc(var(--space-0-5) * -1); border-left: var(--space-1) solid transparent; border-right: var(--space-1) solid transparent; border-top: var(--space-1) solid var(--field-icon); pointer-events: none; }
+.line-select:focus-within::after { border-top-color: var(--field-icon-focus); }
+
+/* A quiet text action: a secondary action written as text, not drawn as a button */
+.quiet-action { display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: var(--quiet-action-height); margin: 0; padding: 0 var(--space-2); font: var(--type-small-strong); color: var(--quiet-action-label); background: none; border: 0; border-radius: var(--radius-inner); cursor: pointer; white-space: nowrap; text-decoration: none; }
+.quiet-action[hidden] { display: none; }
+.quiet-action:hover { color: var(--quiet-action-label-hover); box-shadow: var(--quiet-action-hover); }
+.quiet-action:disabled { color: var(--quiet-action-label); opacity: 0.6; cursor: default; box-shadow: none; }
+.quiet-action:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: 0; }
+summary.quiet-action { list-style: none; margin-left: calc(var(--space-2) * -1); padding: 0 var(--space-2); font: var(--type-small-strong); color: var(--quiet-action-label); }
+summary.quiet-action:hover { color: var(--quiet-action-label-hover); }
+summary.quiet-action::-webkit-details-marker { display: none; }
+summary.quiet-action::after { content: ""; border-left: var(--space-1) solid transparent; border-right: var(--space-1) solid transparent; border-top: var(--space-1) solid currentColor; }
+details[open] > summary.quiet-action::after { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .line-label, .line-input, .line-icon { transition: none; }
+}
+
+/* The theme button (D-34, round 2): one icon, the choice in force (src/web/build/theme-button.ts), drawn from the page's
+   own data-theme so it is right before any script runs; a press moves it on, Auto → Light → Dark (theme-cycle.ts) */
+.theme-cycle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--theme-button-size); height: var(--theme-button-size); margin: 0; padding: 0; color: var(--theme-button-label); background: none; border: 0; border-radius: var(--radius-pill); cursor: pointer; }
+.theme-cycle:hover { color: var(--text); box-shadow: var(--state-layer-hover); }
+.theme-cycle:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: 0; }
+.theme-icon { display: none; width: var(--theme-button-icon); height: var(--theme-button-icon); }
+:root:not([data-theme="light"]):not([data-theme="dark"]) .theme-icon[data-icon="system"], :root[data-theme="light"] .theme-icon[data-icon="light"], :root[data-theme="dark"] .theme-icon[data-icon="dark"] { display: block; }

@@ -1,0 +1,9 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · invalid-utf8 · commit beb649b
+Files: 5 (source 4, config 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 7 · imports: 2 · findings: 0
+Not analysed (excluded): 2
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html

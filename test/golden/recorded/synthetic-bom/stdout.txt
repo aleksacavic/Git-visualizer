@@ -1,0 +1,19 @@
+$ undergit scan . --commit HEAD --out <out>/commit
+undergit scan · bom · commit b59784a
+Files: 7 (source 5, config 2)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 7 · imports: 4 · findings: 1
+  WARN CYCLE: Circular imports between 2 files
+Snapshot: <out>/commit/snapshot.json
+Report:   <out>/commit/report.html
+
+$ undergit scan . --out <out>/working-tree
+undergit scan · bom · working tree on b59784a
+Files: 7 (source 5, config 2)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 7 · imports: 4 · findings: 1
+  WARN CYCLE: Circular imports between 2 files
+Snapshot: <out>/working-tree/snapshot.json
+Report:   <out>/working-tree/report.html

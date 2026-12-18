@@ -1,0 +1,278 @@
+<section class="site-hero" id="hero" aria-labelledby="hero-title">
+  <div class="site-hero-copy">
+    <p class="site-eyebrow site-kicker"><span class="site-dot" aria-hidden="true"></span>Invite-only<span class="site-kicker-more"> · TypeScript and JavaScript apps with Supabase</span></p>
+    <h1 class="site-display" id="hero-title">See what is inside your app's code</h1>
+    <p class="site-lede">Its parts and how they connect, from the screen to the database<span class="site-lede-more">, and what changed between two commits</span>.</p>
+    <p class="site-actions site-hero-actions">
+      <a class="site-button site-button-primary site-button-large" href="/#request" data-rq>Request access</a>
+      <a class="site-more" href="/app/">Sign in</a>
+      <a class="site-more" href="/sample/">See a sample report<span aria-hidden="true"> →</span></a>
+    </p>
+  </div>
+<!--hero-map-->
+</section>
+
+<section class="site-section" id="tour" aria-labelledby="tour-title">
+  <svg class="site-rule" viewBox="0 0 1100 28" aria-hidden="true" focusable="false"><path class="site-rule-halo g-k-imports" d="M8 22H430C530 22 570 6 670 6H1088" vector-effect="non-scaling-stroke"/><path class="site-rule-line g-k-imports" d="M8 22H430C530 22 570 6 670 6H1088" vector-effect="non-scaling-stroke"/><circle class="site-rule-end g-k-imports" cx="8" cy="22" r="4"/><path class="site-rule-end g-k-imports" d="M1086 1L1098 6L1086 11z"/></svg>
+  <div class="site-section-head">
+    <p class="site-eyebrow">What a report shows</p>
+    <h2 class="site-h2" id="tour-title">One report, and a comparison.</h2>
+    <p class="site-sub">Four of the report's views, and what comparing two commits shows, each drawn here from real scans. Every finding says why it matters, what to do, and where: its file, and its line when the rule can point to one.</p>
+  </div>
+  <div class="site-tabs" role="tablist" aria-label="What a report and a comparison show" hidden>
+    <button type="button" role="tab" id="tour-tab-overview" aria-controls="tour-overview" aria-selected="true">Overview</button>
+    <button type="button" role="tab" id="tour-tab-map" aria-controls="tour-map" aria-selected="false" tabindex="-1">Map</button>
+    <button type="button" role="tab" id="tour-tab-supabase" aria-controls="tour-supabase" aria-selected="false" tabindex="-1">Supabase</button>
+    <button type="button" role="tab" id="tour-tab-code" aria-controls="tour-code" aria-selected="false" tabindex="-1">Code</button>
+    <button type="button" role="tab" id="tour-tab-compare" aria-controls="tour-compare" aria-selected="false" tabindex="-1">Compare</button>
+  </div>
+
+  <div class="site-panel" id="tour-overview" role="tabpanel" aria-labelledby="tour-tab-overview">
+    <div class="site-panel-copy">
+      <h3>Overview</h3>
+      <p>A summary in plain words, the headline numbers, and the findings that matter most, most serious first.</p>
+      <ul class="site-ticks">
+        <li>Each finding: why it matters, what to do, and its evidence.</li>
+        <li>"Copy as a prompt" copies a finding to your clipboard, worded for an AI agent, for you to paste.</li>
+        <li>What it couldn't see, said plainly.</li>
+      </ul>
+    </div>
+    <figure class="site-panel-art">
+      <div class="site-art"><!--art-overview--></div>
+      <figcaption class="site-art-source">From the sample map above.</figcaption>
+    </figure>
+  </div>
+
+  <div class="site-panel" id="tour-map" role="tabpanel" aria-labelledby="tour-tab-map">
+    <div class="site-panel-copy">
+      <h3>Map</h3>
+      <p>The app in layers, from the screen to the database: which parts import which, which call which edge functions, which touch which tables.</p>
+      <ul class="site-ticks">
+        <li>Hover a box to light up its lines; open it to see its files.</li>
+        <li>Click a line to see its links, a kind to show only that kind.</li>
+        <li>Isolate one part, or open the map full screen.</li>
+      </ul>
+    </div>
+    <figure class="site-panel-art">
+      <div class="site-art"><!--art-map--></div>
+      <figcaption class="site-art-source">From the sample map above.</figcaption>
+    </figure>
+  </div>
+
+  <div class="site-panel" id="tour-supabase" role="tabpanel" aria-labelledby="tour-tab-supabase">
+    <div class="site-panel-copy">
+      <h3>Supabase</h3>
+      <p>Every table, its row-level security as the migrations set it, and who reads or writes it. Clients and their key type, edge functions, RPC calls and storage buckets.</p>
+      <ul class="site-ticks">
+        <li>Read from the migrations in the repository, not from the live database.</li>
+      </ul>
+    </div>
+    <figure class="site-panel-art">
+      <div class="site-art"><!--art-supabase--></div>
+      <figcaption class="site-art-source">From the sample map above.</figcaption>
+    </figure>
+  </div>
+
+  <div class="site-panel" id="tour-code" role="tabpanel" aria-labelledby="tour-tab-code">
+    <div class="site-panel-copy">
+      <h3>Code</h3>
+      <p>Files and lines by kind, and where the application code runs. How far the move from JavaScript to TypeScript has gone, by files and by lines, and the JavaScript files left.</p>
+      <ul class="site-ticks">
+        <li>Frameworks and dependencies, tests, Docker and CI.</li>
+        <li>The Files view beside it lists every file, its kind, language and size.</li>
+      </ul>
+    </div>
+    <figure class="site-panel-art">
+      <div class="site-art"><!--art-code--></div>
+      <figcaption class="site-art-source">From the sample map above.</figcaption>
+    </figure>
+  </div>
+
+  <div class="site-panel" id="tour-compare" role="tabpanel" aria-labelledby="tour-tab-compare">
+    <div class="site-panel-copy">
+      <h3>Compare</h3>
+      <p>Two commits, side by side, such as before and after an AI agent's session: files added, removed and renamed, JavaScript converted, dependencies, Supabase changes, and findings that are new or resolved.</p>
+    </div>
+    <figure class="site-panel-art">
+      <div class="site-art"><!--art-compare--></div>
+      <figcaption class="site-art-source">From UnderGit's test fixture 07: two versions of one small app, compared.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="site-section" id="how" aria-labelledby="how-title">
+  <div class="site-section-head">
+    <p class="site-eyebrow">How it works</p>
+    <h2 class="site-h2" id="how-title">From a link to a report, in your browser.</h2>
+  </div>
+  <ol class="site-steps">
+    <li><span class="site-step-n">1</span><b>Sign in</b><p>With the email the owner approved. Cloudflare sends you a one-time code; there is no password.</p></li>
+    <li><span class="site-step-n">2</span><b>Point it at a repository</b><p>Paste a GitHub link and pick a branch or commit. For a private repository, a read-only token limited to it.</p></li>
+    <li><span class="site-step-n">3</span><b>It reads, in your tab</b><p>The files come straight from GitHub to your browser and are analysed there. Nothing from the repository runs.</p></li>
+    <li><span class="site-step-n">4</span><b>Compare</b><p>Scan again after a change and compare the two: what's new, what's resolved, what moved.</p></li>
+  </ol>
+  <p class="note">The same analysis runs offline as a command-line tool on your own machine.</p>
+</section>
+
+<section class="site-section" id="coverage" aria-labelledby="coverage-title">
+  <svg class="site-rule" viewBox="0 0 1100 28" aria-hidden="true" focusable="false"><path class="site-rule-halo g-k-data" d="M8 22H430C530 22 570 6 670 6H1088" vector-effect="non-scaling-stroke"/><path class="site-rule-line g-k-data" d="M8 22H430C530 22 570 6 670 6H1088" vector-effect="non-scaling-stroke"/><circle class="site-rule-end g-k-data" cx="8" cy="22" r="4"/><path class="site-rule-end g-k-data" d="M1086 1L1098 6L1086 11z"/></svg>
+  <div class="site-section-head">
+    <p class="site-eyebrow">Coverage</p>
+    <h2 class="site-h2" id="coverage-title">What it reads today, and what is coming.</h2>
+    <p class="site-sub">Today UnderGit reads TypeScript and JavaScript apps that use Supabase. Everything below "Covered today" is what the scanner actually does; "Coming" is what is planned, not yet built.</p>
+  </div>
+  <ul class="site-strip" aria-label="At a glance">
+    <li class="site-strip-on"><span class="site-strip-mark" aria-hidden="true">TS</span><b>TypeScript</b><span class="badge badge-ok">Covered</span></li>
+    <li class="site-strip-on"><span class="site-strip-mark" aria-hidden="true">JS</span><b>JavaScript</b><span class="badge badge-ok">Covered</span></li>
+    <li class="site-strip-on"><span class="site-strip-mark" aria-hidden="true">SB</span><b>Supabase</b><span class="badge badge-ok">Covered</span></li>
+    <li class="site-strip-on"><span class="site-strip-mark" aria-hidden="true">SQL</span><b>SQL migrations</b><span class="badge badge-ok">Covered</span></li>
+    <li class="site-strip-off"><span class="site-strip-mark" aria-hidden="true">Py</span><b>Python</b><span class="badge badge-info">Planned</span></li>
+    <li class="site-strip-off"><span class="site-strip-mark" aria-hidden="true">Go</span><b>Go</b><span class="badge badge-info">Planned</span></li>
+  </ul>
+
+  <div id="covered">
+    <h3 class="site-h3">Covered today</h3>
+    <div class="site-cover-grid">
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-1" aria-hidden="true">TS</span>Languages</h4>
+        <ul>
+          <li><b>TypeScript</b>: <code>.ts</code> <code>.tsx</code> <code>.mts</code> <code>.cts</code></li>
+          <li><b>JavaScript</b>: <code>.js</code> <code>.jsx</code> <code>.mjs</code> <code>.cjs</code></li>
+          <li><b>Type declarations</b>: <code>.d.ts</code>, counted apart</li>
+          <li><b>SQL migrations</b>: <code>.sql</code> under <code>supabase/migrations</code> and <code>supabase/schemas</code></li>
+        </ul>
+        <p class="site-cover-note">Other files (CSS, HTML, Python, Go, Vue or Svelte components…) are fetched too, within the scan's limits, and counted by kind and by lines; their code isn't analysed.</p>
+      </article>
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-2" aria-hidden="true">SB</span>Supabase</h4>
+        <ul>
+          <li><b>Clients</b> and the key each uses: publishable, anon, secret or service_role. Never the key itself.</li>
+          <li><b>Tables</b> the code reads or writes with <code>.from()</code>, and how.</li>
+          <li><b>Storage buckets</b> and what the code does with them.</li>
+          <li><b>RPC</b> calls (<code>.rpc()</code>) and the migration that declares each function.</li>
+          <li><b>Edge functions</b> and the code that invokes them.</li>
+          <li><b>Row-level security</b> per table, from the migrations: on or off, and its policies.</li>
+        </ul>
+        <p class="site-cover-art" aria-label="Row-level security, as the report labels it"><!--rls--></p>
+      </article>
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-3" aria-hidden="true">⇄</span>Structure</h4>
+        <ul>
+          <li>The <b>import graph</b>: <code>import</code>, <code>export … from</code>, <code>require()</code> and <code>import()</code>, with tsconfig and jsconfig path aliases and a monorepo's own packages.</li>
+          <li><b>Where code runs</b>: browser, server, edge or shared.</li>
+          <li><b>Circular imports</b> and <b>large files</b> (over 400 lines, or your own limit).</li>
+        </ul>
+        <p class="site-cover-art site-kinds" aria-label="The map's kinds of line"><!--kinds--></p>
+      </article>
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-1" aria-hidden="true">{ }</span>Frameworks</h4>
+        <p>Named from each workspace's <code>package.json</code>:</p>
+        <p class="site-chips"><!--frameworks--></p>
+        <p class="site-cover-note">Where code runs is worked out for Next.js, Vite, Expo and React Native apps and Supabase edge functions, and from <code>'use client'</code>, <code>'use server'</code>, <code>server-only</code> and <code>client-only</code>.</p>
+      </article>
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-2" aria-hidden="true">◫</span>Project</h4>
+        <ul>
+          <li><b>Dependencies</b>, direct ones, per workspace.</li>
+          <li><b>Tests</b>: unit or end-to-end files, and their runner.</li>
+          <li><b>Docker</b> and compose files, <b>CI</b> (GitHub Actions, GitLab CI, CircleCI, Azure Pipelines, Bitbucket Pipelines) and example env files.</li>
+        </ul>
+      </article>
+      <article class="site-cover">
+        <h4><span class="site-cover-mark site-cover-mark-3" aria-hidden="true">!</span>Findings</h4>
+        <ul class="site-rules"><!--rules--></ul>
+        <p class="site-cover-note">A fact, such as browser code reading a table, is never a finding on its own.</p>
+      </article>
+    </div>
+  </div>
+
+  <div id="coming">
+    <h3 class="site-h3">Coming</h3>
+    <p class="site-sub">Agreed in UnderGit's plans, not yet built. No dates.</p>
+    <ul class="site-coming">
+      <li><span class="badge badge-info">Planned</span><span><b>Python, Go and other languages</b> and their ecosystems, beyond TypeScript and JavaScript.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>Unused code</b>: files, dependencies and exports nothing uses.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>More checks for AI-written code</b>: helpers duplicated across folders, errors swallowed by <code>try</code>/<code>catch</code>.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>Your corrections</b>: mark a folder as generated, a JavaScript file as intentional, a choice as deliberate.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>Drift</b>: the architecture you declare against the one the code shows.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>Foreign keys</b> in the database map.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>Git history</b>: contributors, hotspots and a timeline.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>A git hook</b> that scans after each commit, and a map your AI agents can read before they write code.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>AI explanations</b> of findings, citing their evidence, with your own key. Rules first: AI never changes a result.</span></li>
+      <li><span class="badge badge-info">Planned</span><span><b>A presentation view</b>, for showing an app to someone else.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="site-section" id="sample" aria-labelledby="sample-title">
+  <div class="site-band">
+    <div class="site-band-copy">
+      <p class="site-eyebrow">A full report</p>
+      <h2 class="site-h2" id="sample-title">Open a real report.</h2>
+      <p class="site-sub">The sample is UnderGit's report of its own test fixture 02, a small Vite app with Supabase, in the same viewer your scans open in: every tab, the map you can open out and isolate, the tables and the findings.</p>
+      <p class="site-actions"><a class="site-button site-button-primary" href="/sample/">Open the sample report</a></p>
+    </div>
+    <div class="site-band-art"><!--sample-thumb--></div>
+  </div>
+</section>
+
+<section class="site-section site-privacy" id="privacy-points" aria-labelledby="privacy-title">
+  <svg class="site-rule" viewBox="0 0 1100 28" aria-hidden="true" focusable="false"><path class="site-rule-halo g-k-invokes" d="M8 22H430C530 22 570 6 670 6H1088" vector-effect="non-scaling-stroke"/><path class="site-rule-line g-k-invokes" d="M8 22H430C530 22 570 6 670 6H1088" vector-effect="non-scaling-stroke"/><circle class="site-rule-end g-k-invokes" cx="8" cy="22" r="4"/><path class="site-rule-end g-k-invokes" d="M1086 1L1098 6L1086 11z"/></svg>
+  <div class="site-split">
+    <div>
+      <p class="site-eyebrow">Your code, your token</p>
+      <h2 class="site-h2" id="privacy-title">Between your browser and GitHub.</h2>
+      <ul class="site-points">
+        <li><b>It runs in your browser.</b> Your code comes straight from GitHub to your browser and is analysed there. It does not pass through UnderGit's servers.</li>
+        <li><b>Your GitHub token stays in your browser.</b> It is sent only to GitHub. Unless you ask to remember it, it is kept in the page's memory and is gone when you close the tab. For a private repository, a read-only token limited to that repository is enough.</li>
+        <li><b>Your reports stay in your browser.</b> You can download each scan as a file.</li>
+        <li><b>It never runs anything from your repository.</b> It only reads files.</li>
+      </ul>
+      <dl class="site-stats">
+        <div><dt data-count="0">0</dt><dd>lines of your code through UnderGit's servers</dd></div>
+        <div><dt data-count="5">5</dt><dd>tiers in the map, from the screen to the database</dd></div>
+        <div><dt data-count="2">2</dt><dd>commits, compared side by side</dd></div>
+      </dl>
+      <p class="note">What UnderGit keeps, and for how long: <a href="/privacy/">privacy</a>.</p>
+    </div>
+    <figure class="site-flow" aria-label="Your code and token go only between your browser and GitHub; UnderGit's server sees who signed in and usage counts">
+      <div class="site-flow-node site-flow-github"><b>GitHub</b><span>api.github.com</span></div>
+      <div class="site-flow-link site-flow-link-live" aria-hidden="true"><span>code ↓ · token ↑</span></div>
+      <div class="site-flow-node site-flow-you"><b>Your browser</b><span>reads, analyses, keeps your reports</span></div>
+      <div class="site-flow-link site-flow-link-quiet" aria-hidden="true"><span>who signed in · usage counts</span></div>
+      <div class="site-flow-node site-flow-server"><b>UnderGit's server</b><span>never your code or token</span></div>
+    </figure>
+  </div>
+</section>
+
+<section class="site-section" id="request" aria-labelledby="request-title">
+  <div class="site-cta">
+    <div class="site-cta-copy">
+      <p class="site-eyebrow">Invite-only</p>
+      <h2 class="site-h2" id="request-title">Request access</h2>
+      <p class="lead">UnderGit is open only to people its owner approves. Leave your email and, if you like, a word about what you would use it for. Your request is kept for 90 days; it grants nothing by itself.</p>
+      <p class="site-actions"><a class="site-button" href="/app/">Already approved? Sign in</a></p>
+    </div>
+    <div class="site-cta-form" id="request-home">
+      <form class="card site-form" method="post" action="/request-access">
+        <label class="line-field"><span class="line-label">Email</span>
+          <span class="line-box"><svg class="line-icon" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7.5l8.5 6 8.5-6"/></svg>
+          <input class="line-input" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="you@example.com"></span></label>
+        <label class="line-field"><span class="line-label">Note <span class="muted">(optional, at most 500 characters)</span></span>
+          <textarea class="line-input" name="note" rows="3" maxlength="500"></textarea></label>
+        <div class="site-trap" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+        <p class="site-actions"><button class="site-button site-button-primary" type="submit">Request access</button></p>
+        <p class="note">How UnderGit handles your email and what it keeps: <a href="/privacy/">privacy</a>.</p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<dialog class="site-dialog" id="request-dialog" aria-labelledby="request-dialog-title">
+  <div class="site-dialog-head">
+    <h2 id="request-dialog-title">Request access</h2>
+    <button type="button" class="site-dialog-close" data-close aria-label="Close">×</button>
+  </div>
+  <p class="note">Open only to people the owner approves. Your request is kept for 90 days; it grants nothing by itself.</p>
+  <div id="request-dialog-body"></div>
+</dialog>

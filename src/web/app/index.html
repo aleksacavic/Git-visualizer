@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UnderGit</title>
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="/app/theme.js"></script>
+<link rel="stylesheet" href="/app/app.css">
+<script type="module" src="/app/app.js"></script>
+</head>
+<body class="app-page">
+<header class="top-bar"><div class="top-bar-inner">
+  <svg class="mark" viewBox="0 0 32 32" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="mark-line" d="M3 8H29"/><path class="mark-line" d="M8 8V16A8 8 0 0 0 24 16V8"/><circle class="mark-found" cx="16" cy="16" r="4"/></svg><span class="top-title">UnderGit</span>
+  <span class="app-who" id="who"></span>
+  <!--theme-button-->
+</div></header>
+
+<div class="app-stopped" id="stopped" hidden><p class="app-stopped-text" id="stopped-text" role="alert"></p></div>
+
+<div class="app-question" id="question" hidden><div class="app-question-inner">
+  <div class="banner banner-amber"><div>
+    <p><strong>You have 50 saved scans, the most this browser keeps.</strong> To save the new scan, delete one below, or don't save it. Nothing is deleted without your say.</p>
+    <ul class="app-list" id="question-list"></ul>
+    <p class="app-actions"><button type="button" class="quiet-action" id="question-skip">Don't save the new scan</button></p>
+  </div></div>
+</div></div>
+
+<main class="main app-main" id="home" hidden>
+  <section class="section" id="connect">
+    <div class="section-head"><h2>Scan a GitHub repository</h2>
+      <p class="lead">Paste a repository's link. The scan runs in this browser: the files come straight from GitHub and are analysed here.</p></div>
+    <div class="card app-form app-connect" id="connect-form">
+      <div class="app-connect-main">
+        <label class="line-field"><span class="line-label">Repository link</span>
+          <span class="line-box"><svg class="line-icon" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 14.5l5-5"/><path d="M11 7l1.6-1.6a4 4 0 0 1 5.7 5.7L16.7 12.7"/><path d="M13 17l-1.6 1.6a4 4 0 0 1-5.7-5.7L7.3 11.3"/></svg>
+          <input class="line-input" id="link" type="text" inputmode="url" placeholder="https://github.com/owner/repository" spellcheck="false" autocomplete="off" required></span></label>
+        <label class="line-field"><span class="line-label">GitHub token <span class="muted">(needed for a private repository, and for all but the smallest public ones)</span></span>
+          <span class="line-box"><svg class="line-icon" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8L19.5 3.5"/><path d="M16 7l2.5 2.5"/><path d="M13.5 9.5l2 2"/></svg>
+          <input class="line-input" id="token" type="password" placeholder="github_pat_…" spellcheck="false" autocomplete="off"></span></label>
+        <div class="app-row">
+          <label class="app-check"><input type="checkbox" id="remember"> Remember on this device</label>
+          <button type="button" class="quiet-action" id="forget">Forget token</button>
+        </div>
+        <p class="app-actions"><button type="button" class="app-button app-button-primary" id="find">Find commits</button></p>
+        <p class="app-message" id="connect-message" role="alert"></p>
+      </div>
+      <aside class="app-connect-aside" aria-label="About the token">
+        <p class="note">Unless you tick "Remember on this device", the token is kept only in this tab's memory and is gone when you close it. It is sent only to GitHub (api.github.com), never to UnderGit.</p>
+        <details class="more"><summary class="quiet-action">How to make a read-only token</summary><div class="more-body">
+          <ol class="app-steps">
+            <li><a href="https://github.com/settings/personal-access-tokens/new?name=UnderGit+read-only&amp;description=Read-only+token+for+UnderGit+scans&amp;expires_in=30&amp;contents=read" target="_blank" rel="noopener noreferrer"><strong>Open GitHub's new-token form, already filled in</strong></a>: the name "UnderGit read-only", 30 days, and <strong>Contents: Read-only</strong> (GitHub adds <strong>Metadata: Read-only</strong> by itself). Nothing else is needed.</li>
+            <li>Under <strong>Repository access</strong>, choose <strong>Only select repositories</strong> and pick the ones to scan.</li>
+            <li>Choose <strong>Generate token</strong>, copy it, and paste it into the GitHub token field.</li>
+          </ol>
+          <p class="note">A read-only token limited to a few repositories can't change anything, and stops working on its expiry date. <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">Your tokens on GitHub</a>, to see or revoke one · <a href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens" target="_blank" rel="noopener noreferrer">GitHub's guide to tokens</a>.</p>
+        </div></details>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section" id="pick" hidden>
+    <div class="section-head"><h2>Pick commits</h2><p class="lead" id="pick-repo"></p></div>
+    <div class="card app-form">
+      <div class="app-row app-pick-row">
+        <label class="line-field app-grow"><span class="line-label">Branch or commit</span><input class="line-input" id="ref" type="text" spellcheck="false" autocomplete="off"></label>
+        <button type="button" class="quiet-action" id="show-commits">Show commits</button>
+      </div>
+      <p class="note">Tick one commit to scan it, or two to compare them.</p>
+      <ul class="app-list" id="commits"></ul>
+      <p class="app-actions"><button type="button" class="app-button app-button-primary" id="scan" disabled>Scan</button><button type="button" class="quiet-action" id="compare" disabled>Compare</button></p>
+      <p class="app-message" id="pick-message" role="alert"></p>
+    </div>
+  </section>
+
+  <section class="section" id="folders" hidden>
+    <div class="section-head"><h2>Choose folders</h2>
+      <p class="lead">Every folder is ticked. Untick the ones you don't need, such as documents or images, and the scan fetches fewer files from GitHub. The report says what was left out.</p></div>
+    <div class="card app-form">
+      <p class="app-message" id="folders-message" role="status"></p>
+      <ul class="app-list app-folders" id="folder-list"></ul>
+      <p class="app-progress" id="folders-estimate" role="status"></p>
+      <div id="folders-warnings"></div>
+      <div class="app-row">
+        <div class="line-field"><span class="line-label" id="time-limit-label">Time limit</span><div class="app-segmented" id="time-limit" role="radiogroup" aria-labelledby="time-limit-label"></div></div>
+        <p class="app-actions"><button type="button" class="app-button app-button-primary" id="go" disabled>Start the scan</button><button type="button" class="quiet-action" id="folders-back">Back</button></p>
+      </div>
+      <p class="note">The time limit applies to each commit of a comparison. A scan stops when it reaches it; choose a longer one for a large repository.</p>
+    </div>
+  </section>
+
+  <section class="section" id="scanning" hidden>
+    <div class="card app-form"><p class="app-progress" id="progress" role="status">Starting…</p>
+      <progress class="app-bar" id="scan-bar" aria-label="Scan progress"></progress>
+      <div class="app-scan-facts"><p class="app-item-sub" id="progress-totals"></p><p class="app-countdown" id="countdown" role="timer"></p></div>
+      <ul class="app-feed" id="feed" aria-label="Folders being scanned"></ul>
+      <p class="app-actions"><button type="button" class="quiet-action" id="stop">Stop</button></p></div>
+  </section>
+
+  <section class="section" id="saved">
+    <div class="section-head"><h2>Saved scans</h2>
+      <p class="lead">Kept in this browser only. Clearing this browser's data for the site deletes them, so download any you want to keep.</p></div>
+    <ul class="app-list" id="saved-list"></ul>
+    <p class="app-actions">
+      <button type="button" class="quiet-action" id="saved-compare" disabled>Compare the two ticked</button>
+      <label class="quiet-action app-file">Load a snapshot.json<input type="file" id="load" accept=".json,application/json"></label>
+    </p>
+    <p class="app-message" id="saved-message" role="alert"></p>
+  </section>
+</main>
+<footer class="footer"><div class="main"><p class="note"><a href="https://github.com/aleksacavic/Git-visualizer">Source code</a> (AGPL-3.0) · <a href="/third-party-notices.txt">Third-party notices</a></p></div></footer>
+
+<div class="app-report" id="report" hidden>
+  <div class="app-report-bar">
+    <button type="button" class="quiet-action" id="back">Back</button>
+    <span class="app-report-title" id="report-title"></span>
+    <span class="app-report-note" id="report-note"></span>
+    <label class="app-compare-with" id="compare-with-box" hidden><span class="line-label">Compare with</span><span class="line-select"><select class="line-input line-compact" id="compare-with"></select></span></label>
+    <button type="button" class="quiet-action" id="compare-with-go" hidden>Compare</button>
+    <button type="button" class="quiet-action" id="download">Download snapshot</button>
+    <p class="app-message app-report-message" id="report-message" role="status"></p>
+  </div>
+  <div class="app-frame" id="frame"></div>
+</div>
+</body>
+</html>

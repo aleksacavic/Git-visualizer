@@ -1,0 +1,112 @@
+{
+  "relationships": {
+    "resolved": [
+      "imports:bin/build.ts:src/lib/index.ts",
+      "imports:src/App.test.ts:src/a.ts",
+      "imports:src/a.ts:src/b.ts",
+      "imports:src/b.ts:src/a.ts",
+      "imports:src/c.ts:src/d.ts",
+      "imports:src/d.ts:src/e.ts",
+      "imports:src/e.ts:src/c.ts",
+      "imports:src/lazy.ts:src/main.ts",
+      "imports:src/main.ts:src/a.ts",
+      "imports:src/main.ts:src/lazy.ts",
+      "imports:src/main.ts:src/lib/index.ts",
+      "imports:src/util.cjs:src/lib/index.ts"
+    ],
+    "unresolved": [
+      "imports:src/main.ts:./missing",
+      "imports:src/main.ts:<dynamic>",
+      "imports:src/main.ts:@/nope",
+      "imports:src/util.cjs:<dynamic>"
+    ]
+  },
+  "mustNotImport": [
+    "src/main.ts:src/types.ts",
+    "src/main.ts:src/styles.css",
+    "src/main.ts:react"
+  ],
+  "findings": [
+    "CYCLE:src/a.ts,src/b.ts",
+    "CYCLE:src/c.ts,src/d.ts,src/e.ts",
+    "LARGE-FILE:src/big.ts"
+  ],
+  "limitations": [
+    {
+      "kind": "unparsed",
+      "count": 1,
+      "examples": [
+        "src/broken.ts"
+      ]
+    },
+    {
+      "kind": "dynamic-import",
+      "count": 2,
+      "examples": [
+        "src/main.ts",
+        "src/util.cjs"
+      ]
+    }
+  ],
+  "facts": {
+    "dependency:.:react": {
+      "version": "^19.0.0",
+      "dev": false
+    },
+    "dependency:.:vite": {
+      "version": "^7.0.0",
+      "dev": true
+    },
+    "dependency:.:zod": {
+      "version": "4.0.0",
+      "dev": false
+    },
+    "framework:.:vite": {
+      "name": "vite"
+    },
+    "test-file:src/App.test.ts": {
+      "type": "unit",
+      "runner": "vitest"
+    },
+    "test-file:e2e/login.spec.ts": {
+      "type": "e2e",
+      "runner": "playwright"
+    },
+    "deploy.docker:Dockerfile": {
+      "path": "Dockerfile"
+    },
+    "deploy.compose:docker-compose.yml": {
+      "path": "docker-compose.yml"
+    },
+    "deploy.ci:.github/workflows/ci.yml": {
+      "provider": "github-actions"
+    },
+    "env.example:.env.example": {
+      "path": ".env.example"
+    }
+  },
+  "contexts": {
+    "src/main.ts": "browser",
+    "src/lib/index.ts": "browser",
+    "bin/build.ts": "unknown",
+    "src/App.test.ts": "unknown",
+    "src/styles.css": null
+  },
+  "allFactIds": [
+    "dependency:.:@playwright/test",
+    "dependency:.:react",
+    "dependency:.:vite",
+    "dependency:.:vitest",
+    "dependency:.:zod",
+    "deploy.ci:.github/workflows/ci.yml",
+    "deploy.compose:docker-compose.yml",
+    "deploy.docker:Dockerfile",
+    "env.example:.env.example",
+    "framework:.:@playwright/test",
+    "framework:.:react",
+    "framework:.:vite",
+    "framework:.:vitest",
+    "test-file:e2e/login.spec.ts",
+    "test-file:src/App.test.ts"
+  ]
+}

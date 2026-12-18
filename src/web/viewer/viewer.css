@@ -1,0 +1,190 @@
+/* The viewer's own parts (docs/architecture.md §7), on top of the report's stylesheet (src/report/report.css): tabs,
+ * search, the large-file slider, folding sections, the map's tools and highlight, a page per thing, "Copy as a prompt".
+ * Tokens only, as in report.css (design-system/README.md): no raw colour, size, timing or font, and no primitive.
+ * test/ui-tokens.test.ts checks it. Layout changes at the report's two widths only, 760 and 1100. */
+
+.viewer-notice { max-width: var(--page-max-width); margin: var(--space-12) auto; padding: 0 var(--gutter); font: var(--type-reading); color: var(--text-quiet); }
+
+/* The source and the notices, as text under the report's footer (a sandboxed frame can't follow a link). */
+#viewer .footer { padding-bottom: var(--space-2); }
+.viewer-source { max-width: var(--page-max-width); margin: 0 auto; padding: 0 var(--gutter) var(--space-12); font: var(--type-caption); color: var(--text-quiet); }
+
+/* The bar: title, tabs, search, theme. It wraps instead of hiding the tabs. */
+/* Inside the app, which hands its theme over, the app's own bar already shows the logo and the theme switch. */
+[data-embedded] .viewer-bar .mark, [data-embedded] .viewer-bar .segmented { display: none; }
+.viewer-bar .top-bar-inner { height: auto; min-height: var(--top-bar-height); flex-wrap: wrap; padding-top: var(--space-1-5); padding-bottom: var(--space-1-5); gap: var(--space-2) var(--space-4); }
+.tabs { display: flex; gap: var(--space-1); margin-left: auto; overflow-x: auto; }
+.tab { font: var(--type-small); color: var(--text-quiet); background: none; border: 0; padding: var(--space-1-5) var(--space-2-5); border-radius: var(--radius-pill); white-space: nowrap; cursor: pointer; }
+.tab:hover { color: var(--text); box-shadow: var(--state-layer-hover); }
+.tab[aria-selected="true"] { color: var(--text); background: var(--segmented-background); }
+.search { position: relative; }
+.search-input { font: var(--type-small); color: var(--text); background: var(--page-background); border: var(--border-strong); border-radius: var(--radius-pill); height: var(--control-compact); padding: 0 var(--space-3); width: var(--layout-tile-min); }
+.search-results { position: absolute; right: 0; top: 100%; margin-top: var(--space-1); width: var(--layout-cell-note); max-width: 100%; max-height: var(--layout-map-min); overflow-y: auto; background: var(--panel-background); box-shadow: var(--elev-thumb); border-radius: var(--panel-radius); padding: var(--space-1); display: flex; flex-direction: column; }
+.search-result { display: flex; gap: var(--space-2); align-items: baseline; text-align: left; font: var(--type-small); color: var(--text); background: none; border: 0; border-radius: var(--radius-inner); padding: var(--space-1-5) var(--space-2); cursor: pointer; overflow-wrap: anywhere; }
+.search-result:hover { box-shadow: var(--state-layer-hover); }
+.search-results[hidden] { display: none; }
+.search-kind { font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); flex: none; }
+.search-none { margin: 0; padding: var(--space-2); font: var(--type-small); color: var(--text-quiet); }
+
+/* Panels: one tab at a time */
+.panel { padding-bottom: var(--space-4); }
+
+/* The large-file slider */
+.viewer-tools { margin: 0 0 var(--space-4); }
+.slider { display: inline-flex; align-items: center; gap: var(--space-3); font: var(--type-small); color: var(--text-quiet); flex-wrap: wrap; }
+.slider-input { accent-color: var(--accent-text); width: var(--layout-tile-min); }
+.slider-value { font: var(--type-small-strong); color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Sections fold under their heading, which shows a count */
+.section-toggle { display: inline-flex; align-items: baseline; gap: var(--space-2); font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.section-toggle::before { content: "▾"; font: var(--type-small); color: var(--text-quiet); }
+.section-toggle[aria-expanded="false"]::before { content: "▸"; }
+
+/* A finding's "what to do" and its prompt */
+.finding-fix { margin: var(--space-2) 0; }
+.finding-actions { display: flex; align-items: center; gap: var(--space-3); }
+.copy-prompt, .back, .map-tool { font: var(--type-small-strong); color: var(--link); background: var(--chip-background); border: var(--chip-border); border-radius: var(--radius-pill); height: var(--control-compact); padding: 0 var(--space-3); cursor: pointer; }
+.copy-prompt:hover, .back:hover, .map-tool:hover { box-shadow: var(--state-layer-hover); }
+.copy-status { font: var(--type-caption); color: var(--text-quiet); }
+
+/* Things that open a page */
+.link-button { font: inherit; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: var(--space-0-5); overflow-wrap: anywhere; }
+.page-head { padding: var(--space-6) 0 var(--space-4); }
+.page-head h2 { margin: var(--space-2) 0 0; font: var(--type-title); letter-spacing: var(--track-title); overflow-wrap: anywhere; }
+.page-head .eyebrow { margin-top: var(--space-4); }
+.panel[data-panel="page"] h3 { margin: var(--space-6) 0 var(--space-3); font: var(--type-heading); letter-spacing: var(--track-heading); }
+
+/* The map you can work with: tools, boxes that open out in place, their two small buttons, isolation, full screen */
+.map-tools { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-2); }
+.map-tool-group { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.map-tool[aria-pressed="true"] { color: var(--text); background: var(--segmented-background); }
+.map-tool:disabled { color: var(--text-quiet); cursor: default; box-shadow: none; }
+.map-hint { margin: 0 0 var(--space-3); font: var(--type-caption); color: var(--text-quiet); }
+.map-iso { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); font: var(--type-small); color: var(--text); overflow-wrap: anywhere; }
+.map-iso[hidden] { display: none; }
+.map-live { cursor: grab; touch-action: none; }
+.map-live .map-node { cursor: pointer; }
+.map-live .map-node:focus-visible { outline: none; }
+.map-live .map-node:focus-visible rect { stroke: var(--focus-ring); stroke-width: var(--focus-width); }
+.map-focus .map-edge:not(.map-lit) .map-line, .map-focus .map-edge:not(.map-lit) .map-count-bg { stroke: var(--map-node-border); }
+.map-focus .map-edge:not(.map-lit) .map-count, .map-focus .map-node:not(.map-lit):not(.map-end):not(.map-pinned) > text { fill: var(--chart-label); }
+.map-count-off .map-count, .map-count-off .map-count-bg { display: none; }
+.map-own { pointer-events: none; stroke-width: var(--map-line-width-hover); }
+.map-own:not(.map-own-on) { display: none; }
+.map-focus .map-edge.map-via > .map-line:not(.map-own) { stroke: var(--map-node-border); stroke-width: var(--line-width-chart); }
+.map-node.map-end rect { stroke: var(--map-node-border-hover); }
+.map-focus .map-edge.map-lit .map-line { stroke-width: var(--map-line-width-hover); }
+.map-node.map-lit rect, .map-node.map-pinned rect { stroke: var(--map-node-border-hover); stroke-width: var(--line-width-strong); }
+.map-node.map-found rect { stroke: var(--focus-ring); stroke-width: var(--focus-width); }
+.map-node-open rect { stroke: var(--map-node-border-hover); stroke-width: var(--line-width-chart); }
+.map-node-inside rect { fill: var(--map-node-background); }
+.map-btn { cursor: pointer; }
+.map-btn:focus-visible { outline: none; }
+.map-btn rect { fill: var(--chip-background); stroke: var(--map-node-border); stroke-width: var(--line-width); }
+.map-btn .map-btn-hit { fill: transparent; stroke: none; }
+.map-btn path { fill: none; stroke: var(--link); stroke-width: var(--line-width-chart); }
+.map-btn:hover rect:not(.map-btn-hit) { stroke: var(--map-node-border-hover); }
+.map-btn:focus-visible rect:not(.map-btn-hit) { stroke: var(--focus-ring); stroke-width: var(--focus-width); }
+.map-btn[aria-pressed="true"] rect:not(.map-btn-hit) { fill: var(--link); stroke: var(--link); }
+.map-btn[aria-pressed="true"] path { stroke: var(--page-background); }
+
+/* D-29: everything on the map is a button. A line (with its count) and a tier's name; the legend's kinds as toggles. */
+.map-live .map-edge, .map-layer-svg .map-edge, .map-layer-svg .map-node, .map-tier-head { cursor: pointer; }
+.map-live .map-edge:focus-visible, .map-layer-svg .map-edge:focus-visible, .map-layer-svg .map-node:focus-visible, .map-tier-head:focus-visible, .map-sketch-item:focus-visible { outline: none; }
+.map-edge:focus-visible .map-hit { stroke: var(--focus-ring); stroke-width: calc(var(--map-line-width-hover) + 2 * var(--focus-width)); }
+.map-edge:focus-visible .map-line, .map-edge[aria-expanded="true"] .map-line { stroke-width: var(--map-line-width-hover); }
+.map-layer-svg .map-node:focus-visible rect { stroke: var(--focus-ring); stroke-width: var(--focus-width); }
+.map-live .map-tier-head .map-tier { fill: var(--link); }
+.map-tier-hit { fill: transparent; }
+.map-with-panel .map-stage .map-live { min-width: 0; }
+.map-tier-head:hover .map-tier, .map-tier-head:focus-visible .map-tier { text-decoration: underline; }
+.map-tier-head:focus-visible .map-tier { fill: var(--focus-ring); }
+.map-legend-live { align-items: center; gap: var(--space-2) var(--space-3); }
+.map-kind { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--type-small); color: var(--chart-label); background: none; border: var(--chip-border); border-radius: var(--radius-pill); height: var(--control-compact); padding: 0 var(--space-3); cursor: pointer; }
+.map-kind:hover { box-shadow: var(--state-layer-hover); }
+.map-kind[aria-pressed="true"] { color: var(--text); background: var(--segmented-background); }
+.map-kind:disabled { color: var(--text-quiet); cursor: default; box-shadow: none; border-style: dashed; }
+.map-kind:disabled .swatch { background: var(--map-node-border); }
+.map-tool.map-kind-all:disabled { color: var(--text-quiet); cursor: default; box-shadow: none; }
+
+/* D-31: the map takes the whole screen. Its tab leaves the reading width for the window's, less the gutter; its card
+ * runs from under the top bar to the window's foot, and the canvas (or a layer view) takes what the tools leave. */
+#viewer .main > [data-panel="map"] { max-width: none; }
+.map-fill { display: flex; flex-direction: column; height: max(var(--map-fill-min), calc(var(--map-screen-height) - var(--top-bar-height) - var(--gutter))); }
+.map-fill .map-stage { flex: 1; min-height: 0; align-items: stretch; }
+.map-fill .map-live { height: 100%; max-height: none; }
+.map-fill .map-panel, .map-fill .map-layer-scroll { max-height: none; }
+.map-fill .map-layer { overflow: auto; }
+
+/* The map and its side panel, side by side: the map stays on screen */
+.map-stage { display: flex; gap: var(--space-4); align-items: flex-start; }
+.map-stage > .map-scroll, .map-layer { flex: 1; min-width: 0; }
+.map-panel { flex: none; width: var(--cell-note-width); max-height: var(--layout-map-min); overflow-y: auto; padding: var(--space-4); background: var(--panel-background); border-radius: var(--panel-radius); box-shadow: var(--panel-shadow); font: var(--type-small); color: var(--text); overflow-wrap: anywhere; }
+.map-panel[hidden], .map-layer[hidden] { display: none; }
+.map-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.map-panel-head .eyebrow { margin: 0; }
+.map-panel-title { margin: var(--space-2) 0 var(--space-1); font: var(--type-heading); letter-spacing: var(--track-heading); }
+.map-panel-sum, .map-panel-note { margin: 0 0 var(--space-2); color: var(--text-quiet); }
+.map-panel-h { margin: var(--space-4) 0 var(--space-2); font: var(--type-small-strong); }
+.map-flags { list-style: none; margin: var(--space-2) 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1-5); }
+.map-sketch { display: block; width: 100%; height: auto; margin: var(--space-3) 0; }
+.map-sketch text { font: var(--type-chart-tick); fill: var(--chart-label-strong); }
+.map-sketch .map-sketch-more { fill: var(--chart-label); }
+.map-sketch circle { fill: var(--chart-label); }
+.map-sketch-line { fill: none; stroke-width: var(--line-width-chart); }
+.map-sketch-line.map-edge-imports { stroke: var(--map-edge-imports); }
+.map-sketch-line.map-edge-data { stroke: var(--map-edge-data); }
+.map-sketch-line.map-edge-invokes { stroke: var(--map-edge-invokes); }
+.map-sketch-item[role="button"] { cursor: pointer; }
+.map-sketch-item[role="button"] text { fill: var(--link); }
+.map-sketch-item:hover text, .map-sketch-item:focus-visible text { text-decoration: underline; }
+.map-sketch-item[aria-current] text { font: var(--type-chart-marker); }
+.map-group { margin-bottom: var(--space-3); }
+.map-rows { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
+.map-row { display: block; width: 100%; text-align: left; font: var(--type-small); color: var(--text); background: none; border: 0; border-radius: var(--radius-inner); padding: var(--space-1) var(--space-2); cursor: pointer; overflow-wrap: anywhere; }
+.map-row:hover { box-shadow: var(--state-layer-hover); }
+.map-row[aria-current], .map-group-file[aria-current] { background: var(--segmented-background); }
+.map-row-kind { font: var(--type-label-small); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-quiet); }
+.map-row-meta { color: var(--text-quiet); }
+
+/* A tier from inside (its layer view): the map's tools give way to Back; folders by import, or the database's parts */
+.map-in-layer .map-tools, .map-in-layer .map-legend, .map-in-layer .map-iso, .map-in-layer > .map-hint, .map-in-layer .map-scroll { display: none; }
+.map-layer-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-2); }
+.map-layer-title { margin: 0; font: var(--type-heading); letter-spacing: var(--track-heading); }
+.map-layer-open { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); font: var(--type-small); }
+.map-layer-scroll { overflow: auto; max-height: var(--layout-map-min); }
+.map-layer-svg { width: auto; min-width: 0; max-width: none; max-height: none; }
+.map-chips, .map-db-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.map-db-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--column-min), 1fr)); }
+.map-db-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); width: 100%; height: 100%; text-align: left; font: var(--type-small); color: var(--text); background: var(--panel-background); border: var(--chip-border); border-radius: var(--panel-radius); padding: var(--space-3); cursor: pointer; overflow-wrap: anywhere; }
+.map-db-item:hover { box-shadow: var(--state-layer-hover); }
+.map-db-sub, .map-db-flags { flex-basis: 100%; color: var(--text-quiet); }
+.map-db-flags { color: var(--flag-warn-label); }
+.map-db-part { margin-bottom: var(--space-4); }
+
+/* Full screen: the map card takes the whole window (the Fullscreen API's, or the frame's), the map fills what is left */
+.map-full-open { overflow: hidden; }
+.map-card.map-full { position: fixed; inset: 0; z-index: var(--z-top-bar); height: auto; border-radius: 0; background: var(--page-background); }
+.map-full .map-scroll { flex: 1; min-height: 0; overflow: hidden; border-radius: var(--panel-radius); background: var(--panel-background); box-shadow: var(--panel-shadow); }
+.map-full .map-svg { height: 100%; min-width: 0; }
+
+@media (max-width: 1100px) {
+  .viewer-bar .top-title { margin-right: 0; }
+}
+
+@media (max-width: 760px) {
+  .tabs { margin-left: 0; width: 100%; }
+  .search { width: 100%; }
+  .search-input { width: 100%; }
+  .map-stage { flex-direction: column; align-items: stretch; }
+  .map-panel { width: auto; max-height: none; }
+  /* The card grows with the panel under the map; the canvas keeps the screen less the viewer's bar, which wraps here */
+  .map-fill { height: auto; }
+  .map-fill .map-stage > .map-scroll, .map-fill .map-layer { flex: none; height: max(var(--map-fill-min), calc(var(--map-screen-height) - 3 * var(--top-bar-height))); }
+  .map-full .map-stage > .map-scroll, .map-full .map-layer { flex: 1; height: auto; }
+}
+
+@media print {
+  .tabs, .search, .viewer-tools, .map-tools, .map-hint, .map-iso, .map-btn, .map-panel, .map-kind-all, .copy-prompt, .back { display: none; }
+  .panel[hidden] { display: block; }
+}

@@ -1,0 +1,177 @@
+{
+  "compatibility": {
+    "level": "amber",
+    "reasons": [
+      "Different scan options."
+    ]
+  },
+  "a": {
+    "repoId": "0d9ef4a5fb819601ec7f7472b871673b71974609",
+    "repoName": "size-limit",
+    "mode": "commit",
+    "commitSha": "0d9ef4a5fb819601ec7f7472b871673b71974609",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z",
+    "analyser": {
+      "version": "0.1.0",
+      "rulesetVersion": "4"
+    }
+  },
+  "b": {
+    "repoId": "0d9ef4a5fb819601ec7f7472b871673b71974609",
+    "repoName": "size-limit",
+    "mode": "commit",
+    "commitSha": "0d9ef4a5fb819601ec7f7472b871673b71974609",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "3bc3bd29ecf3fe9f",
+    "scannedAt": "2026-01-02T03:04:05.000Z",
+    "analyser": {
+      "version": "0.1.0",
+      "rulesetVersion": "4"
+    }
+  },
+  "files": {
+    "added": [],
+    "removed": [],
+    "modified": [],
+    "renamed": [],
+    "converted": []
+  },
+  "metrics": {
+    "a": {
+      "files": 6,
+      "lines": 24,
+      "byCategory": {
+        "source": {
+          "files": 4,
+          "lines": 15
+        },
+        "test": {
+          "files": 0,
+          "lines": 0
+        },
+        "generated": {
+          "files": 0,
+          "lines": 0
+        },
+        "config": {
+          "files": 2,
+          "lines": 9
+        },
+        "asset": {
+          "files": 0,
+          "lines": 0
+        },
+        "vendored": {
+          "files": 0,
+          "lines": 0
+        },
+        "tooling": {
+          "files": 0,
+          "lines": 0
+        },
+        "other": {
+          "files": 0,
+          "lines": 0
+        }
+      },
+      "conversion": {
+        "tsFiles": 3,
+        "jsFiles": 0,
+        "tsLines": 15,
+        "jsLines": 0,
+        "tsShareOfFiles": 100,
+        "tsShareOfLines": 100,
+        "uncountedFiles": 1,
+        "jsRemaining": []
+      }
+    },
+    "b": {
+      "files": 6,
+      "lines": 24,
+      "byCategory": {
+        "source": {
+          "files": 4,
+          "lines": 15
+        },
+        "test": {
+          "files": 0,
+          "lines": 0
+        },
+        "generated": {
+          "files": 0,
+          "lines": 0
+        },
+        "config": {
+          "files": 2,
+          "lines": 9
+        },
+        "asset": {
+          "files": 0,
+          "lines": 0
+        },
+        "vendored": {
+          "files": 0,
+          "lines": 0
+        },
+        "tooling": {
+          "files": 0,
+          "lines": 0
+        },
+        "other": {
+          "files": 0,
+          "lines": 0
+        }
+      },
+      "conversion": {
+        "tsFiles": 3,
+        "jsFiles": 0,
+        "tsLines": 15,
+        "jsLines": 0,
+        "tsShareOfFiles": 100,
+        "tsShareOfLines": 100,
+        "uncountedFiles": 1,
+        "jsRemaining": []
+      }
+    }
+  },
+  "facts": {
+    "added": [],
+    "removed": [],
+    "changed": []
+  },
+  "findings": {
+    "new": [
+      {
+        "id": "LARGE-FILE:src/long.ts",
+        "ruleId": "LARGE-FILE",
+        "status": "warn",
+        "confidence": "high",
+        "title": "src/long.ts has 12 lines (over 10)",
+        "refs": [
+          {
+            "type": "file",
+            "path": "src/long.ts"
+          }
+        ],
+        "relationshipIds": [],
+        "evidence": [
+          {
+            "file": "src/long.ts"
+          }
+        ],
+        "unknowns": []
+      }
+    ],
+    "resolved": [],
+    "noLongerDetected": [],
+    "changed": []
+  }
+}

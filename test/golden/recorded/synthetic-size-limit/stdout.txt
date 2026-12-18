@@ -1,0 +1,33 @@
+$ undergit scan . --commit HEAD --out <out>/default
+undergit scan · size-limit · commit 0d9ef4a
+Files: 6 (source 4, config 2)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 7 · imports: 1 · findings: 1
+  UNKNOWN SB-RLS-BROWSER: public.orders is used from browser code and UnderGit can't tell whether its RLS is on
+Not analysed (too-large): 3
+Snapshot: <out>/default/snapshot.json
+Report:   <out>/default/report.html
+
+$ undergit scan . --commit HEAD --large-file-lines 10 --out <out>/large-file-lines-10
+undergit scan · size-limit · commit 0d9ef4a
+Files: 6 (source 4, config 2)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 7 · imports: 1 · findings: 2
+  WARN LARGE-FILE: src/long.ts has 12 lines (over 10)
+  UNKNOWN SB-RLS-BROWSER: public.orders is used from browser code and UnderGit can't tell whether its RLS is on
+Not analysed (too-large): 3
+Snapshot: <out>/large-file-lines-10/snapshot.json
+Report:   <out>/large-file-lines-10/report.html
+
+$ undergit compare <out>/default/snapshot.json <out>/large-file-lines-10/snapshot.json --out <out>/compare
+undergit compare · size-limit
+  A: commit 0d9ef4a
+  B: commit 0d9ef4a
+Compatibility: AMBER — Different scan options.
+Files: +0 added, −0 removed, 0 modified, 0 renamed, 0 converted JS→TS
+TypeScript share of lines: 100% → 100%; JS files remaining: 0 → 0
+Findings: 1 new, 0 resolved, 0 no longer detected, 0 changed
+Comparison: <out>/compare/compare.json
+Page:       <out>/compare/compare.html

@@ -1,0 +1,106 @@
+/* Layer 2 of 3: meaning tokens (Agorium ARCHITECTURE §19.2): what a value is for. Defined from primitives.css or, for
+ * sizes and timings, as values of the Courtyard theme (Agorium themes/courtyard.ts on main at f2d8923). The report's
+ * stylesheet (src/report/report.css) and component tokens (component.css) read these; nothing here reads a component
+ * token. Pruned to what the report uses (phase 4); test/ui-tokens.test.ts keeps it that way.
+ *
+ * Marks: none = Agorium's, same name and value; [desk] = Costing-model's own; [gv] = this tool's own.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Colour roles: the Brand Board roles the report uses, by their use, the value for the mode in force */
+  --page: var(--bb-page); --group: var(--bb-group); --quiet: var(--bb-quiet);
+  --text: var(--bb-text); --text-quiet: var(--bb-text-quiet); --hairline: var(--bb-hairline);
+  --outline: var(--bb-outline); --warn: var(--bb-warn); --warn-quiet: var(--bb-warn-quiet);
+  --danger: var(--bb-danger); --danger-quiet: var(--bb-danger-quiet); --success: var(--bb-success);
+  --success-quiet: var(--bb-success-quiet); --info: var(--bb-info); --info-quiet: var(--bb-info-quiet);
+  --state-hover: var(--bb-state-hover); --text-selection: var(--bb-text-selection);
+  --data-track: var(--bb-data-track); --shadow-strong: var(--bb-shadow-strong);
+  --brand-ground: var(--bb-brand-ground); --brand-you: var(--bb-brand-you);
+
+  /* The accent: a link, the eyebrow, the focus ring. Steel, a blue (Costing-model D-26) */
+  --accent-text: var(--swatch-steel); --focus-ring: var(--swatch-steel);
+
+  /* [desk] Chart series: categorical identity, in this order only (D-30) */
+  --data-series-1: var(--viz-1); --data-series-2: var(--viz-2); --data-series-3: var(--viz-3);
+
+  /* Lines */
+  --line-width: var(--size-1);                       /* [desk] a hairline */
+  --line-width-strong: var(--size-3);                /* [desk] a hovered arrow */
+  --line-width-chart: var(--size-2);                 /* [gv] a line in a chart or the map (dataviz: 2 px lines) */
+  --border-hairline: var(--line-width) solid var(--hairline);
+  --border-strong: var(--line-width) solid var(--outline);
+
+  /* State layers: hover tints whatever is under it */
+  --state-layer-hover: inset 0 0 0 var(--size-999) var(--state-hover);
+
+  /* Type (Courtyard §5): family, then weight size/line-height per role */
+  --font-display: var(--family-geist);
+  --font-text: var(--family-figtree);
+  --font-mono: var(--family-jetbrains-mono);
+  --type-display: var(--weight-600) var(--size-44)/var(--leading-1-05) var(--font-display); --track-display: var(--em-minus-0-04); /* [gv] the report's title: the presentation scale */
+  --type-title: var(--weight-600) var(--size-26)/var(--leading-1-12) var(--font-display);    --track-title: var(--em-minus-0-03);
+  --type-heading: var(--weight-600) var(--size-20)/var(--leading-1-2) var(--font-display);   --track-heading: var(--em-minus-0-02);
+  --type-lead: var(--weight-400) var(--size-18)/var(--leading-1-5) var(--font-text);          /* [gv] the plain-language summary under the title */
+  --type-body: var(--weight-400) var(--size-16)/var(--leading-1-5) var(--font-text);
+  --type-small: var(--weight-400) var(--size-13-5)/var(--leading-1-5) var(--font-text);
+  --type-small-strong: var(--weight-600) var(--size-13-5)/var(--leading-1-3) var(--font-text);
+  --track-label: var(--em-0-04);                             /* a label in capitals */
+  --type-caption: var(--weight-400) var(--size-12)/var(--leading-1-4) var(--font-text);
+  --type-code: var(--weight-500) var(--size-12)/var(--leading-1-3) var(--font-mono);
+  --type-cell: var(--weight-400) var(--size-13-5)/var(--leading-1-3) var(--font-text);       /* [desk] a table cell */
+  --type-label-small: var(--weight-600) var(--size-11)/var(--leading-1-25) var(--font-text); /* [desk] a table heading, a badge */
+  --type-figure: var(--weight-600) var(--size-30)/var(--leading-1-1) var(--font-display);    --track-figure: var(--em-minus-0-03); /* [desk] a headline number on a tile */
+  --type-chart-tick: var(--weight-400) var(--size-11) var(--font-text);       /* [desk] */
+  --type-chart-marker: var(--weight-600) var(--size-11-5) var(--font-text);   /* [desk] */
+  --type-reading: var(--weight-400) var(--size-14)/var(--leading-1-6) var(--font-text);      /* [desk] help text, a finding's explanation */
+
+  /* Space: a 4-point step; [desk] the half steps */
+  --space-0-5: var(--size-2); --space-1: var(--size-4); --space-1-5: var(--size-6); --space-2: var(--size-8); --space-2-5: var(--size-10); --space-3: var(--size-12);
+  --space-4: var(--size-16); --space-6: var(--size-24); --space-8: var(--size-32); --space-12: var(--size-48);
+  --gutter: var(--size-16);
+  --top-bar-height: var(--size-56);
+
+  /* [gv] Layout: the sizes of the report's own parts */
+  --layout-page-max: var(--size-1180);               /* the page's width at most */
+  --layout-reading: var(--size-720);                 /* a paragraph's width at most */
+  --layout-column-min: var(--size-260);              /* a column of a section before the columns wrap */
+  --layout-tile-min: var(--size-180);                /* a headline tile before the tiles wrap */
+  --layout-share-bar: var(--size-8);                 /* the thin TypeScript-share bar (dataviz: a thin segmented bar) */
+  --layout-finding-badge: var(--size-92);            /* the status column of a finding */
+  --layout-cell-note: var(--size-360);               /* the note under an RLS label */
+  --layout-map-min: var(--size-960);                 /* below this the map scrolls sideways inside its card */
+  --layout-map-column: var(--size-164);    /* a tier's column of boxes */
+  --layout-map-gap-x: var(--size-96);      /* the gap between two tiers, where arrows run */
+  --layout-map-node: var(--size-46);       /* a box's height */
+  --layout-map-gap-y: var(--size-22);      /* the gap between two boxes, a corridor for arrows that skip a tier */
+  --layout-map-head: var(--size-58);       /* the tier names above the boxes */
+  --layout-map-line: var(--size-18);       /* one line of the map's text: a tier name, a box's label, a count */
+  --layout-screen: var(--size-100dvh);     /* the window's height (D-31): the map fills it under the top bar */
+  --layout-map-fill-min: var(--size-480);  /* the map at least, however short the window (D-31) */
+
+  /* Shape */
+  --radius-control: var(--size-12); --radius-control-small: var(--size-10); --radius-card: var(--size-20); --radius-pill: var(--size-999);
+  --radius-inner: var(--size-8);                     /* [desk] a control inside a control: a segment, a step's number */
+
+  /* Controls */
+  --control-compact: var(--size-28);                 /* [desk] a chip or segment */
+  --control-badge: var(--size-22);                   /* [gv] a status badge */
+  --control-mark: var(--size-32);                    /* the top bar's mark, Hollow's small weight: one grid unit a pixel */
+  --target-min: var(--size-24);                      /* [desk] the smallest pointer target, WCAG 2.2 SC 2.5.8 (AA): an arrow's hover band */
+  --segment-inset: var(--size-3);                    /* [desk] */
+  --cell-pad-x: var(--size-8);                       /* [desk] */
+
+  /* Elevation */
+  --elev-flat: 0 0 0 var(--size-1) var(--hairline);
+  --elev-thumb: 0 var(--size-1) var(--size-2) var(--shadow-strong), 0 0 0 var(--size-1) var(--hairline); /* [desk] the selected segment */
+
+  /* Focus */
+  --focus-width: var(--size-2); --focus-offset: var(--size-2);
+
+  /* Layers: the stacking scale. Parts take a step through the layer registry in component.css (--z-*) */
+  --layer-bar: 9;      /* [desk] the top bar */
+}
+
+:root[data-scheme="dark"] { color-scheme: dark; }

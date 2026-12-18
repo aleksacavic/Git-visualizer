@@ -1,0 +1,44 @@
+$ undergit scan . --commit 7ebabd06cb69eadc517e2607ab766dbff6151752 --out <out>/v1
+undergit scan · 07-two-versions · commit 7ebabd0
+Files: 11 (source 10, config 1)
+TypeScript: 93.3% of application source lines, 90% of files
+JavaScript application files remaining: 1
+Facts: 4 · imports: 4 · findings: 2
+  WARN CYCLE: Circular imports between 2 files
+  WARN CYCLE: Circular imports between 2 files
+Snapshot: <out>/v1/snapshot.json
+Report:   <out>/v1/report.html
+
+$ undergit scan . --commit 188fbdedaba793f27a33260e95d3bf9f25832c67 --out <out>/v2
+undergit scan · 07-two-versions · commit 188fbde
+Files: 11 (source 10, config 1)
+TypeScript: 100% of application source lines, 100% of files
+JavaScript application files remaining: 0
+Facts: 9 · imports: 3 · findings: 1
+  WARN SB-RLS-BROWSER: public.orders is used from browser code and the migrations don't enable RLS on it
+Snapshot: <out>/v2/snapshot.json
+Report:   <out>/v2/report.html
+
+$ undergit compare 7ebabd06cb69eadc517e2607ab766dbff6151752 188fbdedaba793f27a33260e95d3bf9f25832c67 --repo . --out <out>/compare-commits
+undergit compare · 07-two-versions
+  A: commit 7ebabd0
+  B: commit 188fbde
+Compatibility: GREEN
+Files: +3 added, −3 removed, 3 modified, 1 renamed, 1 converted JS→TS
+TypeScript share of lines: 93.3% → 100%; JS files remaining: 1 → 0
+Facts: +5, −0, 2 changed
+Findings: 1 new, 1 resolved, 1 no longer detected, 0 changed
+Comparison: <out>/compare-commits/compare.json
+Page:       <out>/compare-commits/compare.html
+
+$ undergit compare <out>/v1/snapshot.json <out>/v2/snapshot.json --out <out>/compare-snapshots
+undergit compare · 07-two-versions
+  A: commit 7ebabd0
+  B: commit 188fbde
+Compatibility: GREEN
+Files: +3 added, −3 removed, 3 modified, 1 renamed, 1 converted JS→TS
+TypeScript share of lines: 93.3% → 100%; JS files remaining: 1 → 0
+Facts: +5, −0, 2 changed
+Findings: 1 new, 1 resolved, 1 no longer detected, 0 changed
+Comparison: <out>/compare-snapshots/compare.json
+Page:       <out>/compare-snapshots/compare.html

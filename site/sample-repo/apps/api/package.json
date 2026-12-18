@@ -1,0 +1,13 @@
+{
+  "name": "@acme/api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@acme/billing": "workspace:*",
+    "@supabase/supabase-js": "2.50.0",
+    "hono": "4.9.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.2"
+  }
+}

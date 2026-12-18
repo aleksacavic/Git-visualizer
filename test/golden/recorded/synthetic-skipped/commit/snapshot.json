@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "5d29947947b4a8af85f7d7417581249bd317fe8e",
+    "repoName": "skipped",
+    "mode": "commit",
+    "commitSha": "d3c203949cca35bcc71872fa6c9dc7ac9f4a4ffe",
+    "baseCommitSha": null,
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": "db/shared/2.sql",
+      "category": "source",
+      "language": "sql",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 47,
+      "contentHash": "b59c5644ba98d710e4d28949927fd41aee580069"
+    },
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 9,
+      "bytes": 131,
+      "contentHash": "e906db9ce753463df5bad3558c3f95f980f2ce01"
+    },
+    {
+      "path": "src/a.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 11,
+      "contentHash": "cb0ff5c3b541f646105198ee23ac0fc3d805023e"
+    },
+    {
+      "path": "src/b.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 11,
+      "contentHash": "cb0ff5c3b541f646105198ee23ac0fc3d805023e"
+    },
+    {
+      "path": "src/c.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 11,
+      "contentHash": "cb0ff5c3b541f646105198ee23ac0fc3d805023e"
+    },
+    {
+      "path": "src/d.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "browser",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 177,
+      "contentHash": "4b1aa5762aaba352fc9c0bbd2c1e340a4f0cc7f1"
+    },
+    {
+      "path": "supabase/migrations/1.sql",
+      "category": "source",
+      "language": "sql",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 116,
+      "contentHash": "98d5e23f66e3679cae20b91ed82df6a4482dc9a7"
+    }
+  ],
+  "facts": [
+    {
+      "id": "dependency:.:@supabase/supabase-js",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0",
+        "dev": false
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "dependency:.:vite",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0",
+        "dev": true
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "framework:.:@supabase/supabase-js",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "@supabase/supabase-js",
+        "version": "2.50.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "framework:.:vite",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "supabase.client:src/d.ts:module:createClient#1",
+      "kind": "supabase.client",
+      "data": {
+        "file": "src/d.ts",
+        "keyKind": "anon",
+        "keyEvidence": "env-name"
+      },
+      "evidence": [
+        {
+          "file": "src/d.ts",
+          "line": 2
+        }
+      ]
+    },
+    {
+      "id": "supabase.table-access:public.orders:src/d.ts:go:select#1",
+      "kind": "supabase.table-access",
+      "data": {
+        "table": "public.orders",
+        "operation": "select",
+        "context": "browser"
+      },
+      "evidence": [
+        {
+          "file": "src/d.ts",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "id": "supabase.table:public.orders",
+      "kind": "supabase.table",
+      "data": {
+        "schema": "public",
+        "name": "orders",
+        "rls": {
+          "enabled": "unknown",
+          "policyCount": null,
+          "source": "migrations"
+        }
+      },
+      "evidence": [
+        {
+          "file": "supabase/migrations/1.sql",
+          "line": 1
+        },
+        {
+          "file": "supabase/migrations/1.sql",
+          "line": 1
+        },
+        {
+          "file": "supabase/migrations/1.sql",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "accesses-table:src/d.ts:public.orders",
+      "kind": "accesses-table",
+      "from": {
+        "type": "file",
+        "path": "src/d.ts"
+      },
+      "to": {
+        "type": "fact",
+        "id": "supabase.table:public.orders"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/d.ts",
+          "line": 3
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "SB-RLS-BROWSER:public.orders",
+      "ruleId": "SB-RLS-BROWSER",
+      "status": "unknown",
+      "confidence": "low",
+      "title": "public.orders is used from browser code and UnderGit can't tell whether its RLS is on",
+      "refs": [
+        {
+          "type": "fact",
+          "id": "supabase.table:public.orders"
+        },
+        {
+          "type": "fact",
+          "id": "supabase.table-access:public.orders:src/d.ts:go:select#1"
+        },
+        {
+          "type": "file",
+          "path": "src/d.ts"
+        }
+      ],
+      "relationshipIds": [
+        "accesses-table:src/d.ts:public.orders"
+      ],
+      "evidence": [
+        {
+          "file": "src/d.ts",
+          "line": 3
+        },
+        {
+          "file": "supabase/migrations/1.sql",
+          "line": 1
+        },
+        {
+          "file": "supabase/migrations/1.sql",
+          "line": 1
+        },
+        {
+          "file": "supabase/migrations/1.sql",
+          "line": 1
+        }
+      ],
+      "unknowns": [
+        "The migration supabase/migrations/2.sql could not be read, so it may change this table's RLS."
+      ]
+    }
+  ],
+  "limitations": [
+    {
+      "kind": "excluded",
+      "count": 3,
+      "examples": [
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/ddddddddddddddddddddddddddddddddddddddddddddddddd…",
+        "src\\windows.ts",
+        "vendor/sub"
+      ]
+    },
+    {
+      "kind": "symlink-skipped",
+      "count": 2,
+      "examples": [
+        "link-to-a.ts",
+        "supabase/migrations/2.sql"
+      ]
+    }
+  ]
+}

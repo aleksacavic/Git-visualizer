@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2023"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": false,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "test", "functions", "worker", "vitest.config.ts"],
+  "exclude": ["test/fixtures", "node_modules", "dist", "src/web/viewer/main.ts", "src/web/viewer/view.ts", "src/web/viewer/map.ts", "src/web/viewer/map-draw.ts", "src/web/viewer/map-choose.ts", "src/web/viewer/map-layer-draw.ts", "src/web/viewer/map-panel.ts", "src/web/viewer/map-touch.ts", "src/web/app/viewer-frame.ts", "src/web/app/main.ts", "src/web/admin", "src/web/app/ui", "test/helpers/viewer-host-page.ts", "site"]
+}

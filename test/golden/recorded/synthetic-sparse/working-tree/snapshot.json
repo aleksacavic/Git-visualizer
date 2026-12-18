@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "1edf7e316139a83b17cb9c49781838d7d17f2461",
+    "repoName": "sparse",
+    "mode": "working-tree",
+    "commitSha": null,
+    "baseCommitSha": "1edf7e316139a83b17cb9c49781838d7d17f2461",
+    "dirty": false,
+    "includesUntracked": false,
+    "scope": ".",
+    "configHash": "07e3d68a5be6cce5",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": ".gitattributes",
+      "category": "config",
+      "language": "other",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 19,
+      "contentHash": "80febab0d9aa6ea54a5b7d4a757d9e880e640291"
+    },
+    {
+      "path": "apps/a/x.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 68,
+      "contentHash": "5952379866329b305a121180371bf1cca3496cf0"
+    },
+    {
+      "path": "apps/b/big.txt",
+      "category": "other",
+      "language": "other",
+      "context": null,
+      "status": "too-large",
+      "lines": 0,
+      "bytes": 1100000,
+      "contentHash": "0c4bb9e6c31c6bf0c54c46e89e6101eb958ff064"
+    },
+    {
+      "path": "apps/b/y.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 20,
+      "contentHash": "73ea5dd551a7832d2244c856921c748c3044ec37"
+    },
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 53,
+      "contentHash": "8e618ca0d057f435cfdef714b1c6d5039f7b7b58"
+    }
+  ],
+  "facts": [
+    {
+      "id": "dependency:.:vite",
+      "kind": "dependency",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0",
+        "dev": true
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "framework:.:vite",
+      "kind": "framework",
+      "data": {
+        "workspace": ".",
+        "name": "vite",
+        "version": "7.0.0"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "imports:apps/a/x.ts:apps/b/y.ts",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "apps/a/x.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "apps/b/y.ts"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "apps/a/x.ts",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    {
+      "kind": "too-large",
+      "count": 1,
+      "examples": [
+        "apps/b/big.txt"
+      ]
+    }
+  ]
+}

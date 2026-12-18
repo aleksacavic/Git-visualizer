@@ -1,0 +1,149 @@
+/* The app page's own parts (docs/architecture.md §6), on top of the report's stylesheet (src/report/report.css), whose
+ * top bar, theme switch, sections, cards, banners and folded detail it reuses, and of the website's shared parts
+ * (src/web/controls.css: line fields, the calm select, quiet text actions, the soft focus ring): the wide page, the
+ * scan form in two columns, the time-limit switch, the primary button, the lists, the progress line, bar and feed, the 50-scan question, the "access
+ * removed" notice, and the report screen with the viewer's frame filling the window below the bar. Tokens only, as in
+ * report.css (design-system/README.md): no raw colour, size, timing or font, and no primitive. test/ui-tokens.test.ts
+ * checks it. Layout changes at the report's two widths only, 760 and 1100. */
+
+.app-who { margin-left: auto; font: var(--type-small); color: var(--text-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.app-main .section:first-child { margin-top: var(--space-8); }
+
+/* The app's page uses a large screen: the bar, the column and the footer reach --page-wide-max */
+.app-page .top-bar-inner, .app-page .main, .app-page .footer, .app-page .app-question-inner, .app-page .app-stopped { max-width: var(--page-wide-max); }
+.app-page .app-form { max-width: none; padding: var(--space-8); }
+
+/* Forms */
+.app-form { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--reading-width); }
+.app-grow { flex: 1; min-width: 0; }
+.app-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.app-pick-row { max-width: var(--reading-width); }
+
+/* The scan form: the fields on the left, what the token is and how to make one on the right */
+.app-connect { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-8) var(--space-12); align-items: start; }
+.app-connect-main { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+.app-connect-main .app-row { align-items: center; justify-content: space-between; margin-top: calc(var(--space-2) * -1); }
+.app-connect-aside { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding-left: var(--space-8); border-left: var(--border-hairline); }
+.app-connect-aside .note { margin: 0; }
+.app-connect-aside .more { margin-top: 0; }
+.app-check { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--type-small); cursor: pointer; min-height: var(--target-min); }
+.app-check input, .app-tick input { accent-color: var(--accent-text); margin: 0; }
+.app-steps { margin: 0 0 var(--space-3); padding-left: var(--space-6); display: flex; flex-direction: column; gap: var(--space-2); font: var(--type-reading); }
+.app-message { margin: 0; font: var(--type-reading); color: var(--text); }
+.app-message:empty { display: none; }
+.app-progress { margin: 0; font: var(--type-reading); font-variant-numeric: tabular-nums; }
+
+/* The time limit (D-28): a radio group drawn as the segmented control (the report's theme switch), the radios hidden under their
+ * labels, so the arrow keys and a screen reader work as for any radio group; a keyboard focus shows the soft ring. */
+.app-segmented { display: inline-flex; align-self: flex-start; padding: var(--segment-inset); gap: var(--segment-inset); background: var(--segmented-background); border-radius: var(--segmented-radius); }
+.app-segment { position: relative; display: inline-flex; align-items: center; min-height: var(--segmented-option-height); padding: 0 var(--space-3); font: var(--type-small); color: var(--segmented-label); border-radius: var(--segmented-option-radius); cursor: pointer; white-space: nowrap; }
+.app-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.app-segment:hover { box-shadow: var(--state-layer-hover); }
+.app-segment:has(input:checked) { background: var(--segmented-thumb); color: var(--segmented-label-selected); box-shadow: var(--segmented-thumb-shadow); }
+.app-segment:has(input:focus-visible) { outline: var(--focus-width) solid var(--control-focus-soft); }
+
+/* The scan's progress (D-28): a bar like the report's TypeScript share, the counts and the countdown below it. With
+ * under a minute left the countdown says so and takes the warning tone, as the report's warning badge. */
+.app-bar { display: block; width: 100%; height: var(--scan-bar-height); margin: 0; border: 0; border-radius: var(--scan-bar-radius); background: var(--scan-bar-track); color: var(--scan-bar-fill); overflow: hidden; appearance: none; }
+.app-bar::-webkit-progress-bar { background: var(--scan-bar-track); border-radius: var(--scan-bar-radius); }
+.app-bar::-webkit-progress-value { background: var(--scan-bar-fill); border-radius: var(--scan-bar-radius); }
+.app-bar::-moz-progress-bar { background: var(--scan-bar-fill); border-radius: var(--scan-bar-radius); }
+.app-scan-facts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.app-scan-facts .app-item-sub { margin: 0; }
+.app-scan-facts .app-item-sub:empty { display: none; }
+.app-countdown { margin: 0 0 0 auto; padding: 0 var(--space-2); font: var(--type-small-strong); font-variant-numeric: tabular-nums; color: var(--text-quiet); border-radius: var(--radius-pill); }
+.app-countdown[data-near] { background: var(--countdown-near-background); color: var(--countdown-near-label); }
+
+/* The scan's live feed (D-24, D-28): one row per top folder, closed until opened; an open one lists its latest files in
+ * the code type, scrolling past --feed-max-height (a website token, design-system/web.css, so the report's stylesheet,
+ * and its goldens, don't change) so the rows below it stay in view. */
+.app-feed { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; border-top: var(--border-hairline); }
+.app-feed:empty { display: none; }
+.app-feed-group { border-bottom: var(--border-hairline); }
+.app-feed-toggle { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--target-min); margin: 0; padding: var(--space-1) var(--space-2); font: var(--type-small); color: var(--text); text-align: left; background: none; border: 0; border-radius: var(--radius-inner); cursor: pointer; }
+.app-feed-toggle:hover { box-shadow: var(--state-layer-hover); }
+.app-feed-toggle:focus-visible { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: 0; }
+.app-feed-caret { flex: none; border-top: var(--space-1) solid transparent; border-bottom: var(--space-1) solid transparent; border-left: var(--space-1) solid var(--text-quiet); }
+.app-feed-toggle[aria-expanded="true"] .app-feed-caret { transform: rotate(90deg); }
+.app-feed-name { flex: 1; min-width: 0; font: var(--type-small-strong); overflow-wrap: anywhere; }
+.app-feed-count { flex: none; font-variant-numeric: tabular-nums; color: var(--text-quiet); }
+.app-feed-toggle .badge, .app-feed-toggle .app-feed-state { flex: none; }
+.app-feed-group[data-state="left out"] .app-feed-name { color: var(--text-quiet); }
+.app-feed-files { margin: 0; padding: 0 var(--space-2) var(--space-2) var(--space-6); list-style: none; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-0-5) var(--space-2); align-content: start; max-height: var(--feed-max-height); overflow-y: auto; font: var(--type-code); }
+.app-feed-files[hidden] { display: none; }
+.app-feed-line { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-width: 0; }
+.app-feed-more { grid-column: 1 / -1; }
+.app-feed-state { flex: none; color: var(--text-quiet); }
+.app-feed-path { overflow-wrap: anywhere; min-width: 0; }
+.app-feed-line[data-state="skipped"] .app-feed-path { color: var(--text-quiet); }
+.app-feed-more { color: var(--text-quiet); font: var(--type-small); }
+
+/* Buttons */
+.app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
+.app-button { display: inline-flex; align-items: center; justify-content: center; font: var(--type-small-strong); color: var(--link); background: var(--chip-background); border: var(--chip-border); border-radius: var(--radius-pill); min-height: var(--control-compact); padding: 0 var(--space-3); cursor: pointer; white-space: nowrap; }
+.app-button[hidden] { display: none; }
+.app-button:hover { box-shadow: var(--state-layer-hover); }
+.app-button:disabled { color: var(--text-quiet); cursor: default; box-shadow: none; }
+.app-button-primary { color: var(--page-background); background: var(--accent-text); border-color: var(--accent-text); }
+.app-button-primary:disabled { color: var(--text-quiet); background: var(--chip-background); border: var(--chip-border); }
+.app-actions > .quiet-action:first-child { margin-left: calc(var(--space-2) * -1); }
+.app-actions .app-button-primary { min-height: var(--field-height); padding: 0 var(--space-6); }
+.app-file input { position: absolute; width: 0; height: 0; opacity: 0; }
+.app-file:focus-within { outline: var(--focus-width) solid var(--control-focus-soft); outline-offset: 0; }
+
+/* Lists: commits, saved scans, the question, the folders. Calm rows between hairlines; a ticked one on the quiet ground */
+.app-list { margin: 0 0 var(--space-4); padding: 0; list-style: none; display: flex; flex-direction: column; border-top: var(--border-hairline); }
+.app-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-2); border-bottom: var(--border-hairline); }
+.app-item:hover { box-shadow: var(--state-layer-hover); }
+.app-item:has(.app-tick input:checked) { background: var(--quiet); }
+.app-tick { display: inline-flex; align-items: center; min-height: var(--target-min); cursor: pointer; }
+.app-item-main { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; flex: 1; }
+.app-item-title { font: var(--type-small-strong); overflow-wrap: anywhere; }
+.app-item-sub { font: var(--type-caption); color: var(--text-quiet); overflow-wrap: anywhere; }
+.app-item-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); flex: none; }
+.app-empty { font: var(--type-reading); color: var(--text-quiet); padding: var(--space-2-5) var(--space-2); }
+/* The folder screen (D-24): every folder starts ticked, so a ticked row keeps the plain ground and an unticked one
+   is quiet instead; a tick sits beside its own folder's name, above its open sub-folders, which follow without
+   their own hover or outer lines. */
+.app-folders .app-item { align-items: flex-start; }
+.app-folders .app-item:has(.app-tick input:checked) { background: none; }
+.app-folders .app-item:has(> .app-tick input:not(:checked)) { background: var(--quiet); }
+.app-folders .app-item .app-item:hover { box-shadow: none; }
+.app-item .app-list { margin: var(--space-2) 0 0; }
+.app-item .app-item:last-child { border-bottom: 0; }
+
+/* The 50-scan question and the "access removed" notice */
+.app-question { position: fixed; top: var(--top-bar-height); left: 0; right: 0; bottom: 0; overflow-y: auto; z-index: var(--z-top-bar); background: var(--page-background); padding: var(--space-6) var(--gutter); }
+.app-question[hidden] { display: none; }
+.app-question-inner { max-width: var(--page-max-width); margin: 0 auto; }
+.app-stopped { max-width: var(--page-max-width); margin: var(--space-12) auto; padding: 0 var(--gutter); }
+.app-stopped-text { margin: 0; font: var(--type-title); letter-spacing: var(--track-title); }
+
+/* The report screen: a bar, then the viewer's frame filling the rest of the window */
+.app-report { position: fixed; top: var(--top-bar-height); left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; background: var(--page-background); }
+.app-report[hidden] { display: none; }
+.app-report-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--gutter); border-bottom: var(--border-hairline); }
+.app-report-title { font: var(--type-small-strong); overflow-wrap: anywhere; min-width: 0; }
+.app-report-note { font: var(--type-caption); color: var(--text-quiet); flex: 1; min-width: 0; }
+.app-report-message { flex-basis: 100%; font: var(--type-caption); }
+.app-compare-with { display: inline-flex; align-items: center; gap: var(--space-2); }
+.app-compare-with .line-label { color: var(--text-quiet); }
+.app-compare-with[hidden] { display: none; }
+.app-frame { flex: 1; min-height: 0; }
+.viewer-frame { display: block; width: 100%; height: 100%; border: 0; }
+.viewer-failed { max-width: var(--page-max-width); margin: var(--space-12) auto; padding: 0 var(--gutter); font: var(--type-reading); }
+
+@media (max-width: 1100px) {
+  .app-report-note { flex-basis: 100%; }
+  .app-connect { grid-template-columns: minmax(0, 1fr); }
+  .app-connect-aside { padding: var(--space-6) 0 0; border-left: 0; border-top: var(--border-hairline); }
+}
+
+@media (max-width: 760px) {
+  .app-item { flex-wrap: wrap; }
+  .app-item-actions { flex-basis: 100%; }
+  .app-who { display: none; }
+  .app-page .app-form { padding: var(--space-4); }
+  .app-connect { gap: var(--space-6); }
+  .app-connect-main .app-row { margin-top: 0; }
+}

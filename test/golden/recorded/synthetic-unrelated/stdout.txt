@@ -1,0 +1,18 @@
+$ undergit scan . --commit HEAD --out <out>/right
+undergit scan · right · commit df5ec8c
+Files: 2 (source 2)
+TypeScript: 50% of application source lines, 50% of files
+JavaScript application files remaining: 1
+Facts: 0 · imports: 0 · findings: 0
+Snapshot: <out>/right/snapshot.json
+Report:   <out>/right/report.html
+
+$ undergit compare HEAD <out>/right/snapshot.json --repo . --allow-unrelated --out <out>/compare
+undergit compare · right
+  A: commit bd14e17
+  B: commit df5ec8c
+Compatibility: RED — The two snapshots come from different repositories (their first commits differ).
+Files: +1 added, −0 removed, 0 modified, 1 renamed, 0 converted JS→TS
+TypeScript share of lines: 100% → 50%; JS files remaining: 0 → 1
+Comparison: <out>/compare/compare.json
+Page:       <out>/compare/compare.html

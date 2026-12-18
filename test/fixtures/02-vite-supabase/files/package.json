@@ -1,0 +1,13 @@
+{
+  "name": "shop",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "2.50.0",
+    "react": "19.2.0"
+  },
+  "devDependencies": {
+    "vite": "7.0.0",
+    "typescript": "5.9.2"
+  }
+}

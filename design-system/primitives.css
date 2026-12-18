@@ -1,0 +1,64 @@
+/* Layer 1 of 3: primitives (Agorium ARCHITECTURE §19.1). Raw values only; nothing but meaning.css reads them.
+ *
+ * The Brand Board palette as Agorium has it (packages/design-system/src/tokens/primitives.ts on its foundation branch,
+ * e383fe16, 2026-11-18), copied through Costing-model (design-system/ at 242529f): colours named by their use and
+ * prefixed --bb-. Pruned to the roles the report uses (phase 4); the values are unchanged. The light palette is the
+ * default; the dark one replaces it while <html data-scheme="dark"> (theme.js sets it from the person's choice or the
+ * device). test/ui-tokens.test.ts keeps every colour, size and font literal of the report in this file (D-9).
+ */
+
+/* Latin subsets of the fonts as WOFF2 (fonts/README.md); the report inlines them as data: URLs. */
+@font-face { font-family: 'Geist'; font-weight: 600; font-display: swap; src: url('fonts/Geist-SemiBold.woff2') format('woff2'); }
+@font-face { font-family: 'Figtree'; font-weight: 400; font-display: swap; src: url('fonts/Figtree-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'Figtree'; font-weight: 600; font-display: swap; src: url('fonts/Figtree-SemiBold.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 500; font-display: swap; src: url('fonts/JetBrainsMono-Medium.woff2') format('woff2'); }
+
+:root {
+  /* Brand Board, light */
+  --bb-page: #F7F6F2; --bb-group: #FFFFFF; --bb-quiet: #EFEDE8; --bb-text: #171717; --bb-text-quiet: #4D4D49;
+  --bb-hairline: #E8E6E1; --bb-outline: #737373; --bb-warn: #7A4F08; --bb-warn-quiet: #FAEFD8; --bb-danger: #9C3A2B;
+  --bb-danger-quiet: #F8E3DE; --bb-success: #2C6227; --bb-success-quiet: #E2EFDF; --bb-info: #2C5E78;
+  --bb-info-quiet: #DFEBF1; --bb-state-hover: rgba(23,23,23,.05); --bb-text-selection: #E8E6E1;
+  --bb-data-track: #8F8C85; --bb-shadow-strong: rgba(23,23,23,.18); --bb-brand-ground: #0F1A21;
+  --bb-brand-you: #F0B54A;
+
+  /* The accent, steel (Costing-model D-19, D-26): its fixed light and dark values, and the one in force */
+  --swatch-steel-light: #2A4F86; --swatch-steel-dark: #9EBDEB;
+  --swatch-steel: var(--swatch-steel-light);
+
+  /* Chart palette (Costing-model D-30): the first three of five categorical hues in a fixed order (blue, orange,
+     aqua), validated by the dataviz script on #FFFFFF (light) and #16232C (dark). Light aqua sits under 3:1 on white,
+     so every mark of its carries a visible label (the map's counts). */
+  --viz-1: #2a78d6; --viz-2: #eb6834; --viz-3: #1baf7a;
+
+  /* Sizes, in px (D-9): every length the report uses, named by its value */
+  --size-1: 1px; --size-2: 2px; --size-3: 3px; --size-4: 4px; --size-6: 6px; --size-8: 8px; --size-10: 10px; --size-11: 11px;
+  --size-11-5: 11.5px; --size-12: 12px; --size-13: 13px; --size-13-5: 13.5px; --size-14: 14px; --size-16: 16px; --size-18: 18px; --size-20: 20px;
+  --size-22: 22px; --size-24: 24px; --size-26: 26px; --size-28: 28px; --size-30: 30px; --size-32: 32px; --size-34: 34px; --size-44: 44px; --size-46: 46px;
+  --size-48: 48px; --size-56: 56px; --size-58: 58px; --size-92: 92px; --size-96: 96px; --size-164: 164px; --size-180: 180px; --size-260: 260px; --size-360: 360px; --size-480: 480px; --size-720: 720px; --size-960: 960px;
+  --size-999: 999px; --size-1180: 1180px;
+  /* The window's height as the browser shows it now (D-31): a length too, named by its value */
+  --size-100dvh: 100dvh;
+  /* Line heights, weights and letter spacing of the type roles. Geist, the display face (D-34), is set a little tight,
+     and tighter the larger it is, so a heading reads as precise */
+  --leading-1-05: 1.05; --leading-1-1: 1.1; --leading-1-12: 1.12; --leading-1-2: 1.2; --leading-1-25: 1.25; --leading-1-3: 1.3; --leading-1-4: 1.4; --leading-1-5: 1.5; --leading-1-6: 1.6;
+  --weight-400: 400; --weight-500: 500; --weight-600: 600;
+  --em-0-04: 0.04em; --em-minus-0-02: -0.02em; --em-minus-0-03: -0.03em; --em-minus-0-04: -0.04em;
+  /* Font stacks: the four fonts above, then the system's */
+  --family-geist: 'Geist', 'Figtree', system-ui, sans-serif;
+  --family-figtree: 'Figtree', system-ui, sans-serif;
+  --family-jetbrains-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+:root[data-scheme="dark"] {
+  /* Brand Board, dark */
+  --bb-page: #0F1A21; --bb-group: #16232C; --bb-quiet: #1E2D38; --bb-text: #EEE8DE; --bb-text-quiet: #9AA3AA;
+  --bb-hairline: #243440; --bb-outline: #6E7E8A; --bb-warn: #E7B562; --bb-warn-quiet: #2F2A1C; --bb-danger: #F0907E;
+  --bb-danger-quiet: #3A2224; --bb-success: #98C88E; --bb-success-quiet: #1C2D24; --bb-info: #90C2DC;
+  --bb-info-quiet: #172B36; --bb-state-hover: rgba(238,232,222,.06); --bb-text-selection: #243440;
+  --bb-data-track: #647480; --bb-shadow-strong: rgba(0,0,0,.65); --bb-brand-ground: #0F1A21; --bb-brand-you: #F0B54A;
+
+  --swatch-steel: var(--swatch-steel-dark);
+
+  --viz-1: #3987e5; --viz-2: #d95926; --viz-3: #199e70;
+}

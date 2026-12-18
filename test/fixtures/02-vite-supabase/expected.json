@@ -1,0 +1,109 @@
+{
+  "contexts": {
+    "src/App.tsx": "browser",
+    "src/hooks/useOrders.ts": "browser",
+    "src/lib/publishable.ts": "browser",
+    "src/lib/supabase.ts": "browser",
+    "src/uploads.ts": "browser"
+  },
+  "supabaseFacts": {
+    "supabase.bucket-access:avatars:src/uploads.ts:uploadAvatar:upload#1": {
+      "bucket": "avatars",
+      "operation": "upload",
+      "context": "browser"
+    },
+    "supabase.bucket-access:avatars:src/uploads.ts:uploadAvatar:url#1": {
+      "bucket": "avatars",
+      "operation": "url",
+      "context": "browser"
+    },
+    "supabase.bucket:avatars": {
+      "name": "avatars"
+    },
+    "supabase.client:src/lib/publishable.ts:module:createClient#1": {
+      "file": "src/lib/publishable.ts",
+      "keyKind": "publishable",
+      "keyEvidence": "literal-prefix"
+    },
+    "supabase.client:src/lib/supabase.ts:module:createClient#1": {
+      "file": "src/lib/supabase.ts",
+      "keyKind": "anon",
+      "keyEvidence": "env-name"
+    },
+    "supabase.rpc:get_totals": {
+      "name": "get_totals",
+      "declaredIn": "supabase/migrations/20260101000000_init.sql"
+    },
+    "supabase.table-access:public.orders:src/hooks/useOrders.ts:addOrder:insert#1": {
+      "table": "public.orders",
+      "operation": "insert",
+      "context": "browser"
+    },
+    "supabase.table-access:public.orders:src/hooks/useOrders.ts:addOrder:insert#2": {
+      "table": "public.orders",
+      "operation": "insert",
+      "context": "browser"
+    },
+    "supabase.table-access:public.orders:src/hooks/useOrders.ts:load:select#1": {
+      "table": "public.orders",
+      "operation": "select",
+      "context": "browser"
+    },
+    "supabase.table:public.orders": {
+      "schema": "public",
+      "name": "orders",
+      "rls": {
+        "enabled": "yes",
+        "policyCount": 2,
+        "source": "migrations"
+      }
+    }
+  },
+  "relationships": {
+    "accesses-bucket:src/uploads.ts:avatars": {
+      "certainty": "resolved",
+      "to": "supabase.bucket:avatars",
+      "lines": [
+        5,
+        6
+      ]
+    },
+    "accesses-table:src/hooks/useOrders.ts:<dynamic>": {
+      "certainty": "unresolved",
+      "to": null,
+      "lines": [
+        16
+      ]
+    },
+    "accesses-table:src/hooks/useOrders.ts:public.orders": {
+      "certainty": "resolved",
+      "to": "supabase.table:public.orders",
+      "lines": [
+        5,
+        12,
+        13
+      ]
+    },
+    "calls-rpc:src/uploads.ts:get_totals": {
+      "certainty": "resolved",
+      "to": "supabase.rpc:get_totals",
+      "lines": [
+        10
+      ]
+    }
+  },
+  "findings": {},
+  "limitations": [
+    {
+      "kind": "unresolved-call",
+      "count": 1,
+      "examples": [
+        "src/hooks/useOrders.ts"
+      ]
+    }
+  ],
+  "mustNotContain": [
+    "sb_publishable_FIXTURE0000VALUE",
+    "FIXTURE0000"
+  ]
+}

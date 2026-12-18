@@ -1,0 +1,455 @@
+{
+  "schemaVersion": 1,
+  "analyser": {
+    "version": "0.1.0",
+    "rulesetVersion": "4"
+  },
+  "source": {
+    "repoId": "c94a60f3e0f42b9a8ca7435cc0ebddd77a6bf5a0",
+    "repoName": "01-mixed-ts-js",
+    "mode": "working-tree",
+    "commitSha": null,
+    "baseCommitSha": "c94a60f3e0f42b9a8ca7435cc0ebddd77a6bf5a0",
+    "dirty": true,
+    "includesUntracked": true,
+    "scope": ".",
+    "configHash": "16f12046567fa17b",
+    "scannedAt": "2026-01-02T03:04:05.000Z"
+  },
+  "inventory": [
+    {
+      "path": ".env.example",
+      "category": "config",
+      "language": "other",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 14,
+      "contentHash": "dc1edaec9d01566f459bbc1cd7fd8cdd948fb16c"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "category": "config",
+      "language": "other",
+      "context": null,
+      "status": "ok",
+      "lines": 2,
+      "bytes": 18,
+      "contentHash": "4a79684c884ad6565d732b27b9998f139f5d87f4"
+    },
+    {
+      "path": "Dockerfile",
+      "category": "config",
+      "language": "other",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 13,
+      "contentHash": "e03838f3d3ea848790fad1c487b20b73ed81e972"
+    },
+    {
+      "path": "README.md",
+      "category": "other",
+      "language": "md",
+      "context": null,
+      "status": "ok",
+      "lines": 3,
+      "bytes": 20,
+      "contentHash": "528a0e8693e41e36ff2230cde03402f59042ac83"
+    },
+    {
+      "path": "apps/web/build/x.js",
+      "category": "generated",
+      "language": "js",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 5,
+      "contentHash": "a4c80981f436e23cd68f6af54525b5a6b8041190"
+    },
+    {
+      "path": "apps/web/src/page.js",
+      "category": "source",
+      "language": "js",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 44,
+      "contentHash": "38413104fd4d9e6e4739df5a03caa307286bd273"
+    },
+    {
+      "path": "build/out.js",
+      "category": "generated",
+      "language": "js",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 16,
+      "contentHash": "296d5492b0034a110271fd68971eb95e0cebb0b3"
+    },
+    {
+      "path": "dist/bundle.js",
+      "category": "generated",
+      "language": "js",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 12,
+      "contentHash": "8a04fd2e0506090828ab8c582e7d57ca2ebf1b78"
+    },
+    {
+      "path": "package.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 5,
+      "bytes": 61,
+      "contentHash": "7a5cfa34e0ca43228788d70309f16715916d2cf8"
+    },
+    {
+      "path": "public/logo.svg",
+      "category": "asset",
+      "language": "other",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 42,
+      "contentHash": "0c7be4e2da4480937124138e7dee3e26bd018abe"
+    },
+    {
+      "path": "src/App.test.tsx",
+      "category": "test",
+      "language": "tsx",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 11,
+      "contentHash": "cb0ff5c3b541f646105198ee23ac0fc3d805023e"
+    },
+    {
+      "path": "src/App.tsx",
+      "category": "source",
+      "language": "tsx",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 8,
+      "bytes": 104,
+      "contentHash": "bbfa5165b3ae19a187a164105ef6831a44e23db8"
+    },
+    {
+      "path": "src/added.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 63,
+      "contentHash": "b7a47f263a0b64787c1f548e9eaddcb0005e0376"
+    },
+    {
+      "path": "src/api/client.generated.ts",
+      "category": "generated",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 35,
+      "contentHash": "0f65fc83194e0b0986fc7f3175606180c806e84c"
+    },
+    {
+      "path": "src/blank-lines.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 3,
+      "contentHash": "b28b04f643122b019e912540f228c8ed20be9eeb"
+    },
+    {
+      "path": "src/build/tool.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 4,
+      "bytes": 65,
+      "contentHash": "605e290637e99de460155179f42971cb1018efc5"
+    },
+    {
+      "path": "src/empty.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 0,
+      "bytes": 0,
+      "contentHash": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "src/global.d.ts",
+      "category": "source",
+      "language": "dts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 64,
+      "contentHash": "77b6ef1745a25f27929189fda4d543570d9d578e"
+    },
+    {
+      "path": "src/header-gen.ts",
+      "category": "generated",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 74,
+      "contentHash": "c9beec16bca52ab606ddffbb9ac414d8d9b5709b"
+    },
+    {
+      "path": "src/lib/helper.mjs",
+      "category": "source",
+      "language": "js",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 3,
+      "bytes": 60,
+      "contentHash": "26b8d7a37c816dd517c7f26ab65d4ca725f8e9e0"
+    },
+    {
+      "path": "src/lib/mod.cts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 25,
+      "contentHash": "ab477dd5b39f3b330c4361a5be3c99a399bbaaee"
+    },
+    {
+      "path": "src/main.ts",
+      "category": "source",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 10,
+      "bytes": 172,
+      "contentHash": "ef8fad2c19c2b2c88779222c29a050880c4559fd"
+    },
+    {
+      "path": "src/styles.css",
+      "category": "source",
+      "language": "css",
+      "context": null,
+      "status": "ok",
+      "lines": 3,
+      "bytes": 22,
+      "contentHash": "293d3b1f13166c35a834e0811f57acb0e7b481fc"
+    },
+    {
+      "path": "src/types/database.types.ts",
+      "category": "generated",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 6,
+      "bytes": 88,
+      "contentHash": "9dd96658f1813cc808a6b29d53c809e2933d43a6"
+    },
+    {
+      "path": "src/util.js",
+      "category": "source",
+      "language": "js",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 29,
+      "contentHash": "2ae01743b33f733679a496d866034b3562ddf351"
+    },
+    {
+      "path": "test/main.test.ts",
+      "category": "test",
+      "language": "ts",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 2,
+      "bytes": 60,
+      "contentHash": "d31f8c7823f39d428b370885685ac096adb3f311"
+    },
+    {
+      "path": "tsconfig.json",
+      "category": "config",
+      "language": "json",
+      "context": null,
+      "status": "ok",
+      "lines": 1,
+      "bytes": 42,
+      "contentHash": "bfebedc51bebaa1dc9f65ebb8ab46ff480d09e4f"
+    },
+    {
+      "path": "vendor/lib.min.js",
+      "category": "vendored",
+      "language": "js",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 17,
+      "contentHash": "66a07f0f33e8315fe475840d11e84f01e7e5366e"
+    },
+    {
+      "path": "vite.config.js",
+      "category": "config",
+      "language": "js",
+      "context": "unknown",
+      "status": "ok",
+      "lines": 1,
+      "bytes": 32,
+      "contentHash": "96872cc2d1f85c50a787d6b96e40481d5651a9b7"
+    }
+  ],
+  "facts": [
+    {
+      "id": "deploy.ci:.github/workflows/ci.yml",
+      "kind": "deploy.ci",
+      "data": {
+        "path": ".github/workflows/ci.yml",
+        "provider": "github-actions"
+      },
+      "evidence": [
+        {
+          "file": ".github/workflows/ci.yml"
+        }
+      ]
+    },
+    {
+      "id": "deploy.docker:Dockerfile",
+      "kind": "deploy.docker",
+      "data": {
+        "path": "Dockerfile"
+      },
+      "evidence": [
+        {
+          "file": "Dockerfile"
+        }
+      ]
+    },
+    {
+      "id": "env.example:.env.example",
+      "kind": "env.example",
+      "data": {
+        "path": ".env.example"
+      },
+      "evidence": [
+        {
+          "file": ".env.example"
+        }
+      ]
+    },
+    {
+      "id": "test-file:src/App.test.tsx",
+      "kind": "test-file",
+      "data": {
+        "path": "src/App.test.tsx",
+        "type": "unit",
+        "runner": null
+      },
+      "evidence": [
+        {
+          "file": "src/App.test.tsx"
+        }
+      ]
+    },
+    {
+      "id": "test-file:test/main.test.ts",
+      "kind": "test-file",
+      "data": {
+        "path": "test/main.test.ts",
+        "type": "unit",
+        "runner": "vitest"
+      },
+      "evidence": [
+        {
+          "file": "test/main.test.ts"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "imports:src/added.ts:src/util.js",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/added.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/util.js"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/added.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:src/main.ts:src/App.tsx",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/main.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/App.tsx"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/main.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "imports:src/main.ts:src/util.js",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "src/main.ts"
+      },
+      "to": {
+        "type": "file",
+        "path": "src/util.js"
+      },
+      "certainty": "resolved",
+      "evidence": [
+        {
+          "file": "src/main.ts",
+          "line": 2
+        }
+      ]
+    },
+    {
+      "id": "imports:test/main.test.ts:vitest",
+      "kind": "imports",
+      "from": {
+        "type": "file",
+        "path": "test/main.test.ts"
+      },
+      "to": null,
+      "certainty": "unresolved",
+      "evidence": [
+        {
+          "file": "test/main.test.ts",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "findings": [],
+  "limitations": []
+}
